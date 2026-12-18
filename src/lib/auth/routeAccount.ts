@@ -4,7 +4,6 @@ import { getAuth, requireAuth } from "@/lib/auth/middleware";
 import { toAccount } from "@/lib/auth/types";
 import type { Account } from "@/lib/types";
 import * as authService from "@/lib/services/authService";
-import { deletePortfolioForUser } from "@/lib/services/photoService";
 
 export async function readSession(): Promise<Account | null> {
   const user = await getAuth();
@@ -57,8 +56,6 @@ export async function logout() {
 
 export async function deleteMyAccount() {
   const user = await requireAuth();
-  authService.assertDeletable(user);
-  deletePortfolioForUser(user.id);
   authService.deleteAccount(user);
   await clearAuthCookies();
 }

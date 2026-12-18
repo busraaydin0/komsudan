@@ -3,14 +3,14 @@ import { ApiError } from "@/lib/errors";
 import { db } from "@/lib/db/client";
 import { getProfile } from "@/lib/db/providers";
 import {
-  attachOrphanOrders,
+  anonymizeUserRow,
   bumpOtpAttempts,
+  countDeletionBlockers,
   countOtpSince,
   consumeOtp,
   deleteOtpsForPhone,
   deleteRefreshTokens,
   deleteSession,
-  deleteUserRow,
   deleteUserSessions,
   findRefresh,
   getUserById,
@@ -26,11 +26,11 @@ import {
   revokeRefresh,
   revokeUserRefresh,
   setPasskey,
-  unlinkUserOrders,
   updateUserName,
   type UserRow,
 } from "@/lib/db/auth";
 import { deleteNotificationsForUser } from "@/lib/db/notifications";
+import { removeGalleryRowsForUser } from "@/lib/services/photoService";
 import { echoOtp, hashOtp, OTP_MAX_ATTEMPTS, OTP_PER_HOUR, OTP_PER_MINUTE, OTP_TTL_MS } from "@/lib/auth/otp";
 import { ACCESS_TTL_SEC, REFRESH_TTL_SEC, signAccess } from "@/lib/auth/jwt";
 import { toAuthUser, type AuthUser } from "@/lib/auth/types";
@@ -118,11 +118,7 @@ export async function verifyOtp(rawPhone: string, rawCode: string) {
   }
   consumeOtp(otp.id);
 
-  let row = getUserByPhone(phone);
-  if (!row) {
-    row = insertUser(phone);
-    attachOrphanOrders(row.id);
-  }
+  const row = getUserByPhone(phone) ?? insertUser(phone);
   return issueTokens(row, true);
 }
 
@@ -134,7 +130,7 @@ export async function rotateRefresh(rawToken: string) {
   }
   revokeRefresh(row.id);
   const user = getUserById(row.user_id);
-  if (!user) throw new ApiError(401, "Oturum yenilenemedi. Yeniden giriş yap.", "INVALID_REFRESH");
+  if (!user || user.deleted_at) throw new ApiError(401, "Oturum yenilenemedi. Yeniden giriş yap.", "INVALID_REFRESH");
   return issueTokens(user, false);
 }
 
@@ -152,12 +148,12 @@ export async function logoutUser(input: { sessionToken?: string; refreshToken?: 
 
 export function loadUser(id: string): AuthUser | null {
   const row = getUserById(id);
-  return row ? toAuthUser(row) : null;
+  return row && !row.deleted_at ? toAuthUser(row) : null;
 }
 
 export function loadUserBySession(token: string): AuthUser | null {
   const row = getUserBySession(token);
-  return row ? toAuthUser(row) : null;
+  return row && !row.deleted_at ? toAuthUser(row) : null;
 }
 
 export function updateProfile(user: AuthUser, name: string): AuthUser {
@@ -196,20 +192,28 @@ export function assertDeletable(user: AuthUser) {
   if (user.role === "provider" || user.role === "admin" || user.role === "service_admin" || getProfile(user.id)) {
     throw new ApiError(409, "Pilot hizmet veren hesabı silinmez.", "ACCOUNT_LOCKED");
   }
+  const b = countDeletionBlockers(user.id);
+  if (b.openOrders > 0 || b.reserved > 0 || b.pending > 0) {
+    throw new ApiError(409, "Açık siparişin veya bekleyen bakiyen varken hesap silinemez.", "ACCOUNT_BUSY");
+  }
 }
 
+/**
+ * Hesap silme = anonimleştirme (tek transaction). Siparişler user_id ile kalır;
+ * telefon `deleted:<id>` olur, aynı numarayla gelen kişi yeni ve boş bir hesap açar.
+ */
 export function deleteAccount(user: AuthUser) {
-  assertDeletable(user);
-  db().transaction(() => {
+  const unlinkFiles = db().transaction(() => {
+    assertDeletable(user);
     anonymizeReviewsForUser(user.id);
-    unlinkUserOrders(user.id);
     deleteNotificationsForUser(user.id);
-    db()
-      .prepare(`DELETE FROM gallery_photos WHERE provider_id = ? AND kind = 'portfolio'`)
-      .run(user.id);
+    const cleanup = removeGalleryRowsForUser(user.id);
     deleteUserSessions(user.id);
     deleteRefreshTokens(user.id);
     deleteOtpsForPhone(user.phone);
-    deleteUserRow(user.id);
+    anonymizeUserRow(user.id);
+    return cleanup;
   })();
+  // Dosyalar yalnız commit sonrası silinir; transaction geri dönerse foto kaybolmaz.
+  unlinkFiles();
 }

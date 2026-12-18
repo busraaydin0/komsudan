@@ -184,16 +184,19 @@ export function portfolioForUser(userId: string, limit = 16): WorkPhoto[] {
   return rows.map((r) => toPhoto(r.id, r.created_at));
 }
 
-export function deletePortfolioForUser(userId: string) {
+/** Portföy + avatar satırlarını siler (transaction içinde çağrılır); dosyaları silen fonksiyonu döner. */
+export function removeGalleryRowsForUser(userId: string): () => void {
   const rows = db()
     .prepare(
       `SELECT id, ext FROM gallery_photos WHERE provider_id = ? AND kind IN ('portfolio', 'avatar')`,
     )
     .all(userId) as { id: string; ext: string }[];
-  for (const row of rows) unlinkPhotoFile(row.id, row.ext);
   db()
     .prepare(`DELETE FROM gallery_photos WHERE provider_id = ? AND kind IN ('portfolio', 'avatar')`)
     .run(userId);
+  return () => {
+    for (const row of rows) unlinkPhotoFile(row.id, row.ext);
+  };
 }
 
 export function deletePortfolioPhoto(userId: string, photoId: string) {
