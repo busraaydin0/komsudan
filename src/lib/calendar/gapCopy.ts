@@ -9,4 +9,3 @@ export const CALENDAR_COPY = {
   pickupFirst: "Önce alım penceresi seç",
 } as const;
 
-export type CalendarCopyKey = keyof typeof CALENDAR_COPY;
