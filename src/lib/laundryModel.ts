@@ -198,20 +198,6 @@ export function assertPlatformAddonPrice(addon: AddonKind, variant: AddonVariant
   }
 }
 
-/** Seed: eski parça fiyatından orta boy referansı. */
-export function defaultSizePricesFromLegacy(packageId: PackageId, pricePerPiece: number) {
-  const base = Math.round(Math.max(8, pricePerPiece) * 12);
-  const clamp = (n: number, size: LaundrySize) => {
-    const b = PLATFORM_SIZE_PRICE[packageId][size];
-    return Math.min(b.max, Math.max(b.min, n));
-  };
-  return {
-    kucuk: clamp(Math.round(base * 0.72), "kucuk"),
-    orta: clamp(base, "orta"),
-    buyuk: clamp(Math.round(base * 1.55), "buyuk"),
-  };
-}
-
 export const DEFAULT_ADDON_PRICES: Record<`${AddonKind}_${AddonVariant}`, number> = {
   yorgan_tek: 95,
   yorgan_cift: 140,

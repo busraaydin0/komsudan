@@ -1,15 +1,47 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LAUNDRY_PACKAGES } from "@/lib/laundry/packages";
 import { trustLabel } from "@/lib/laundry/pilot";
 import { DRYING_OPTIONS, dryingFromProvider } from "@/lib/drying";
 import { patchMyProviderProfile } from "@/lib/api";
 import { tl } from "@/lib/pricing";
+import { SIZE_LABELS, STORED_LAUNDRY_SIZES, type StoredLaundrySize } from "@/lib/laundryModel";
+import {
+  defaultSizePricesFromOrta,
+  packageOrderWarning,
+  parsePriceText,
+  sizeOrderIssue,
+  sizePriceIssue,
+  sizePriceRangeLabel,
+} from "@/lib/laundry/priceGrid";
 import { providerLoadDisplay } from "@/lib/capacity/display";
 import { Avatar } from "@/components/Avatar";
 import { PhotoStrip, ReviewList } from "@/components/Photos";
 import type { DryingType, PackageId, Provider } from "@/lib/types";
+
+type PriceText = Record<PackageId, Record<StoredLaundrySize, string>>;
+type FieldKey = `${PackageId}:${StoredLaundrySize}`;
+
+/** Ham metin state'i: ızgara (provider_prices) → yoksa eski orta fiyat → paket varsayılanı. */
+function initialPriceText(me: Provider | undefined): PriceText {
+  const out = {} as PriceText;
+  for (const pack of LAUNDRY_PACKAGES) {
+    const grid = me?.laundryPrices?.sizes[pack.id];
+    const fallbackOrta = me?.packages.find((p) => p.id === pack.id)?.pricePerPiece ?? pack.pricePerPiece;
+    const defaults = defaultSizePricesFromOrta(pack.id, fallbackOrta);
+    out[pack.id] = {
+      kucuk: String(grid?.kucuk ?? defaults.kucuk),
+      orta: String(grid?.orta ?? defaults.orta),
+      buyuk: String(grid?.buyuk ?? defaults.buyuk),
+    };
+  }
+  return out;
+}
+
+function fieldIssue(id: PackageId, size: StoredLaundrySize, raw: string): string | null {
+  return sizePriceIssue(id, size, parsePriceText(raw));
+}
 
 export function LaundryProfile({
   me,
@@ -22,11 +54,10 @@ export function LaundryProfile({
   const [dryingType, setDryingType] = useState<DryingType>("makine");
   const [express, setExpress] = useState(false);
   const [offered, setOffered] = useState<PackageId[]>(["yikama", "katlama", "tam"]);
-  const [prices, setPrices] = useState<Record<PackageId, number>>({
-    yikama: 9,
-    katlama: 13,
-    tam: 18,
-  });
+  const [prices, setPrices] = useState<PriceText>(() => initialPriceText(undefined));
+  const [fieldErr, setFieldErr] = useState<Partial<Record<FieldKey, string>>>({});
+  /** Kaydedilmemiş fiyat düzenlemesi varken katalog yenilemesi alanları ezmesin. */
+  const priceDirty = useRef(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
@@ -38,14 +69,53 @@ export function LaundryProfile({
     setExpress(me.express);
     const ids = me.packages.map((p) => p.id);
     setOffered(ids.length ? ids : ["katlama"]);
-    setPrices({
-      yikama: me.packages.find((p) => p.id === "yikama")?.pricePerPiece ?? 9,
-      katlama: me.packages.find((p) => p.id === "katlama")?.pricePerPiece ?? 13,
-      tam: me.packages.find((p) => p.id === "tam")?.pricePerPiece ?? 18,
-    });
+    if (!priceDirty.current) {
+      setPrices(initialPriceText(me));
+      setFieldErr({});
+    }
   }, [me]);
 
   if (!me || (me.categoryId && me.categoryId !== "camasir")) return null;
+
+  const orderWarning = packageOrderWarning(
+    Object.fromEntries(offered.map((id) => [id, parsePriceText(prices[id].orta)])),
+  );
+
+  function setPrice(id: PackageId, size: StoredLaundrySize, raw: string) {
+    priceDirty.current = true;
+    setPrices((prev) => ({ ...prev, [id]: { ...prev[id], [size]: raw.replace(/\D/g, "").slice(0, 4) } }));
+    setFieldErr((prev) => ({ ...prev, [`${id}:${size}`]: undefined }));
+    setOk("");
+  }
+
+  function validateField(id: PackageId, size: StoredLaundrySize) {
+    const issue = fieldIssue(id, size, prices[id][size]);
+    setFieldErr((prev) => ({ ...prev, [`${id}:${size}`]: issue ?? undefined }));
+  }
+
+  /** Kaydet öncesi: açık paketlerin her boyu aralıkta ve küçük ≤ orta ≤ büyük olmalı. */
+  function validateAll(): string | null {
+    const next: Partial<Record<FieldKey, string>> = {};
+    let first: string | null = null;
+    for (const id of offered) {
+      for (const size of STORED_LAUNDRY_SIZES) {
+        const issue = fieldIssue(id, size, prices[id][size]);
+        if (issue) {
+          next[`${id}:${size}`] = issue;
+          first ??= issue;
+        }
+      }
+      if (!first) {
+        first = sizeOrderIssue(id, {
+          kucuk: parsePriceText(prices[id].kucuk) ?? undefined,
+          orta: parsePriceText(prices[id].orta) ?? undefined,
+          buyuk: parsePriceText(prices[id].buyuk) ?? undefined,
+        });
+      }
+    }
+    setFieldErr(next);
+    return first;
+  }
 
   const loadMeta = providerLoadDisplay(me);
   const tone = loadMeta.tone;
@@ -63,6 +133,11 @@ export function LaundryProfile({
       setErr("En az bir paket açık olsun.");
       return;
     }
+    const invalid = validateAll();
+    if (invalid) {
+      setErr(invalid);
+      return;
+    }
     setBusy(true);
     setErr("");
     setOk("");
@@ -73,8 +148,14 @@ export function LaundryProfile({
         hasDryer: dryingType !== "ip",
         express,
         drops: ["kapi"],
-        packages: offered.map((id) => ({ id, pricePerPiece: prices[id] })),
+        packages: offered.map((id) => ({
+          id,
+          kucuk: parsePriceText(prices[id].kucuk)!,
+          orta: parsePriceText(prices[id].orta)!,
+          buyuk: parsePriceText(prices[id].buyuk)!,
+        })),
       });
+      priceDirty.current = false;
       setOk("Müşterinin göreceği profil kaydedildi.");
       onChanged();
     } catch (e) {
@@ -145,24 +226,51 @@ export function LaundryProfile({
               <button type="button" onClick={() => togglePack(pack.id)} className="flex w-full justify-between text-left font-medium">
                 {pack.title}
                 <span className="tabular-nums text-sm font-normal text-[var(--muted)]">
-                  {on ? `${tl(prices[pack.id])}/orta` : "kapalı"}
+                  {on
+                    ? parsePriceText(prices[pack.id].orta) != null
+                      ? `${tl(parsePriceText(prices[pack.id].orta)!)} / orta boy`
+                      : "Fiyat girin"
+                    : "kapalı"}
                 </span>
               </button>
               <span className="mt-0.5 block text-xs text-[var(--muted)]">{pack.blurb}</span>
               {on && (
-                <label className="mt-2 flex items-center gap-2 text-xs text-[var(--muted)]">
-                  ₺/orta boy · 3–5 makine = orta × adet
-                  <input
-                    inputMode="numeric"
-                    value={prices[pack.id]}
-                    onChange={(e) => {
-                      const n = Number(e.target.value.replace(/\D/g, "").slice(0, 2));
-                      setPrices((prev) => ({ ...prev, [pack.id]: n || 1 }));
-                      setOk("");
-                    }}
-                    className="w-14 rounded-full bg-[var(--paper)] px-2 py-1 text-center tabular-nums ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
-                  />
-                </label>
+                <div className="mt-2">
+                  <div className="grid grid-cols-3 gap-2">
+                    {STORED_LAUNDRY_SIZES.map((size) => {
+                      const key: FieldKey = `${pack.id}:${size}`;
+                      const bad = Boolean(fieldErr[key]);
+                      return (
+                        <label key={size} className="flex flex-col gap-1 text-xs text-[var(--muted)]">
+                          <span className="font-medium text-[var(--ink)]">
+                            {SIZE_LABELS[size].title} ₺
+                          </span>
+                          <input
+                            inputMode="numeric"
+                            aria-invalid={bad}
+                            aria-label={`${pack.title} ${SIZE_LABELS[size].title} boy fiyatı (₺)`}
+                            value={prices[pack.id][size]}
+                            onChange={(e) => setPrice(pack.id, size, e.target.value)}
+                            onBlur={() => validateField(pack.id, size)}
+                            className={`w-full rounded-full bg-[var(--paper)] px-2 py-1 text-center tabular-nums ring-1 outline-none focus:ring-[var(--teal)] ${
+                              bad ? "ring-[var(--clay)]" : "ring-[var(--line)]"
+                            }`}
+                          />
+                          <span className="text-[10px]">{sizePriceRangeLabel(pack.id, size)}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {STORED_LAUNDRY_SIZES.map((size) => {
+                    const msg = fieldErr[`${pack.id}:${size}`];
+                    return msg ? (
+                      <p key={size} className="mt-1 text-xs text-[var(--clay)]">
+                        {msg}
+                      </p>
+                    ) : null;
+                  })}
+                  <p className="mt-1.5 text-[11px] text-[var(--muted)]">3–5 makine = orta × adet.</p>
+                </div>
               )}
             </div>
           );
@@ -202,6 +310,7 @@ export function LaundryProfile({
         </span>
       </div>
 
+      {orderWarning && <p className="mt-3 text-xs text-[var(--load-low)]">{orderWarning}</p>}
       {err && <p className="mt-3 text-sm text-[var(--clay)]">{err}</p>}
       {ok && <p className="mt-3 text-sm text-[var(--teal)]">{ok}</p>}
       <button

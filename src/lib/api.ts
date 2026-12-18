@@ -525,7 +525,8 @@ export async function patchMyProviderProfile(body: {
   categoryId?: string;
   express?: boolean;
   drops?: "kapi"[];
-  packages?: { id: "yikama" | "katlama" | "tam"; pricePerPiece: number }[];
+  /** Boy ızgarası (₺): orta zorunlu; küçük/büyük gelmezse sunucu ortadan türetir. */
+  packages?: { id: "yikama" | "katlama" | "tam"; orta: number; kucuk?: number; buyuk?: number }[];
 }) {
   const data = unwrapEnvelope(
     await readJson<{ data?: { provider: Record<string, unknown> }; provider?: Record<string, unknown> }>(
@@ -542,7 +543,7 @@ export async function patchMyProviderProfile(body: {
 export async function postMyOffer(body: {
   categoryId?: "camasir";
   dryingType?: "makine" | "ip" | "ikisi";
-  packages?: { id: "yikama" | "katlama" | "tam"; pricePerPiece: number }[];
+  packages?: { id: "yikama" | "katlama" | "tam"; orta: number; kucuk?: number; buyuk?: number }[];
   lat: number;
   lng: number;
   neighborhood: string;

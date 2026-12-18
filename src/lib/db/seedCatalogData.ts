@@ -1,6 +1,9 @@
 import type { Provider, Review } from "@/lib/types";
 import { LAUNDRY_PACKAGES } from "@/lib/laundry/packages";
 
+/** pricePerPiece = orta boy ₺ (provider_prices ızgarasının orta değeri). */
+const GULSEN_ORTA = { yikama: 96, katlama: 132, tam: 192 } as const;
+
 const SEEDED_AVATARS = new Set(["elif", "ayse", "merve", "zeynep", "gulsen"]);
 
 const slots = [
@@ -37,7 +40,7 @@ export const PROVIDERS: Provider[] = [
     rating: 4.7,
     reviews: 41,
     packages: LAUNDRY_PACKAGES.filter((p) => p.id !== "tam").concat([
-      { ...LAUNDRY_PACKAGES[2], pricePerPiece: 17 },
+      { ...LAUNDRY_PACKAGES[2], pricePerPiece: 204 },
     ]),
     hasDryer: false,
     express: false,
@@ -56,7 +59,7 @@ export const PROVIDERS: Provider[] = [
     rating: 4.8,
     reviews: 63,
     packages: LAUNDRY_PACKAGES.map((p) =>
-      p.id === "tam" ? { ...p, pricePerPiece: 20 } : p,
+      p.id === "tam" ? { ...p, pricePerPiece: 240 } : p,
     ),
     hasDryer: true,
     express: true,
@@ -91,7 +94,7 @@ export const PROVIDERS: Provider[] = [
     loc: { lng: 32.8043, lat: 39.9049 },
     rating: 4.9,
     reviews: 101,
-    packages: LAUNDRY_PACKAGES.map((p) => ({ ...p, pricePerPiece: p.pricePerPiece - 2 })),
+    packages: LAUNDRY_PACKAGES.map((p) => ({ ...p, pricePerPiece: GULSEN_ORTA[p.id] })),
     hasDryer: true,
     express: true,
     trust: "kurucu",
@@ -126,7 +129,7 @@ export const PROVIDERS: Provider[] = [
     loc: { lng: 32.8585, lat: 39.9255 },
     rating: 4.6,
     reviews: 33,
-    packages: LAUNDRY_PACKAGES.map((p) => (p.id === "tam" ? { ...p, pricePerPiece: 19 } : p)),
+    packages: LAUNDRY_PACKAGES.map((p) => (p.id === "tam" ? { ...p, pricePerPiece: 228 } : p)),
     hasDryer: true,
     dryingType: "makine",
     express: true,
@@ -144,7 +147,7 @@ export const PROVIDERS: Provider[] = [
     loc: { lng: 32.703, lat: 39.8895 },
     rating: 4.4,
     reviews: 21,
-    packages: LAUNDRY_PACKAGES.filter((p) => p.id !== "tam").concat([{ ...LAUNDRY_PACKAGES[2], pricePerPiece: 16 }]),
+    packages: LAUNDRY_PACKAGES.filter((p) => p.id !== "tam").concat([{ ...LAUNDRY_PACKAGES[2], pricePerPiece: 192 }]),
     hasDryer: false,
     dryingType: "ip",
     express: false,

@@ -1,12 +1,8 @@
 /** Müşteri PWA metinleri ve teklif hesabı (çamaşır). */
 
 import type { LaundrySize, OrderAddonLine } from "@/lib/laundryModel";
-import {
-  addonKey,
-  DEFAULT_ADDON_PRICES,
-  defaultSizePricesFromLegacy,
-  resolveSizePrice,
-} from "@/lib/laundryModel";
+import { addonKey, DEFAULT_ADDON_PRICES, resolveSizePrice } from "@/lib/laundryModel";
+import { listOrtaPrice } from "@/lib/laundry/priceGrid";
 import { quoteLaundry, tl } from "@/lib/pricing";
 import type { CreateOrderInput, PackageId, Provider } from "@/lib/types";
 
@@ -29,8 +25,15 @@ export function notePlaceholder(): string {
   return "Nevresim, leke, hassas kumaş, kapı kodu…";
 }
 
+/** Liste etiketi ve fiyat sıralaması: sunucu teklifiyle aynı ızgaradan (orta boy). */
 export function listPrice(p: Provider): number | null {
-  return p.packages.find((x) => x.id === "tam")?.pricePerPiece ?? p.packages.at(-1)?.pricePerPiece ?? null;
+  return listOrtaPrice(p);
+}
+
+/** Paket satırı: o paketin orta boy fiyatı (ızgaradan), "₺216 / orta boy". */
+export function packagePriceLabel(p: Provider, pkg: PackageId): string {
+  const orta = p.laundryPrices?.sizes[pkg]?.orta;
+  return orta == null ? "fiyat yok" : listPricedTag(orta);
 }
 
 export function emptyCatalogCopy(): string | null {
@@ -42,7 +45,7 @@ export function listEmptyPriceLabel(): string {
 }
 
 export function listPricedTag(price: number): string {
-  return `${tl(price)} / orta`;
+  return `${tl(price)} / orta boy`;
 }
 
 export function continueCta(): string {
@@ -65,10 +68,8 @@ export function quoteForProvider(
 ) {
   if (!selected) return ZERO_QUOTE;
   const grid = selected.laundryPrices;
-  const pack = selected.packages.find((x) => x.id === args.pkg);
-  const sizePrice =
-    resolveSizePrice(args.size, grid?.sizes[args.pkg]) ??
-    (pack ? resolveSizePrice(args.size, defaultSizePricesFromLegacy(args.pkg, pack.pricePerPiece)) : null);
+  if (!selected.packages.some((x) => x.id === args.pkg)) return ZERO_QUOTE;
+  const sizePrice = resolveSizePrice(args.size, grid?.sizes[args.pkg]);
   if (sizePrice == null) return ZERO_QUOTE;
   void args.pickupDate;
   const express = Boolean(args.express && selected.express);

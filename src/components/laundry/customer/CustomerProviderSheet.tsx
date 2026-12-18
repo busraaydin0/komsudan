@@ -6,8 +6,8 @@ import {
   catalogOfferCount,
   continueCta,
   emptyCatalogCopy,
+  packagePriceLabel,
 } from "@/lib/laundry/customerUi";
-import { tl } from "@/lib/pricing";
 import { PhotoStrip, RatingBreakdownView, ReviewList } from "@/components/Photos";
 import { Avatar } from "@/components/Avatar";
 import type { PackageId, Provider } from "@/lib/types";
@@ -79,7 +79,7 @@ export function CustomerProviderSheet({
               >
                 <span className="flex justify-between font-medium">
                   {pack.title}
-                  <span className="tabular-nums">{tl(pack.pricePerPiece)}/orta</span>
+                  <span className="tabular-nums">{packagePriceLabel(p, pack.id)}</span>
                 </span>
                 <span className="mt-0.5 block text-xs text-[var(--muted)]">{pack.blurb}</span>
               </button>
