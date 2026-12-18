@@ -45,6 +45,13 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 ## 2026-11-10 – Keşif kartlarına kısa açıklama
 - Dal: `fix/ana-menu-metin`. Yalnız metin: Hizmet al / ver kartlarının altına tek cümle. Düzen ve davranış aynı.
 
+## 2026-11-09 – Alım takvimi: neden yoktu, Pazar ve kota sessiz doluyordu
+- Dal: `fix/alim-takvimi` (main’den; merge yok).
+- Önce: 7 günlük API Pazar’ı atıyordu; öğleden sonra/acil kalan pencere yokken chip’ler disabled, neden yok. `express_quota=0` (Ayşe/Merve) `?express=1` ile tüm pencereleri `full` yapıyordu. Kota 2/8 Elif’i sıfırlamıyordu. Boy/ekler takvime hiç girmezdi. Teslim alımsız kilitli, açıklamasız. Sticky CTA tıklamayı yutabiliyordu.
+- `buildProviderCalendarDays`: 7 gün + `closed` / `reason`. Cumartesi 17:00 → “Bugün için uygun pencere kalmadı” (sonraki iş günü seçilir). Pazar “Bu gün çalışmıyor”. Acil kota 0 / bugün pencere yok → “Acil için bugün uygun pencere yok”. Acil boy > kota → “Seçtiğin boy bu günlere sığmıyor”. Teslim takvimi acil kotasından bağımsız.
+- UI: neden Türkçe; `Önce alım penceresi seç`; seçilen alım/teslim özeti; içerik `pb-28`.
+- Kontrol: `npm test` **177**, lint ve `next build` yeşil. 390px: Elif acilsiz ve acil alım+teslim seçilip sipariş 201.
+
 ## 2026-11-09 – Sipariş, veren onaylamadan “alınmış” görünüyordu
 - Dal: `fix/siparis-onay-bekliyor` (main’den; `fix/alim-takvimi` PR #6 ayrı). **K-012 bu dalda var** (`061366c`, `orderAuth.ts`).
 - Otomatik kabul yok: `createOrder` → `pending` + history `to_status=pending` (aktör müşteri). `accepted` yalnız `applyOrderAction accept` + `assertProviderAction`. Expire `pending→rejected`. Seed `demo-live-accepted/ready` başka satırlar.
