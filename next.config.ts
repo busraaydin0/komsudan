@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-/** Yalnız `next dev`. Hostname, şema/port yok. */
+/** Yalnız `next dev`. Hostname, şema/port yok. Production derlemesine yazılmaz. */
 function allowedDevOrigins(): string[] {
   const extra = (process.env.DEV_ALLOWED_ORIGINS ?? "")
     .split(",")

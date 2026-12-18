@@ -31,6 +31,18 @@ Tarayıcı: [http://localhost:3000](http://localhost:3000)
 
 Tarayıcı Konum API’si yalnız **güvenli bağlamda** çalışır: `https://` veya `http://localhost` / `http://127.0.0.1`. Telefonda LAN adresiyle (`http://192.168.x.x:3000`) “Konumu kullan” konum vermez. Bilgisayarda `localhost` aç veya bir **https tüneli** kullan.
 
+### Telefonda deneme (HTTPS tünel)
+
+LAN IP (`http://192.168.x.x:3000`) konum ve bazı tarayıcı API’lerini vermez. `npm run dev` çalışırken ayrı bir terminalde:
+
+```bash
+cloudflared tunnel --url http://localhost:3000
+```
+
+Çıkan `https://….trycloudflare.com` adresini telefonda aç. **Bu adres herkese açıktır** (şifre yok); jüri/demo bitince tüneli `Ctrl+C` ile kapat.
+
+Dev sunucu `*.trycloudflare.com` kökenine izin verir (`allowedDevOrigins`). Başka bir tünel için `.env` içine `DEV_ALLOWED_ORIGINS` (virgülle hostlar) yazıp `npm run dev`’i yeniden başlat.
+
 Üretim: kalıcı `next start` (Vercel/serverless değil; SQLite tek dosya). `JWT_SECRET` zorunlu.
 
 ```bash
