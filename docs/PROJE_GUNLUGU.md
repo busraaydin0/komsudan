@@ -6,6 +6,10 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-18 – Güncel arayüz main’e alınıyor
+- Taze klon `main` açtığı için PR #12 squash edilmeden birleştirilir. Sonrası: `git clone` → `.env` → `npm ci` → `npm run demo:reset` → `npm run dev`.
+- `stash@{0}` içindeki alınmamış animasyon parçaları bu makinede yok.
+
 ## 2026-12-18 – Güncel arayüz ve bekleyen düzeltmeler tek dalda
 - `main` eski ekranı açıyordu: hareketli logo, keşif sahnesi ve 10 Kasım düzeltmeleri `fix/alim-takvim` dalında, diğerleri açık PR #6–#11’deydi.
 - Hepsi `cursor/guncel-ui-7947` üzerinde birleştirildi. Takvimde PR #6 gerekçeleri duruyor; 1 saatlik yan yana slotlar yine 2 saatlik pencere.
