@@ -161,16 +161,6 @@ export function getPendingEarningForOrder(orderId: string): PendingEarningRow | 
     .get(orderId) as PendingEarningRow | undefined;
 }
 
-export function listOpenPendingEarnings(userId: string): PendingEarningRow[] {
-  return db()
-    .prepare(
-      `SELECT * FROM wallet_pending_earnings
-       WHERE user_id = ? AND released_at IS NULL
-       ORDER BY available_at ASC`,
-    )
-    .all(userId) as PendingEarningRow[];
-}
-
 export function nextPendingAvailableAt(userId: string): string | null {
   const row = db()
     .prepare(
