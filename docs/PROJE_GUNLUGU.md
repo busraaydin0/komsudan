@@ -6,6 +6,11 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-19 – Prompt 0: README demo senaryosu
+- Jüri turu README’de gerçek akışla uyuşmuyordu: Elif kabulden sonra hemen yıkamaya geçemiyor; hazır siparişte teslim fotoğrafı şart; askı veren Yönetim listesinde kalıyor.
+- Demo 08:00–17:00, `demo:reset` sunumdan hemen önce, `WALLET_PENDING_WAIT_MS` saniye. Kod yok.
+- Sonraki: Prompt 1 (fiyat tek kaynak). Onay beklenir.
+
 ## 2026-12-18 – Güncel arayüz main’e alınıyor
 - Taze klon `main` açtığı için PR #12 squash edilmeden birleştirilir. Sonrası: `git clone` → `.env` → `npm ci` → `npm run demo:reset` → `npm run dev`.
 - `stash@{0}` içindeki alınmamış animasyon parçaları bu makinede yok.

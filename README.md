@@ -78,8 +78,11 @@ Git’te yok: `data/*.db`, `data/uploads/`, `.env`.
 
 Jüri / savunma için 8–10 dakikalık tur. **Production’da `demo:reset` yok.**
 
+Demo **08:00–17:00** arasında yapılmalı (acil = bugün alım). `demo:reset`’i sunumdan hemen önce çalıştır; seed’deki bekleyen sipariş 45 dk, acil sipariş 2 sa sonra cevapsız düşer.
+
 ```bash
-# .env: WALLET_PENDING_WAIT_MS=60  (bekleyen kazanç 60 sn)
+# .env: WALLET_PENDING_WAIT_MS=60
+# Değer saniyedir: 60 = 60 sn. 60000 yazılırsa bekleme 16 saat olur.
 npm run demo:reset
 npm run dev
 ```
@@ -105,9 +108,9 @@ Kimlik + cihaz kilidi demo hesaplarda işaretli. İzin penceresinde “şimdilik
 1. Müşteri `5321100090` — OTP’yi ekrandan yaz. Harita: Çukurambar iğneleri.
 2. **Acil teslim** aç; kota 0 olan verenler (Merve, Gülşen, Burak) listeden düşer, Elif (1 makine/gün) kalır. Karta bas → sipariş sheet (paket, boy, pencere, tutar).
 3. **Sipariş** sekmesi; **Hesap** → cüzdan. Demo’da geciken acil satırı **Acil iade** (+zam kısmı) görünür.
-4. Çıkış. Elif `5321100001` — **Hizmet**: kapasite kartında **Acil kontenjan (makine/gün)** (0…günlük makine). Kabul / yıkama / hazır. Hazır teslim kodu müşteride `5678`.
-5. Çıkış. Hizmet Admini `5321100099` — **Yönetim**: KPI, veren listesi, Elif “dikkat”, aylık profilde **Geciken acil**. Askıya al → listeden düşer; açınca döner. Harita/sipariş sekmesi yok.
-6. İsteğe bağlı: yeni sipariş → teslim → bekleyen kazanç `WALLET_PENDING_WAIT_MS` sonra bakiye.
+4. Çıkış. Elif `5321100001` — **Hizmet**: kapasite kartında **Acil kontenjan (makine/gün)** (0…günlük makine). Bekleyen siparişi **Kabul et**. Yıkanan siparişte (`demo-live-washing`) **Hazır**’a bas. Hazır siparişte (`demo-live-ready`) önce **Teslim fotoğrafı** yükle, sonra müşteri kodu `5678` ile teslim et. Kabul edilen sipariş yıkamaya geçmeden önce müşteri kapı özetini onaylar ve alım kodunu verir.
+5. Çıkış. Hizmet Admini `5321100099` — **Yönetim**: KPI, veren listesi, Elif “dikkat”, aylık profilde **Geciken acil**. Askıya al → müşteri haritasından düşer, Yönetim listesinde “askıda” etiketiyle kalır; açınca döner. Harita/sipariş sekmesi yok.
+6. İsteğe bağlı: yeni sipariş → teslim → bekleyen kazanç `WALLET_PENDING_WAIT_MS` saniye sonra bakiye (`60` = 60 sn). Sayfa kendini yenilemez; teslimden sonra yenile.
 
 ## Test komutları
 
@@ -129,6 +132,7 @@ Kimlik + cihaz kilidi demo hesaplarda işaretli. İzin penceresinde “şimdilik
 - Gerçek ödeme ve çekim yok (cüzdan simülasyon).
 - Kapıda renk grubu onayı yok.
 - Harita karoları demo anahtarsızsa “API KEY REQUIRED” filigranı gösterebilir.
+- Demo `npm run dev` + localhost ile yapılır; production modunda pilot onay gizli ve passkey HTTPS ister.
 - Üretim OTP: `demoCode` alanı yok; `sms` metninde simülasyon kodu hâlâ durur.
 
 ## Teknoloji
