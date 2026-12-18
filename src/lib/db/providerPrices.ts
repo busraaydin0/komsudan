@@ -4,7 +4,6 @@ import {
   assertPlatformAddonPrice,
   assertPlatformSizePrice,
   DEFAULT_ADDON_PRICES,
-  defaultSizePricesFromLegacy,
   isExtraMachineSize,
   scaledSizePrice,
   STORED_LAUNDRY_SIZES,
@@ -16,6 +15,7 @@ import type { PackageId } from "@/lib/types";
 import { db } from "./client";
 import { listPackages } from "./providers";
 import { LAUNDRY_PACKAGES } from "@/lib/laundry/packages";
+import { defaultSizePricesFromOrta, type SizePriceSet } from "@/lib/laundry/priceGrid";
 
 export type ProviderPriceRow = {
   provider_id: string;
@@ -113,6 +113,20 @@ export function listAddonPricesForProviders(providerIds: string[]): ProviderAddo
     .all(...providerIds) as ProviderAddonPriceRow[];
 }
 
+/** Bir paketin küçük/orta/büyük fiyatlarını yaz (platform aralığı upsert içinde kontrol edilir). */
+export function writePackageSizePrices(providerId: string, packageId: PackageId, prices: SizePriceSet) {
+  db().transaction(() => {
+    for (const size of STORED_LAUNDRY_SIZES) {
+      upsertProviderSizePrice({
+        provider_id: providerId,
+        package_id: packageId,
+        size,
+        price: prices[size],
+      });
+    }
+  })();
+}
+
 /** Aktif paketler için eksik boy fiyatlarını doldur. */
 export function ensureProviderPriceGrid(providerId: string) {
   const packs = listPackages(providerId);
@@ -122,11 +136,12 @@ export function ensureProviderPriceGrid(providerId: string) {
     if (!LAUNDRY_PACKAGES.some((p) => p.id === packId)) continue;
     const existing = listSizePrices(providerId, packId);
     if (existing.length >= 3) continue;
-    const legacy =
+    // price_per_kg = orta boy ₺ (eski kayıtlarda parça fiyatı; ×12 ile çevrilir).
+    const orta =
       row.price_per_kg ||
       LAUNDRY_PACKAGES.find((p) => p.id === packId)?.pricePerPiece ||
       12;
-    const defaults = defaultSizePricesFromLegacy(packId, legacy);
+    const defaults = defaultSizePricesFromOrta(packId, orta);
     for (const size of STORED_LAUNDRY_SIZES) {
       if (existing.some((e) => e.size === size)) continue;
       upsertProviderSizePrice({

@@ -16,6 +16,7 @@ import type { Account, DryingType, PackageId, PreferredIntent } from "@/lib/type
 import { HomeLaundryScene } from "@/components/HomeLaundryScene";
 import { KomsudanLogo } from "@/components/KomsudanLogo";
 import { LaundryOfferSetup } from "@/components/laundry/onboarding/LaundryOfferSetup";
+import { parsePriceText, sizePriceIssue } from "@/lib/laundry/priceGrid";
 import { OnboardingRoleCard } from "@/components/laundry/onboarding/OnboardingRoleCard";
 
 type Step = "role" | "offer" | "location";
@@ -34,10 +35,10 @@ export function OnboardingFlow({
   );
   const [dryingType, setDryingType] = useState<DryingType | null>(null);
   const [offered, setOffered] = useState<PackageId[]>(["yikama", "katlama", "tam"]);
-  const [prices, setPrices] = useState<Record<PackageId, number>>({
-    yikama: 0,
-    katlama: 0,
-    tam: 0,
+  const [prices, setPrices] = useState<Record<PackageId, string>>({
+    yikama: "",
+    katlama: "",
+    tam: "",
   });
   const [laundryAdded, setLaundryAdded] = useState(false);
   const [neighborhood, setNeighborhood] = useState(account.homeNeighborhood ?? "");
@@ -67,9 +68,12 @@ export function OnboardingFlow({
       setErr("En az bir paket seç.");
       return false;
     }
-    if (offered.some((id) => !prices[id])) {
-      setErr("Açık paketlere fiyat gir.");
-      return false;
+    for (const id of offered) {
+      const issue = sizePriceIssue(id, "orta", parsePriceText(prices[id]));
+      if (issue) {
+        setErr(issue);
+        return false;
+      }
     }
     setLaundryAdded(true);
     setErr("");
@@ -85,7 +89,7 @@ export function OnboardingFlow({
     await postMyOffer({
       categoryId: "camasir",
       dryingType,
-      packages: offered.map((id) => ({ id, pricePerPiece: prices[id] })),
+      packages: offered.map((id) => ({ id, orta: parsePriceText(prices[id])! })),
       lat,
       lng,
       neighborhood: place || PILOT_AREA.label,
@@ -230,7 +234,7 @@ export function OnboardingFlow({
             <>
               <h1 className="font-[family-name:var(--font-display)] text-2xl">{LAUNDRY_PRODUCT_NAME}</h1>
               <p className="mt-2 text-sm text-[var(--muted)]">
-                Parça fiyatı ve kurutmayı yaz. Müşteri haritada bunları görür.
+                Orta boy fiyatını ve kurutmayı yaz. Müşteri haritada bunları görür.
               </p>
               <LaundryOfferSetup
                 dryingType={dryingType}
@@ -250,8 +254,8 @@ export function OnboardingFlow({
                   setLaundryAdded(false);
                   setErr("");
                 }}
-                onPrice={(id, n) => {
-                  setPrices((prev) => ({ ...prev, [id]: n }));
+                onPrice={(id, raw) => {
+                  setPrices((prev) => ({ ...prev, [id]: raw }));
                   setLaundryAdded(false);
                   setErr("");
                 }}

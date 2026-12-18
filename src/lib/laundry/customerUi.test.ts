@@ -10,7 +10,7 @@ function stub(over: Partial<Provider> = {}): Provider {
     loc: { lat: 39.9, lng: 32.8 },
     rating: 5,
     reviews: 1,
-    packages: [{ id: "tam", title: "Tam", blurb: "", pricePerPiece: 18 }],
+    packages: [{ id: "tam", title: "Tam", blurb: "", pricePerPiece: 216 }],
     hasDryer: true,
     express: false,
     trust: "yeni",
@@ -25,14 +25,12 @@ function stub(over: Partial<Provider> = {}): Provider {
 }
 
 describe("quoteForProvider", () => {
-  it("fiyat ızgarası yoksa paket orta fiyatından teklif üretir", () => {
-    const q = quoteForProvider(stub({ laundryPrices: { sizes: { tam: {} }, addons: {} } }), {
-      size: "orta",
-      addons: [],
-      pkg: "tam",
-      pickupDate: "2026-11-10",
-    });
-    expect(q.total).toBeGreaterThan(0);
+  it("teklif yalnız ızgaradan; eski pricePerPiece kullanılmaz", () => {
+    const args = { size: "orta" as const, addons: [], pkg: "tam" as const, pickupDate: "2026-11-10" };
+    const empty = quoteForProvider(stub({ laundryPrices: { sizes: { tam: {} }, addons: {} } }), args);
+    expect(empty.total).toBe(0);
+    const q = quoteForProvider(stub({ laundryPrices: { sizes: { tam: { orta: 240 } }, addons: {} } }), args);
+    expect(q.total).toBe(240);
     expect(q.machineUnits).toBe(2);
   });
 });
