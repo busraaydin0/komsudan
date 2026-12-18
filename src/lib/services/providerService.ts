@@ -111,12 +111,32 @@ export function listNearby(query: NearbyQuery) {
     .sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
 }
 
+/** Herkese açık profil: reddedilmiş veya askıdaki veren yokmuş gibi (404). */
 export function getProviderPublic(id: string) {
   const row = getProfile(id);
-  if (!row || row.verification_status === "rejected") {
+  if (!row || row.verification_status === "rejected" || row.suspended) {
     throw new ApiError(404, "Hizmet veren bulunamadı.", "NOT_FOUND");
   }
   return toPublic(row);
+}
+
+/** Verenin kendi paneli (/providers/me/profile): askıda veya duraklatılmış olsa da görür. */
+export function getProviderSelf(id: string) {
+  const row = getProfile(id);
+  if (!row) throw new ApiError(404, "Hizmet veren bulunamadı.", "NOT_FOUND");
+  return toPublic(row);
+}
+
+/** Yeni sipariş öncesi: duraklatılmış veya doğrulaması reddedilmiş veren sipariş almaz. */
+export function assertProviderOrderable(id: string) {
+  const row = getProfile(id);
+  if (!row) return;
+  if (row.status === "paused") {
+    throw new ApiError(409, "Bu hizmet veren şu an sipariş almıyor.", "PROVIDER_PAUSED");
+  }
+  if (row.verification_status === "rejected") {
+    throw new ApiError(409, "Bu hizmet veren sipariş alamıyor.", "PROVIDER_REJECTED");
+  }
 }
 
 export function listProviderPackages(id: string) {
