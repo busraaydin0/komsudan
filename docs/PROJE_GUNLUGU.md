@@ -42,6 +42,9 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 ## 2026-11-10 – Dev tünel: HMR Unauthorized
 - cloudflared (`https://*.trycloudflare.com`) ile `/_next/hmr` 403 Unauthorized. Next 16 `allowedDevOrigins` yalnız `next dev`; varsayılan `*.trycloudflare.com`, `DEV_ALLOWED_ORIGINS` ile genişler. Production derlemesine yazılmaz.
 
+## 2026-11-10 – Keşif kartlarına kısa açıklama
+- Dal: `fix/ana-menu-metin`. Yalnız metin: Hizmet al / ver kartlarının altına tek cümle. Düzen ve davranış aynı.
+
 ## 2026-11-09 – Sipariş, veren onaylamadan “alınmış” görünüyordu
 - Dal: `fix/siparis-onay-bekliyor` (main’den; `fix/alim-takvimi` PR #6 ayrı). **K-012 bu dalda var** (`061366c`, `orderAuth.ts`).
 - Otomatik kabul yok: `createOrder` → `pending` + history `to_status=pending` (aktör müşteri). `accepted` yalnız `applyOrderAction accept` + `assertProviderAction`. Expire `pending→rejected`. Seed `demo-live-accepted/ready` başka satırlar.
