@@ -6,6 +6,75 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-18 – Güncel arayüz main’e alınıyor
+- Taze klon `main` açtığı için PR #12 squash edilmeden birleştirilir. Sonrası: `git clone` → `.env` → `npm ci` → `npm run demo:reset` → `npm run dev`.
+- `stash@{0}` içindeki alınmamış animasyon parçaları bu makinede yok.
+
+## 2026-12-18 – Güncel arayüz ve bekleyen düzeltmeler tek dalda
+- `main` eski ekranı açıyordu: hareketli logo, keşif sahnesi ve 10 Kasım düzeltmeleri `fix/alim-takvim` dalında, diğerleri açık PR #6–#11’deydi.
+- Hepsi `cursor/guncel-ui-7947` üzerinde birleştirildi. Takvimde PR #6 gerekçeleri duruyor; 1 saatlik yan yana slotlar yine 2 saatlik pencere.
+- README kurulumu `chore/laundry-only` checkout etmez; taze klon + `npm run demo:reset` + `npm run dev`.
+- Main’e alma PR ile. `stash@{0}` içindeki alınmamış animasyon parçaları bu makinede yok.
+
+## 2026-11-10 – Bugünkü keşif kaydı
+- `fix/alim-takvim` origin'e push: keşif sahnesi, sıralama, teslim min gün, fiyat ızgarası; ROL/KONUM yok.
+
+## 2026-11-10 – Animasyon stash parçaları
+- `stash@{0}` pop edilmedi. Keşif sahnesi, yakındakiler sıralama, teslim min gün, teklif fiyat ızgarası geri alındı. ROL/KONUM yok; logo, ana sayfa, sap duruyor.
+
+## 2026-11-10 – Rol Konum yazısı
+- Keşif üstündeki ROL / KONUM adım etiketleri kalktı; kart doğrudan sloganın altında.
+
+## 2026-11-10 – Hareketli logo
+- Stash’ten yalnız `KomsudanLogo` alındı. Harita başlığında logo; tıklanınca ana sayfa. Liste sapı aynı.
+
+## 2026-11-10 – Yakındakiler sapı
+- Liste sapı parmağı takip eder: aşağı çekince sheet küçülür (harita açılır), yukarı çekince büyür. Kısa tık hâlâ aç/kapa.
+
+## 2026-11-10 – Komşudan ana sayfa
+- Harita başlığındaki Komşudan tıklanınca listeye ve haritaya dönülür. Değişiklikler `fix/alim-takvim` dalında commit.
+
+## 2026-11-10 – Gelen onay Hizmet’te
+- Yeni sipariş bildirimi Sipariş sekmesine gidiyordu; veren gelen işi göremiyordu. `order_created` artık Hizmet’e açılır.
+
+## 2026-11-10 – Alt menü görünsün
+- 3D harita tuvali tab baru örtüyordu. Harita `bottom: var(--tabbar)`; menü `fixed` + opak zemin.
+
+## 2026-11-10 – Telefondan aç
+- `next.config.ts` `allowedDevOrigins`: `*.trycloudflare.com` + LAN `192.168.1.27`. Yalnız `next dev`.
+
+## 2026-11-10 – Harita filigranı
+- Carto Voyager anahtarsız “API KEY REQUIRED” basıyordu. Taban OpenFreeMap Liberty; 3D binalar aynı stilden.
+
+## 2026-11-10 – Alım saati görünsün
+- Dal: `fix/alim-takvim`. 1 saatlik yan yana slotlar 2 saatlik pencere oluyor; checkout’ta takvim fiyat çubuğunun altında kaybolmuyor.
+
+## 2026-11-10 – Dev tünel: HMR Unauthorized
+- cloudflared (`https://*.trycloudflare.com`) ile `/_next/hmr` 403 Unauthorized. Next 16 `allowedDevOrigins` yalnız `next dev`; varsayılan `*.trycloudflare.com`, `DEV_ALLOWED_ORIGINS` ile genişler. Production derlemesine yazılmaz.
+
+## 2026-11-10 – Keşif kartlarına kısa açıklama
+- Dal: `fix/ana-menu-metin`. Yalnız metin: Hizmet al / ver kartlarının altına tek cümle. Düzen ve davranış aynı.
+
+## 2026-11-09 – Alım takvimi: neden yoktu, Pazar ve kota sessiz doluyordu
+- Dal: `fix/alim-takvimi` (main’den; merge yok).
+- Önce: 7 günlük API Pazar’ı atıyordu; öğleden sonra/acil kalan pencere yokken chip’ler disabled, neden yok. `express_quota=0` (Ayşe/Merve) `?express=1` ile tüm pencereleri `full` yapıyordu. Kota 2/8 Elif’i sıfırlamıyordu. Boy/ekler takvime hiç girmezdi. Teslim alımsız kilitli, açıklamasız. Sticky CTA tıklamayı yutabiliyordu.
+- `buildProviderCalendarDays`: 7 gün + `closed` / `reason`. Cumartesi 17:00 → “Bugün için uygun pencere kalmadı” (sonraki iş günü seçilir). Pazar “Bu gün çalışmıyor”. Acil kota 0 / bugün pencere yok → “Acil için bugün uygun pencere yok”. Acil boy > kota → “Seçtiğin boy bu günlere sığmıyor”. Teslim takvimi acil kotasından bağımsız.
+- UI: neden Türkçe; `Önce alım penceresi seç`; seçilen alım/teslim özeti; içerik `pb-28`.
+- Kontrol: `npm test` **177**, lint ve `next build` yeşil. 390px: Elif acilsiz ve acil alım+teslim seçilip sipariş 201.
+
+## 2026-11-09 – Sipariş, veren onaylamadan “alınmış” görünüyordu
+- Dal: `fix/siparis-onay-bekliyor` (main’den; `fix/alim-takvimi` PR #6 ayrı). **K-012 bu dalda var** (`061366c`, `orderAuth.ts`).
+- Otomatik kabul yok: `createOrder` → `pending` + history `to_status=pending` (aktör müşteri). `accepted` yalnız `applyOrderAction accept` + `assertProviderAction`. Expire `pending→rejected`. Seed `demo-live-accepted/ready` başka satırlar.
+- Yanıltma: (1) Sipariş sekmesi hazır demoyu (`KL-EADY`) yeni `pending` talebin üstüne açıyordu. (2) `accepted.trackLabel` “Teslim alındı” idi.
+- Düzeltme: `pickTrackedOrderId` onay bekleyen kaydı öne alır. Etiketler: pending “Onay bekliyor” / `PENDING_CUSTOMER_HINT`; accepted “Hizmet veren kabul etti”. `pending→dropped_off` kapatıldı. Kapasite kabulde ayrılmaya devam.
+- Test: oluşturma pending; müşteri kabul 403; yalnız veren accepted + kapasite; kabulsüz alım/yıkama yok. `npm test` 173, lint, build.
+- Main’e merge yok.
+
+## 2026-11-09 – Keşif: Konumu kullan geri bildirimi
+- Dal: `fix/konum` (main’den). “Konumumu kullan” basınca sonuç state’e yazılıyordu ama düğmenin altında metin yoktu; hata kodları `null`’a iniyordu.
+- Düzeltme: alınıyor / bulundu / izin yok / https / zaman aşımı / pilot dışı — Türkçe durum + Çukurambar yedek merkez; liste boş kalmaz.
+- GPS canlı sıralama cihazda; keşif bitince `home_lat`/`home_lng` `PATCH /api/me/preferences` ile yazılır. “Sunucuya gönderilmez” yazılmadı.
+
 ## 2026-11-07 – Adım 10: Oturum, pencere, yetki ve admin ayrımı main'e alındı
 - PR **#4** (`fix/oturum-kaybi`) merge: `4592fb9`. PR **#3** (`fix/pencere-butonu`) merge: `b13ecf1`. PR **#5** (`fix/kendine-siparis`, K-011/K-012/K-013) merge: `3cce159`. Squash yok.
 - Etiket: `sunum-v2` (`3cce159`).
