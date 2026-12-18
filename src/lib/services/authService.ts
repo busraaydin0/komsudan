@@ -34,7 +34,7 @@ import { deleteNotificationsForUser } from "@/lib/db/notifications";
 import { echoOtp, hashOtp, OTP_MAX_ATTEMPTS, OTP_PER_HOUR, OTP_PER_MINUTE, OTP_TTL_MS } from "@/lib/auth/otp";
 import { ACCESS_TTL_SEC, REFRESH_TTL_SEC, signAccess } from "@/lib/auth/jwt";
 import { toAuthUser, type AuthUser } from "@/lib/auth/types";
-import { normalizePhone } from "@/lib/phone";
+import { maskPhone, normalizePhone } from "@/lib/phone";
 import { logger } from "@/lib/logger";
 
 export { normalizePhone };
@@ -56,21 +56,23 @@ export function requestOtp(rawPhone: string) {
   }
   const now = Date.now();
   if (countOtpSince(phone, new Date(now - 60_000).toISOString()) >= OTP_PER_MINUTE) {
-    logger.warn({ phone }, "OTP dakika limiti.");
+    logger.warn({ phone: maskPhone(phone) }, "OTP dakika limiti.");
     throw new ApiError(429, "Aynı numaraya dakikada bir kod.", "OTP_RATE_LIMIT");
   }
   if (countOtpSince(phone, new Date(now - 3_600_000).toISOString()) >= OTP_PER_HOUR) {
-    logger.warn({ phone }, "OTP saatlik limiti.");
+    logger.warn({ phone: maskPhone(phone) }, "OTP saatlik limiti.");
     throw new ApiError(429, "Bu numara için saatlik kod limiti doldu.", "OTP_RATE_LIMIT");
   }
   const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
   const expiresAt = new Date(now + OTP_TTL_MS).toISOString();
   insertOtp(phone, hashOtp(phone, code), expiresAt);
+  // Kod yalnız echo açıkken (dev/test veya OTP_ECHO=1) yanıta girer; aksi halde hiçbir alanda yok.
+  const echo = echoOtp();
   return {
     phone,
     expiresAt,
-    sms: `Komşudan giriş kodu: ${code} (SMS simülasyonu, gerçek SMS yok.)`,
-    demoCode: echoOtp() ? code : undefined,
+    sms: echo ? `Komşudan giriş kodu: ${code} (SMS simülasyonu, gerçek SMS yok.)` : "Kod telefonuna gönderildi.",
+    demoCode: echo ? code : undefined,
   };
 }
 

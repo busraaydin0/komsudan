@@ -19,7 +19,7 @@ Node 20+. `better-sqlite3` native derler: macOS’ta Xcode CLT; Linux’ta `pyth
 ```bash
 git clone https://github.com/busraaydin0/komsudan.git
 cd komsudan
-cp .env.example .env   # JWT_SECRET en az 32 karakter
+cp .env.example .env   # JWT_SECRET= satırına `openssl rand -hex 32` çıktısını yaz
 npm ci                 # veya npm install
 npm run demo:reset     # demo hesaplar ve örnek siparişler
 npm run dev
@@ -49,10 +49,10 @@ Dev sunucu `*.trycloudflare.com` kökenine izin verir (`allowedDevOrigins`). Ba�
 
 ```bash
 npm run build
-JWT_SECRET=en-az-otuz-iki-karakter-uzun-gizli npm start
+JWT_SECRET=<openssl rand -hex 32 çıktısı> npm start
 ```
 
-`NODE_ENV=production` iken `npm run demo:reset` çalışmaz; demo admin (5321100099) ve seed passkey yazılmaz. OTP yanıtında `demoCode` yoktur (`OTP_ECHO=1` ile açılır). Katalog seed’i verenleri kurar; jüri siparişleri ve aylık KPI örnekleri eklenmez.
+`NODE_ENV=production` iken `npm run demo:reset` çalışmaz; `JWT_SECRET` örnek (`change-me…`) değerdeyse süreç durur; demo admin (5321100099) ve seed passkey yazılmaz. OTP yanıtında `demoCode` yoktur (`OTP_ECHO=1` ile açılır). Katalog seed’i verenleri kurar; jüri siparişleri ve aylık KPI örnekleri eklenmez.
 
 ## Admin hesabı oluşturma
 
@@ -68,7 +68,7 @@ npm run admin:create -- 5XXXXXXXXX super_admin
 | `service_admin` | `/api/admin/*`: veren listesi, aylık profil, KPI, askı | Sipariş oluşturma, durum, kod, ödeme, çekim, kodsuz teslim |
 | `super_admin` | Yönetim + sipariş mutasyonu, ödeme/çekim, kodsuz teslim | Sipariş oluşturma (`ADMIN_CANNOT_ORDER`) |
 
-Komut kullanıcıyı oluşturur veya rolünü ayarlar, cüzdan satırını kurar, `admin_audit` yazar. Telefon `5XX…` olmalı; geçersiz rol hata verir. Arayüzde bu roller yalnız **Yönetim** (ve çıkış için Hesap) görür.
+Komut kullanıcıyı oluşturur veya rolünü ayarlar, cüzdan satırını kurar, `admin_audit` yazar. `NODE_ENV` ne olursa olsun demo seed (demo admin, demo müşteri/sipariş) çalıştırmaz (`KOMSU_NO_DEMO_SEED=1`). Telefon `5XX…` olmalı; geçersiz rol hata verir. Arayüzde bu roller yalnız **Yönetim** (ve çıkış için Hesap) görür.
 
 **Güvenlik:** komutu yalnız sunucu terminalinden çalıştır. `JWT_SECRET` ve DB dosyası git’te yok. Production’da seed passkey (`demo-staff-passkey`, pilot onay) kapalı.
 
@@ -84,7 +84,7 @@ npm run demo:reset
 npm run dev
 ```
 
-`demo:reset` mevcut `data/komsudan.db` dosyasını `data/backups/` altına kopyalar, sonra siler ve seed + örnek siparişleri kurar.
+`demo:reset` mevcut `data/komsudan.db` dosyasını `data/backups/` altına kopyalar, sonra siler ve seed + örnek siparişleri kurar. DB’de demo dışı kullanıcı varsa (kendi numaranla giriş yaptıysan veya `admin:create` çalıştırdıysan) durur; bilerek silmek için `npm run demo:reset -- --yes-wipe`.
 
 Geliştirmede OTP yanıtında ve giriş ekranında `demoCode` görünür (5 dk).
 
@@ -119,7 +119,7 @@ Kimlik + cihaz kilidi demo hesaplarda işaretli. İzin penceresinde “şimdilik
 | `npm run knip` | Kullanılmayan dosya/export |
 | `npm run check` | lint + typecheck + test + knip |
 | `npm run build` | Üretim derlemesi |
-| `npm run demo:reset` | Temiz demo DB (`NODE_ENV!=production`) |
+| `npm run demo:reset` | Temiz demo DB (`NODE_ENV!=production`; gerçek kullanıcı varsa `-- --yes-wipe` ister) |
 | `npm run admin:create` | Admin kullanıcısı oluştur / rol ayarla (production’da da) |
 
 ## Bilinen sınırlar
@@ -129,7 +129,7 @@ Kimlik + cihaz kilidi demo hesaplarda işaretli. İzin penceresinde “şimdilik
 - Gerçek ödeme ve çekim yok (cüzdan simülasyon).
 - Kapıda renk grubu onayı yok.
 - Harita karoları demo anahtarsızsa “API KEY REQUIRED” filigranı gösterebilir.
-- Üretim OTP: `demoCode` alanı yok; `sms` metninde simülasyon kodu hâlâ durur.
+- Üretim OTP: gerçek SMS entegrasyonu yok. `OTP_ECHO=1` verilmezse kod yanıtta (ne `demoCode` ne `sms`) yer almaz; giriş için SMS sağlayıcısı bağlanmalı.
 
 ## Teknoloji
 

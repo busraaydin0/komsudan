@@ -135,13 +135,17 @@ export function seedCatalog(database: Database.Database) {
   if (demoSeedEnabled()) {
     seedStaffUsers(database);
   }
-  if (process.env.NODE_ENV !== "production" && process.env.NODE_ENV !== "test") {
+  if (demoSeedEnabled() && process.env.NODE_ENV !== "test") {
     seedAdminDemoMonth(database);
   }
 }
 
-/** Demo admin ve seed passkey yalnız development/test. */
+/**
+ * Demo admin, seed passkey ve örnek siparişler yalnız development/test.
+ * `KOMSU_NO_DEMO_SEED=1` (admin:create bunu set eder) ortamdan bağımsız olarak kapatır.
+ */
 export function demoSeedEnabled() {
+  if (process.env.KOMSU_NO_DEMO_SEED === "1") return false;
   return process.env.NODE_ENV !== "production";
 }
 

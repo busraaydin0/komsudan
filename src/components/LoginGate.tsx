@@ -159,7 +159,7 @@ export function LoginGate({
           {step === "otp" && (
             <>
               <h1 className="font-[family-name:var(--font-display)] text-2xl">SMS kodu</h1>
-              <p className="mt-2 text-sm text-[var(--muted)]">{sms || "Kod telefonuna gitti."}</p>
+              <p className="mt-2 text-sm text-[var(--muted)]">{demo && sms ? sms : "Kod telefonuna gönderildi."}</p>
               {demo && (
                 <p className="mt-3 rounded-2xl bg-[var(--sand)] px-3 py-3 font-[family-name:var(--font-display)] text-2xl tracking-[0.35em] tabular-nums">
                   {demo}
