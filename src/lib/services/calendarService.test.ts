@@ -124,6 +124,31 @@ describe("provider calendar", () => {
     expect(today?.windows.every((w) => !w.selectable)).toBe(true);
   });
 
+  it("yan yana 1 saatlik slotlar 2 saatlik pencere olur", () => {
+    insertSlotRow({
+      id: "cal-test-thu-18",
+      provider_id: "elif",
+      day_of_week: 4,
+      start_time: "18:00",
+      end_time: "19:00",
+      delivery_mode: "door",
+      is_active: 1,
+    });
+    insertSlotRow({
+      id: "cal-test-thu-19",
+      provider_id: "elif",
+      day_of_week: 4,
+      start_time: "19:00",
+      end_time: "20:00",
+      delivery_mode: "door",
+      is_active: 1,
+    });
+    const now = new Date("2026-10-07T11:00:00+03:00");
+    const thu = buildProviderCalendarDays("elif", now, false).find((d) => d.date === "2026-10-08");
+    expect(thu?.windows.some((w) => w.start === "18:00" && w.end === "20:00")).toBe(true);
+    expect(thu?.windows.some((w) => w.start === "18:00" && w.end === "19:00")).toBe(false);
+  });
+
   it("acil kota 0 sessiz dolu değil, neden yazar", () => {
     const now = new Date("2026-11-09T10:00:00+03:00");
     const days = buildProviderCalendarDays("merve", now, true);

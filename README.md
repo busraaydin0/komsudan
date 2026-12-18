@@ -19,11 +19,13 @@ Node 20+. `better-sqlite3` native derler: macOS’ta Xcode CLT; Linux’ta `pyth
 ```bash
 git clone https://github.com/busraaydin0/komsudan.git
 cd komsudan
-git checkout chore/laundry-only
 cp .env.example .env   # JWT_SECRET en az 32 karakter
 npm ci                 # veya npm install
+npm run demo:reset     # demo hesaplar ve örnek siparişler
 npm run dev
 ```
+
+`chore/laundry-only` eski çalışma dalıdır; güncel arayüz `main` üzerindedir.
 
 Tarayıcı: [http://localhost:3000](http://localhost:3000)
 

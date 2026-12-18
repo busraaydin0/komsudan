@@ -6,6 +6,12 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-18 – Güncel arayüz ve bekleyen düzeltmeler tek dalda
+- `main` eski ekranı açıyordu: hareketli logo, keşif sahnesi ve 10 Kasım düzeltmeleri `fix/alim-takvim` dalında, diğerleri açık PR #6–#11’deydi.
+- Hepsi `cursor/guncel-ui-7947` üzerinde birleştirildi. Takvimde PR #6 gerekçeleri duruyor; 1 saatlik yan yana slotlar yine 2 saatlik pencere.
+- README kurulumu `chore/laundry-only` checkout etmez; taze klon + `npm run demo:reset` + `npm run dev`.
+- Main’e alma PR ile. `stash@{0}` içindeki alınmamış animasyon parçaları bu makinede yok.
+
 ## 2026-11-10 – Bugünkü keşif kaydı
 - `fix/alim-takvim` origin'e push: keşif sahnesi, sıralama, teslim min gün, fiyat ızgarası; ROL/KONUM yok.
 
