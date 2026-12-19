@@ -17,6 +17,7 @@ const result = spawnSync("npx", ["vitest", "run", "src/lib/db/adminCreate.cli.ts
   env: {
     ...process.env,
     KOMSU_ADMIN_CREATE: "1",
+    KOMSU_NO_DEMO_SEED: "1",
     ADMIN_CREATE_PHONE: phone,
     ADMIN_CREATE_ROLE: role,
   },

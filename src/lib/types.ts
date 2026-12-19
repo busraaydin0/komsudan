@@ -108,6 +108,8 @@ export type ProviderCapacitySummary = {
   todayFreeUnits: number;
   todayExpressFreeUnits: number;
   expressQuota: number;
+  /** Bugün acil ön süreye uyan açık alım penceresi + kontenjan var mı. */
+  expressPickupOpenToday: boolean;
 };
 
 export type PaymentStatus = "authorized" | "captured" | "voided";
@@ -157,6 +159,9 @@ export type Order = {
   paidAt: string | null;
   payment?: AppPayment;
   customerId?: string | null;
+  /** Yalnız veren görünümünde, kabulden sonra. */
+  customerName?: string | null;
+  customerNeighborhood?: string | null;
   deliveryMode?: "door" | "point";
   priceChange: PriceChangeStatus;
   colorGroups: number | null;
@@ -164,8 +169,34 @@ export type Order = {
   cancelReason: string | null;
   estimatedDeliveryDate: string | null;
   promisedDeliveryDate: string | null;
+  /** Kabulde ilk söz verilen gün; erteleme üst sınırı (≤ +72 sa) ve KPI bunu baz alır. */
+  originalPromisedDate: string | null;
   delayCount: number;
+  /** Acil 24 sa aşıldıysa müşteriye iade edilen acil ücreti (₺). */
+  expressRefund: number;
+  /** İptal/red gerekçesi (serbest metin; `cancelReason` makine kodudur). */
+  cancelNote: string | null;
+  /** Müşteri ücretsiz iptal edebilir mi (sunucu `canCancel` ile aynı kural). */
+  canCustomerCancel: boolean;
+  /** İptal ertelemeden doğan ücretsiz iptal: düğme "Ücretsiz iptal (tarih değişti)". */
+  delayFreeCancel: boolean;
+  /** Veren reddedebilir mi (pending; ya da accepted + kapı doğrulaması yok → gerekçe zorunlu). */
+  canProviderReject: boolean;
+  /** İtiraz durumu (liste uçlarında null). */
+  dispute: OrderDisputeState | null;
+  /** Kodsuz teslim talebi durumu (liste uçlarında null). */
+  deliveryOverrideStatus: "pending" | "approved" | "rejected" | null;
   updatedAt?: string;
+};
+
+export type OrderDisputeState = {
+  /** Açık itiraz varsa id'si. */
+  openId: string | null;
+  openedBy: string | null;
+  /** Müşteri şu an itiraz açabilir mi (durum + süre penceresi). */
+  canOpen: boolean;
+  /** İtirazın açılabileceği son an (admin_pending: dispute_window_end; completed: bekleyen kazanç vadesi). */
+  openUntil: string | null;
 };
 
 export type AppointmentWindow = {
@@ -203,6 +234,8 @@ export type WalletSnapshot = {
   pending?: number;
   total?: number;
   nextReleaseAt?: string | null;
+  nextReleaseAmount?: number;
+  pendingWaitMs?: number;
   canPay: 0 | 1;
   canWithdraw?: 0 | 1;
   methods: { id: string; label: string; hint: string }[];

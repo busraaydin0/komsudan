@@ -25,8 +25,23 @@ import {
 } from "@/lib/db/providers";
 import { ratingBreakdown, ratingForProvider } from "@/lib/services/reviewService";
 import { EXPRESS_BUMP } from "@/lib/pricing";
+import { writePackageSizePrices } from "@/lib/db/providerPrices";
+import { resolvePackageSizePrices } from "@/lib/laundry/priceGrid";
 import type { DropMethod, DryingType, PackageId, Provider, ServicePackage } from "@/lib/types";
 import type { AuthUser } from "@/lib/auth/types";
+
+/** Paket fiyatı: orta boy zorunlu; küçük/büyük gelmezse ortadan türetilir. */
+type PackagePriceInput = { id: PackageId; orta: number; kucuk?: number; buyuk?: number };
+
+/**
+ * Gerçek teklif kaynağı provider_prices ızgarasıdır. Eski price_per_kg / pricePerPiece
+ * alanı geriye uyum için orta boy fiyatına eşitlenir.
+ */
+function savePackagePrices(providerId: string, packages: PackagePriceInput[]) {
+  for (const pack of packages) {
+    writePackageSizePrices(providerId, pack.id, resolvePackageSizePrices(pack));
+  }
+}
 
 export type NearbyQuery = {
   lat?: number;
@@ -111,12 +126,32 @@ export function listNearby(query: NearbyQuery) {
     .sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
 }
 
+/** Herkese açık profil: reddedilmiş veya askıdaki veren yokmuş gibi (404). */
 export function getProviderPublic(id: string) {
   const row = getProfile(id);
-  if (!row || row.verification_status === "rejected") {
+  if (!row || row.verification_status === "rejected" || row.suspended) {
     throw new ApiError(404, "Hizmet veren bulunamadı.", "NOT_FOUND");
   }
   return toPublic(row);
+}
+
+/** Verenin kendi paneli (/providers/me/profile): askıda veya duraklatılmış olsa da görür. */
+export function getProviderSelf(id: string) {
+  const row = getProfile(id);
+  if (!row) throw new ApiError(404, "Hizmet veren bulunamadı.", "NOT_FOUND");
+  return toPublic(row);
+}
+
+/** Yeni sipariş öncesi: duraklatılmış veya doğrulaması reddedilmiş veren sipariş almaz. */
+export function assertProviderOrderable(id: string) {
+  const row = getProfile(id);
+  if (!row) return;
+  if (row.status === "paused") {
+    throw new ApiError(409, "Bu hizmet veren şu an sipariş almıyor.", "PROVIDER_PAUSED");
+  }
+  if (row.verification_status === "rejected") {
+    throw new ApiError(409, "Bu hizmet veren sipariş alamıyor.", "PROVIDER_REJECTED");
+  }
 }
 
 export function listProviderPackages(id: string) {
@@ -153,7 +188,7 @@ export function patchMyProfile(
     categoryId?: string;
     express?: boolean;
     drops?: DropMethod[];
-    packages?: { id: PackageId; pricePerPiece: number }[];
+    packages?: PackagePriceInput[];
   },
 ) {
   requireProvider(user);
@@ -176,7 +211,7 @@ export function patchMyProfile(
         id: `${user.id}:${pack.id}`,
         provider_id: user.id,
         name: meta.title,
-        price_per_kg: pack.pricePerPiece,
+        price_per_kg: pack.orta,
         min_order_amount: 0,
         // Fiyat katalog express + EXPRESS_BUMP; bu alanlar fiyatı etkilemez (K-008).
         express_available: express ? 1 : 0,
@@ -188,12 +223,13 @@ export function patchMyProfile(
       user.id,
       patch.packages.map((p) => `${user.id}:${p.id}`),
     );
+    savePackagePrices(user.id, patch.packages);
   }
 
   const catalogPacks: ServicePackage[] | undefined = patch.packages
     ? patch.packages.map((p) => {
         const meta = LAUNDRY_PACKAGES.find((x) => x.id === p.id)!;
-        return { id: p.id, title: meta.title, blurb: meta.blurb, pricePerPiece: p.pricePerPiece };
+        return { id: p.id, title: meta.title, blurb: meta.blurb, pricePerPiece: p.orta };
       })
     : undefined;
   patchCatalogPayload(user.id, {
@@ -321,7 +357,7 @@ export function ensureLaundryOffer(
   user: AuthUser,
   input: {
     dryingType: DryingType;
-    packages: { id: PackageId; pricePerPiece: number }[];
+    packages: PackagePriceInput[];
     lat: number;
     lng: number;
     neighborhood: string;
@@ -331,7 +367,7 @@ export function ensureLaundryOffer(
   const catalogPacks: ServicePackage[] = input.packages.map((pack) => {
     const meta = LAUNDRY_PACKAGES.find((p) => p.id === pack.id);
     if (!meta) throw new ApiError(400, "Paket bulunamadı.", "VALIDATION_ERROR");
-    return { id: pack.id, title: meta.title, blurb: meta.blurb, pricePerPiece: pack.pricePerPiece };
+    return { id: pack.id, title: meta.title, blurb: meta.blurb, pricePerPiece: pack.orta };
   });
   const row = ensureDirectoryEntry(user, {
     lat: input.lat,
@@ -348,7 +384,7 @@ export function ensureLaundryOffer(
       id: `${user.id}:${pack.id}`,
       provider_id: user.id,
       name: meta.title,
-      price_per_kg: pack.pricePerPiece,
+      price_per_kg: pack.orta,
       min_order_amount: 0,
       express_available: 0, // fiyatı etkilemez (K-008)
       express_surcharge_pct: 0,
@@ -359,6 +395,7 @@ export function ensureLaundryOffer(
     user.id,
     input.packages.map((p) => `${user.id}:${p.id}`),
   );
+  savePackagePrices(user.id, input.packages);
   return row;
 }
 
@@ -367,7 +404,7 @@ export function ensureServiceOffer(
   input: {
     categoryId?: string;
     dryingType?: DryingType;
-    packages?: { id: PackageId; pricePerPiece: number }[];
+    packages?: PackagePriceInput[];
     lat: number;
     lng: number;
     neighborhood: string;

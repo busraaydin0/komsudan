@@ -2,20 +2,43 @@ import { generateHandoffPin } from "@/lib/handoff/codegen";
 import {
   bumpHandoffAttempt,
   getHandoffCode,
+  lockHandoffCode,
   markHandoffUsed,
   rotateHandoffCode,
   upsertHandoffCode,
   type HandoffKind,
 } from "@/lib/db/handoffCodes";
-import { getOrderRow, updateOrderPickupSummaryApproved } from "@/lib/db/orders";
+import { getOrderRow, runOrderTx, updateOrderPickupSummaryApproved } from "@/lib/db/orders";
 import type { AuthUser } from "@/lib/auth/types";
 import { ApiError } from "@/lib/errors";
-import { assertCustomerAction } from "@/lib/orders/orderAuth";
+import { assertCustomerConsent, assertOrderVisible } from "@/lib/orders/orderAuth";
 import { isOrderStatus } from "@/lib/status";
 import { notifyHandoffCodeRotated } from "@/lib/services/notificationService";
 
 export const HANDOFF_PIN_LEN = 4;
 export const HANDOFF_MAX_ATTEMPTS = 5;
+/** 3. tur hatalı denemede (toplam 15) kod kilitlenir; yeni kod üretilmez. */
+export const HANDOFF_MAX_ROUNDS = 3;
+/** Sipariş + kod türü başına dakikada en fazla deneme. */
+export const HANDOFF_RATE_LIMIT = 5;
+const HANDOFF_RATE_WINDOW_MS = 60_000;
+
+export const HANDOFF_LOCKED_MESSAGE =
+  "Kod kilitlendi; kodsuz teslim talebi aç veya destekle iletişime geç.";
+
+const attemptLog = new Map<string, number[]>();
+
+function assertRateLimit(orderId: string, kind: HandoffKind) {
+  const key = `${orderId}:${kind}`;
+  const nowMs = Date.now();
+  const recent = (attemptLog.get(key) ?? []).filter((t) => nowMs - t < HANDOFF_RATE_WINDOW_MS);
+  if (recent.length >= HANDOFF_RATE_LIMIT) {
+    attemptLog.set(key, recent);
+    throw new ApiError(429, "Çok fazla kod denemesi. Bir dakika sonra tekrar dene.", "RATE_LIMITED");
+  }
+  recent.push(nowMs);
+  attemptLog.set(key, recent);
+}
 
 function digits(raw: string) {
   return raw.replace(/\D/g, "");
@@ -53,20 +76,67 @@ export function customerHandoffSecrets(row: NonNullable<ReturnType<typeof getOrd
 
 export function approvePickupSummary(user: AuthUser, orderId: string) {
   const row = getOrderRow(orderId);
+  assertOrderVisible(user, row);
   if (!row) throw new ApiError(404, "Sipariş yok.", "NOT_FOUND");
-  assertCustomerAction(user, row);
+  assertCustomerConsent(user, row);
+  if (row.status !== "accepted") {
+    throw new ApiError(409, "Alım özeti yalnız kabul edilmiş siparişte onaylanır.", "INVALID_TRANSITION");
+  }
+  if (getHandoffCode(orderId, "pickup")?.used_at) {
+    throw new ApiError(409, "Alım kodu zaten kullanıldı.", "INVALID_TRANSITION");
+  }
   if (!row.pickup_confirmed_at) {
     throw new ApiError(409, "Kapı özeti henüz yok.", "INVALID_TRANSITION");
   }
   if (row.price_change === "pending") {
     throw new ApiError(409, "Önce fiyat değişikliğini onayla.", "INVALID_TRANSITION");
   }
+  if (row.price_change === "rejected") {
+    throw new ApiError(409, "Fiyat değişikliği reddedildi.", "INVALID_TRANSITION");
+  }
   const now = new Date().toISOString();
-  updateOrderPickupSummaryApproved(orderId, now);
-  activatePickupHandoffCode(orderId);
+  runOrderTx(() => {
+    updateOrderPickupSummaryApproved(orderId, now);
+    activatePickupHandoffCode(orderId);
+  });
   return orderId;
 }
 
+/**
+ * Kodu doğrular ama "kullanıldı" işaretlemez: doğru kodda çağıran, `markHandoffUsed`'ı
+ * durum + tahsil ile aynı transaction'da çalıştırır. Yanlış kodda sayaç transaction dışında artar
+ * (hata fırlatıldığında geri alınmasın diye).
+ */
+export function checkHandoffPin(
+  row: NonNullable<ReturnType<typeof getOrderRow>>,
+  kind: HandoffKind,
+  rawCode: string | undefined,
+) {
+  const hc = getHandoffCode(row.id, kind);
+  if (!hc) throw new ApiError(409, "Kod henüz aktif değil.", "INVALID_TRANSITION");
+  if (hc.locked) throw new ApiError(409, HANDOFF_LOCKED_MESSAGE, "CODE_LOCKED");
+  if (hc.used_at) throw new ApiError(409, "Kod zaten kullanıldı.", "INVALID_TRANSITION");
+  assertRateLimit(row.id, kind);
+
+  const entered = digits(rawCode ?? "");
+  if (entered.length === HANDOFF_PIN_LEN && entered === hc.code) return;
+
+  const attempts = hc.attempts + 1;
+  if (attempts >= HANDOFF_MAX_ATTEMPTS) {
+    if ((hc.rotations ?? 0) + 1 >= HANDOFF_MAX_ROUNDS) {
+      lockHandoffCode(row.id, kind, attempts);
+      throw new ApiError(409, HANDOFF_LOCKED_MESSAGE, "CODE_LOCKED");
+    }
+    const fresh = generateHandoffPin();
+    rotateHandoffCode(row.id, kind, fresh);
+    notifyHandoffCodeRotated(row, kind, fresh);
+    throw new ApiError(409, "Beş hatalı deneme. Yeni kod müşteriye iletildi.", "INVALID_CODE");
+  }
+  bumpHandoffAttempt(row.id, kind, attempts, false);
+  throw new ApiError(409, `Kod uyuşmadı. Kalan: ${HANDOFF_MAX_ATTEMPTS - attempts}.`, "INVALID_CODE");
+}
+
+/** Doğrula + kullanıldı işaretle (tek başına kullanım; sipariş akışı `checkHandoffPin` kullanır). */
 export function verifyHandoffPin(
   row: NonNullable<ReturnType<typeof getOrderRow>>,
   kind: HandoffKind,
@@ -74,22 +144,6 @@ export function verifyHandoffPin(
   enteredBy: string,
   now: string,
 ) {
-  const hc = getHandoffCode(row.id, kind);
-  if (!hc) throw new ApiError(409, "Kod henüz aktif değil.", "INVALID_TRANSITION");
-  if (hc.locked) throw new ApiError(409, "Kod kilitlendi. Müşteri yeni kod almalı.", "INVALID_CODE");
-  if (hc.used_at) throw new ApiError(409, "Kod zaten kullanıldı.", "INVALID_TRANSITION");
-
-  const entered = digits(rawCode ?? "");
-  if (entered.length !== HANDOFF_PIN_LEN || entered !== hc.code) {
-    const attempts = hc.attempts + 1;
-    if (attempts >= HANDOFF_MAX_ATTEMPTS) {
-      const fresh = generateHandoffPin();
-      rotateHandoffCode(row.id, kind, fresh);
-      notifyHandoffCodeRotated(row, kind, fresh);
-      throw new ApiError(409, "Beş hatalı deneme. Yeni kod müşteriye iletildi.", "INVALID_CODE");
-    }
-    bumpHandoffAttempt(row.id, kind, attempts, false);
-    throw new ApiError(409, `Kod uyuşmadı. Kalan: ${HANDOFF_MAX_ATTEMPTS - attempts}.`, "INVALID_CODE");
-  }
+  checkHandoffPin(row, kind, rawCode);
   markHandoffUsed(row.id, kind, enteredBy, now);
 }

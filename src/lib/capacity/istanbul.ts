@@ -67,3 +67,13 @@ export function istanbulMonthRange(yearMonth: string): {
     lastDate: isoDateInIstanbul(new Date(Date.parse(endIso) - 1)),
   };
 }
+
+/** ISO hafta günü (1=Pzt … 7=Paz) → availability_slots.day_of_week (0=Paz … 6=Cmt). */
+export function slotDayFromIsoWeekday(isoWeekday: number): number {
+  return isoWeekday % 7;
+}
+
+/** availability_slots.day_of_week (0=Paz … 6=Cmt) → ISO hafta günü (1=Pzt … 7=Paz). */
+export function isoWeekdayFromSlotDay(slotDay: number): number {
+  return slotDay === 0 ? 7 : slotDay;
+}

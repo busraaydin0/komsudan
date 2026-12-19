@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   deleteOrderMessage,
   fetchOrderMessages,
@@ -9,6 +9,15 @@ import {
   reportOrderMessage,
 } from "@/lib/api";
 import type { OrderMessage } from "@/lib/types";
+
+/** Balon saati: İstanbul saatiyle HH:mm. */
+function hhmm(iso: string) {
+  return new Date(iso).toLocaleTimeString("tr-TR", {
+    timeZone: "Europe/Istanbul",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export function OrderThread({
   orderId,
@@ -27,6 +36,17 @@ export function OrderThread({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [warn, setWarn] = useState("");
+  const [reportingId, setReportingId] = useState<string | null>(null);
+  const [reportReason, setReportReason] = useState("");
+  const [reportedIds, setReportedIds] = useState<string[]>([]);
+  const listRef = useRef<HTMLUListElement | null>(null);
+  const lastId = messages[messages.length - 1]?.id;
+
+  // Yeni mesaj gelince (veya ilk yüklemede) listeyi en alta kaydır.
+  useEffect(() => {
+    const el = listRef.current;
+    if (el && lastId) el.scrollTop = el.scrollHeight;
+  }, [lastId]);
 
   const reload = useCallback(async () => {
     try {
@@ -74,6 +94,23 @@ export function OrderThread({
     }
   }
 
+  async function submitReport(messageId: string) {
+    const reason = reportReason.trim();
+    if (reason.length < 4) {
+      setErr("Bildirim gerekçesi en az 4 karakter olsun.");
+      return;
+    }
+    setErr("");
+    try {
+      await reportOrderMessage(orderId, messageId, reason);
+      setReportedIds((ids) => [...ids, messageId]);
+      setReportingId(null);
+      setReportReason("");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Bildirilemedi.");
+    }
+  }
+
   return (
     <div className={fill ? "" : compact ? "mt-3" : "mt-5"}>
       {!fill && (
@@ -86,9 +123,18 @@ export function OrderThread({
         )}
       </div>
       )}
-      <ul className={`mt-2 space-y-1.5 overflow-y-auto ${fill ? "max-h-[min(28rem,52dvh)]" : "max-h-48"}`}>
+      {messages.length === 0 ? (
+        <p className="mt-2 rounded-2xl bg-[var(--paper)] px-3 py-3 text-sm text-[var(--muted)] ring-1 ring-[var(--line)]">
+          Henüz mesaj yok. Alım saati veya kapı tarifi için yaz.
+        </p>
+      ) : (
+      <ul
+        ref={listRef}
+        className={`mt-2 space-y-1.5 overflow-y-auto ${fill ? "max-h-[min(28rem,52dvh)]" : "max-h-48"}`}
+      >
         {messages.map((m) => {
           const mine = m.senderId === selfId;
+          const reported = reportedIds.includes(m.id);
           return (
             <li
               key={m.id}
@@ -97,38 +143,69 @@ export function OrderThread({
               }`}
             >
               <p className={m.deleted ? "text-[var(--muted)] italic" : ""}>{m.body}</p>
-              {mine && !m.deleted && (
-                <div className="mt-1 flex gap-2">
+              <div className="mt-1 flex items-center gap-2 text-[11px] text-[var(--muted)]">
+                <time dateTime={m.createdAt} className="tabular-nums">
+                  {hhmm(m.createdAt)}
+                </time>
+                {mine && !m.deleted && (
                   <button
                     type="button"
-                    className="text-[11px] text-[var(--muted)]"
                     onClick={() => {
-                      void deleteOrderMessage(orderId, m.id).then(() => reload());
+                      if (!window.confirm("Mesaj kaldırılsın mı? Karşı taraf “Bu mesaj kaldırıldı” görür.")) return;
+                      void deleteOrderMessage(orderId, m.id)
+                        .then(() => reload())
+                        .catch((e) => setErr(e instanceof Error ? e.message : "Kaldırılamadı."));
                     }}
                   >
                     Kaldır
                   </button>
-                </div>
-              )}
-              {!mine && !m.deleted && (
-                <button
-                  type="button"
-                  className="mt-1 text-[11px] text-[var(--muted)]"
-                  onClick={() => {
-                    const reason = window.prompt("Kısa gerekçe");
-                    if (!reason || reason.trim().length < 4) return;
-                    void reportOrderMessage(orderId, m.id, reason.trim()).catch((e) => {
-                      setErr(e instanceof Error ? e.message : "Bildirilemedi.");
-                    });
+                )}
+                {!mine && !m.deleted && !reported && reportingId !== m.id && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReportingId(m.id);
+                      setReportReason("");
+                    }}
+                  >
+                    Bildir
+                  </button>
+                )}
+                {reported && <span className="text-[var(--teal)]">Bildirildi</span>}
+              </div>
+              {reportingId === m.id && (
+                <form
+                  className="mt-2 flex gap-1.5"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void submitReport(m.id);
                   }}
                 >
-                  Bildir
-                </button>
+                  <input
+                    autoFocus
+                    value={reportReason}
+                    onChange={(e) => setReportReason(e.target.value.slice(0, 200))}
+                    placeholder="Kısa gerekçe (ör. hakaret)"
+                    aria-label="Bildirim gerekçesi"
+                    className="min-w-0 flex-1 rounded-full bg-[var(--paper)] px-3 py-1.5 text-xs ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
+                  />
+                  <button type="submit" className="shrink-0 rounded-full bg-[var(--ink)] px-3 py-1.5 text-xs text-[var(--paper)]">
+                    Gönder
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReportingId(null)}
+                    className="shrink-0 px-1 text-xs text-[var(--muted)]"
+                  >
+                    Vazgeç
+                  </button>
+                </form>
               )}
             </li>
           );
         })}
       </ul>
+      )}
       {warn && <p className="mt-2 text-xs text-[var(--muted)]">{warn}</p>}
       {err && <p className="mt-2 text-sm text-[var(--clay)]">{err}</p>}
       <form

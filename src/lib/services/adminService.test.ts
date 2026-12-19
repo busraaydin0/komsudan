@@ -15,6 +15,10 @@ import { loadUser, requestOtp, verifyOtp } from "./authService";
 import { createOrder } from "./orderService";
 import { topupWallet, withdrawWallet } from "./walletService";
 import {
+  attentionReasonsFor,
+  deliveryDeviationHours,
+  formatPercentTr,
+  getAdminDecisionQueue,
   getPilotKpi,
   getProviderMonthlyProfile,
   listAdminProviders,
@@ -223,7 +227,8 @@ describe("Hizmet Admini (K-009)", () => {
     const profile = getProviderMonthlyProfile(admin, "elif", MONTH);
     expect(profile.orderCount).toBe(4);
     expect(profile.completed).toBe(2);
-    expect(profile.cancelled).toBe(1);
+    expect(profile.customerCancelled).toBe(1);
+    expect(profile.providerRejected).toBe(0);
     expect(profile.unanswered).toBe(1);
     expect(profile.delayed).toBe(1);
     expect(profile.delayedExpress).toBe(0);
@@ -240,7 +245,8 @@ describe("Hizmet Admini (K-009)", () => {
     const empty = getProviderMonthlyProfile(admin, "elif", "1999-01");
     expect(empty.orderCount).toBe(0);
     expect(empty.completed).toBe(0);
-    expect(empty.cancelled).toBe(0);
+    expect(empty.customerCancelled).toBe(0);
+    expect(empty.providerRejected).toBe(0);
     expect(empty.unanswered).toBe(0);
     expect(empty.delayed).toBe(0);
     expect(empty.delayedExpress).toBe(0);
@@ -252,6 +258,7 @@ describe("Hizmet Admini (K-009)", () => {
 
     const elif = listAdminProviders(admin, MONTH).find((p) => p.id === "elif");
     expect(elif?.attention).toBe(true);
+    expect(elif?.attentionReasons).toEqual(["cevapsız %25", "gecikme %50"]);
   });
 
   it("KPI tekrar sipariş oranı", () => {
@@ -259,15 +266,18 @@ describe("Hizmet Admini (K-009)", () => {
     const kpi = getPilotKpi(admin, MONTH);
     expect(kpi.totalOrders).toBe(4);
     expect(kpi.repeatOrderRate).toBeCloseTo(1 / 3, 4);
-    expect(kpi.cancelRate).toBeCloseTo(1 / 4, 4);
+    expect(kpi.customerCancelRate).toBeCloseTo(1 / 4, 4);
+    expect(kpi.providerRejectRate).toBe(0);
     expect(kpi.unansweredRate).toBeCloseTo(1 / 4, 4);
     expect(kpi.totalCommission).toBe(28);
-    expect(kpi.avgDeliveryDeltaHours).toBeCloseTo(24, 0);
+    // Randevu kaydı yok → söz gün sonu (23:59): +36 sa ve −12 sa → ort. +12 sa.
+    expect(kpi.avgDeliveryDeltaHours).toBe(12);
 
     const empty = getPilotKpi(admin, "1999-02");
     expect(empty.totalOrders).toBe(0);
     expect(empty.repeatOrderRate).toBe(0);
-    expect(empty.cancelRate).toBe(0);
+    expect(empty.customerCancelRate).toBe(0);
+    expect(empty.providerRejectRate).toBe(0);
     expect(empty.unansweredRate).toBe(0);
     expect(empty.avgDeliveryDeltaHours).toBe(0);
     expect(empty.totalCommission).toBe(0);
@@ -317,5 +327,26 @@ describe("Hizmet Admini (K-009)", () => {
         )
         .run();
     }
+  });
+
+  it("teslim sapması pencere sonuna göre; yüzde ve dikkat gerekçesi biçimi", () => {
+    // Söz 20 Mart 12:00–14:00 penceresi → 14:00'te teslim 0, 16:00'da +2, 11:00'de −3.
+    const base = { provider_id: "x", promised_delivery_date: "2025-03-20", delivery_window_end: "14:00" };
+    expect(deliveryDeviationHours({ ...base, completed_at: "2025-03-20T11:00:00.000Z" })).toBe(0);
+    expect(deliveryDeviationHours({ ...base, completed_at: "2025-03-20T13:00:00.000Z" })).toBe(2);
+    expect(deliveryDeviationHours({ ...base, completed_at: "2025-03-20T08:00:00.000Z" })).toBe(-3);
+    expect(formatPercentTr(0.1666)).toBe("%17");
+    expect(attentionReasonsFor(10, 2, 3, 1)).toEqual(["gecikme %33"]);
+    expect(attentionReasonsFor(5, 0, 0, 0)).toEqual([]);
+    expect(attentionReasonsFor(0, 0, 0, 0)).toEqual([]);
+  });
+
+  it("karar kuyruğu yalnız süper admine; açık itirazlar listelenir", () => {
+    const service = staffUser("5550004120", "service_admin");
+    const superA = staffUser("5550004121", "admin", true);
+    expect(() => getAdminDecisionQueue(service)).toThrow(ApiError);
+    const queue = getAdminDecisionQueue(superA);
+    expect(Array.isArray(queue.overrides)).toBe(true);
+    expect(queue.disputes.some((d) => d.id === "adm-disp-elif" && d.orderId === "adm-elif-done-late")).toBe(true);
   });
 });

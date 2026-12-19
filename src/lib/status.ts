@@ -32,16 +32,18 @@ export const ORDER_STATUSES: OrderStatusId[] = [
 
 export const ALLOWED_TRANSITIONS: Record<OrderStatusId, OrderStatusId[]> = {
   pending: ["accepted", "rejected", "cancelled"],
-  accepted: ["dropped_off", "washing", "cancelled"],
-  dropped_off: ["washing", "cancelled"],
+  // accepted → rejected: veren, çamaşırı kapıdan almadan gerekçeli reddeder (BR-019 çıkış yolu).
+  accepted: ["dropped_off", "cancelled", "rejected"],
+  dropped_off: ["washing"],
   washing: ["ironing", "ready"],
   ironing: ["ready"],
   ready: ["completed", "admin_pending"],
-  admin_pending: ["completed", "disputed"],
+  admin_pending: ["completed", "disputed", "ready"],
   completed: [],
   rejected: [],
   cancelled: [],
-  disputed: [],
+  // Admin kararı: verene öde (completed) ya da kodlu teslime dön (ready); itiraz geri çekilirse admin_pending.
+  disputed: ["completed", "ready", "admin_pending"],
 };
 
 const TERMINAL_NEGATIVE: OrderStatusId[] = ["rejected", "cancelled", "disputed"];
@@ -68,13 +70,13 @@ export const STATUS_META: Record<OrderStatusId, StatusMeta> = {
   },
   accepted: {
     label: "Kabul edildi",
-    trackLabel: "Hizmet veren kabul etti",
+    trackLabel: "Kabul edildi · alım bekleniyor",
     tone: "active",
     badgeClass: "bg-[color-mix(in_srgb,var(--teal)_14%,transparent)] text-[var(--teal)]",
   },
   dropped_off: {
-    label: "Kapıda bırakıldı",
-    trackLabel: "Teslim alındı",
+    label: "Çamaşırın alındı",
+    trackLabel: "Çamaşırın alındı",
     tone: "active",
     badgeClass: "bg-[color-mix(in_srgb,var(--teal)_14%,transparent)] text-[var(--teal)]",
   },
@@ -136,7 +138,15 @@ export function statusMeta(status: OrderStatusId): StatusMeta {
   return STATUS_META[status];
 }
 
-export function statusLabel(status: OrderStatusId): string {
+export type StatusViewer = "customer" | "provider";
+
+/** Hizmet veren gözünden farklı okunan durumlar (müşteri metni varsayılan). */
+const PROVIDER_LABELS: Partial<Record<OrderStatusId, string>> = {
+  dropped_off: "Teslim alındı",
+};
+
+export function statusLabel(status: OrderStatusId, viewer: StatusViewer = "customer"): string {
+  if (viewer === "provider") return PROVIDER_LABELS[status] ?? STATUS_META[status].label;
   return STATUS_META[status].label;
 }
 
@@ -144,7 +154,10 @@ export function statusBadgeClass(status: OrderStatusId): string {
   return STATUS_META[status].badgeClass;
 }
 
-/** Provider masası: bir sonraki advance düğmesi metni (null = düğme yok). */
+/**
+ * Provider masası: bir sonraki advance düğmesi metni (null = düğme yok).
+ * `accepted` için tek geçerli eylem alım kodu: özet onayı/fiyat onayı beklenirken düğme yok (04-Y1).
+ */
 export function providerAdvanceLabel(
   status: OrderStatusId,
   packageId: PackageId,
@@ -155,7 +168,6 @@ export function providerAdvanceLabel(
   },
 ): string | null {
   if (ctx.needsPickupCode) return "Alım kodu ile teslim al";
-  if (status === "accepted" && ctx.pickupConfirmed && !ctx.priceChangePending) return "Kapıda bırakıldı";
   if (status === "dropped_off") return "Yıkamaya geç";
   if (status === "washing") return packageId === "tam" ? "Ütüye geç" : "Hazır";
   if (status === "ironing") return "Hazır";
@@ -223,8 +235,34 @@ export function nextOperationalStatus(
   return null;
 }
 
-export function canCancel(status: OrderStatusId) {
-  return status === "pending";
+/** Ücretsiz iptal bağlamı: sipariş DTO'su (`Order`) da bu alanları taşır. */
+export type CancelContext = {
+  pickupConfirmedAt?: string | null;
+  delayCount?: number | null;
+};
+
+/**
+ * Müşterinin ücretsiz iptali (BR-019). Sunucu ve arayüz aynı kuralı kullanır:
+ * - `pending`
+ * - `accepted` ve kapı doğrulaması henüz yok (veren gelmedi / çamaşır alınmadı)
+ * - `accepted` ve teslim tarihi ertelendi (çamaşır henüz kapıdan alınmadı)
+ */
+export function canCancel(status: OrderStatusId, ctx?: CancelContext) {
+  if (status === "pending") return true;
+  if (status !== "accepted") return false;
+  if (!ctx?.pickupConfirmedAt) return true;
+  return (ctx.delayCount ?? 0) > 0;
+}
+
+/** Ertelenmiş siparişte iptal düğmesi "Ücretsiz iptal (tarih değişti)" olur. */
+export function isDelayFreeCancel(status: OrderStatusId, ctx?: CancelContext) {
+  return status === "accepted" && (ctx?.delayCount ?? 0) > 0;
+}
+
+/** Veren reddi: bekleyen talep ya da kabul edilmiş ama kapıda doğrulanmamış sipariş. */
+export function canProviderReject(status: OrderStatusId, ctx?: CancelContext) {
+  if (status === "pending") return true;
+  return status === "accepted" && !ctx?.pickupConfirmedAt;
 }
 
 export function canAddPhotos(status: OrderStatusId) {
@@ -236,16 +274,14 @@ export function canReview(status: OrderStatusId) {
 }
 
 export function trackSteps(packageId: OrderPackageId): OrderStatusId[] {
-  const base: OrderStatusId[] = ["pending", "accepted", "washing", "ready", "completed"];
   if (packageId === "tam") {
-    return ["pending", "accepted", "washing", "ironing", "ready", "completed"];
+    return ["pending", "accepted", "dropped_off", "washing", "ironing", "ready", "completed"];
   }
-  return base;
+  return ["pending", "accepted", "dropped_off", "washing", "ready", "completed"];
 }
 
-/** Takip çubuğunda hangi adım vurgulanır (dropped_off → accepted adımı). */
+/** Takip çubuğunda hangi adım vurgulanır. */
 export function trackHighlightStatus(status: OrderStatusId): OrderStatusId {
-  if (status === "dropped_off") return "accepted";
   if (status === "admin_pending") return "ready";
   if (TERMINAL_NEGATIVE.includes(status)) return "cancelled";
   return status;

@@ -21,6 +21,10 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
   onTrack,
   onSortChange,
   onEditDiscovery,
+  err,
+  onRetry,
+  emptyText,
+  onClearFilters,
 }: {
   ranked: { p: Provider; km: number }[];
   ready: boolean;
@@ -28,6 +32,13 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
   onTrack?: () => void;
   onSortChange?: () => void;
   onEditDiscovery?: () => void;
+  /** Katalog yüklenemediyse mesaj. */
+  err?: string;
+  onRetry?: () => void;
+  /** Liste boşken gösterilecek metin. */
+  emptyText?: string;
+  /** Filtre açıkken boş liste → "Filtreleri kaldır". */
+  onClearFilters?: () => void;
 }) {
   const [sort, setSort] = useState<NearbySort>("near");
   const sorted = useMemo(() => sortNearby(ranked, sort), [ranked, sort]);
@@ -75,6 +86,30 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
           </button>
         ))}
       </div>
+      {err ? (
+        <div role="alert" className="mb-3 flex items-center gap-2 rounded-2xl bg-[var(--paper)] px-3 py-2 text-xs text-[var(--clay)] ring-1 ring-[var(--clay)]">
+          <span className="flex-1">Hizmet verenler yüklenemedi. {err}</span>
+          {onRetry ? (
+            <button type="button" onClick={onRetry} className="k-press rounded-full px-3 py-1 ring-1 ring-[var(--line)]">
+              Tekrar dene
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {ready && sorted.length === 0 && !err ? (
+        <div className="rounded-2xl bg-[var(--paper)] px-4 py-4 text-sm text-[var(--muted)] ring-1 ring-[var(--line)]">
+          <p>{emptyText ?? "Yakında sipariş alan hizmet veren yok."}</p>
+          {onClearFilters ? (
+            <button
+              type="button"
+              onClick={onClearFilters}
+              className="k-press mt-3 rounded-full bg-[var(--ink)] px-4 py-1.5 text-xs text-[var(--paper)]"
+            >
+              Filtreleri kaldır
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {!ready ? (
         <ul className="space-y-2">
           {[0, 1, 2].map((i) => (

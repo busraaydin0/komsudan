@@ -1,10 +1,15 @@
-import { isoDateInIstanbul, isoWeekdayFromIsoDate, addCalendarDaysIso } from "@/lib/capacity/istanbul";
+import { isoDateInIstanbul, isoWeekdayFromIsoDate, addCalendarDaysIso, slotDayFromIsoWeekday } from "@/lib/capacity/istanbul";
 import { loadToneFromFreeRatio } from "@/lib/capacity/loadTone";
-import { loadDayUsage, settingsFromRow } from "@/lib/services/capacityService";
+import { loadDayUsage, planOrder, scheduleLine, settingsFromRow } from "@/lib/services/capacityService";
 import { getCapacitySettings } from "@/lib/db/providerCapacity";
 import { listSlots } from "@/lib/db/providers";
 import { windowsFromAvailabilitySlots, pickupInstantIso } from "@/lib/scheduling/windows";
 import { CALENDAR_COPY } from "@/lib/calendar/gapCopy";
+import { EXPRESS_TODAY_LEAD_MS, PICKUP_TODAY_LEAD_MS } from "@/lib/scheduling/leadTimes";
+import { deliveryCalendarFromSlots, pickDeliveryDay } from "@/lib/scheduling/deliveryDay";
+import { machineUnitsFor, type LaundrySize, type OrderAddonLine } from "@/lib/laundryModel";
+import { hmmToMinutes, minutesToHmm } from "@/lib/timeWindow";
+import type { PackageId } from "@/lib/types";
 
 export type WindowStatus = "ok" | "low" | "full" | "closed";
 
@@ -24,8 +29,6 @@ export type CalendarDay = {
   windows: CalendarWindow[];
 };
 
-const TODAY_LEAD_MS = 2 * 3_600_000;
-const EXPRESS_TODAY_LEAD_MS = 1 * 3_600_000;
 
 function remainingOnDay(
   providerId: string,
@@ -93,13 +96,13 @@ export function buildProviderCalendarDays(
   const workingDays = settings?.workingDays ?? [];
   const slots = listSlots(providerId, true);
   const today = isoDateInIstanbul(now);
-  const leadMs = express ? EXPRESS_TODAY_LEAD_MS : TODAY_LEAD_MS;
+  const leadMs = express ? EXPRESS_TODAY_LEAD_MS : PICKUP_TODAY_LEAD_MS;
   const days: CalendarDay[] = [];
 
   for (let i = 0; i < 7; i++) {
     const date = addCalendarDaysIso(today, i);
     const dow = isoWeekdayFromIsoDate(date);
-    const daySlots = slots.filter((s) => s.day_of_week === dow);
+    const daySlots = slots.filter((s) => s.day_of_week === slotDayFromIsoWeekday(dow));
     const working = workingDays.length === 0 ? daySlots.length > 0 : workingDays.includes(dow);
     if (!working || daySlots.length === 0) {
       days.push({ date, status: "closed", reason: CALENDAR_COPY.closed, windows: [] });
@@ -110,6 +113,8 @@ export function buildProviderCalendarDays(
     const windows: CalendarWindow[] = [];
     for (const w of windowsFromAvailabilitySlots(daySlots)) {
       const startInstant = pickupInstantIso(date, w.start);
+      // Bugünün geçmiş pencereleri listelenmez.
+      if (date === today && startInstant.getTime() <= now.getTime()) continue;
       const tooSoon = date === today && startInstant.getTime() < now.getTime() + leadMs;
       const selectable = cap.status !== "full" && cap.status !== "closed" && !tooSoon;
       windows.push({
@@ -125,7 +130,7 @@ export function buildProviderCalendarDays(
     const anySelectable = windows.some((w) => w.selectable);
     let reason = cap.reason;
     if (!anySelectable && !reason) {
-      reason = express && date === today ? CALENDAR_COPY.expressNone : CALENDAR_COPY.leadToday;
+      reason = express && date === today ? CALENDAR_COPY.expressTodayNone : CALENDAR_COPY.leadToday;
     }
     days.push({ date, status: cap.status, reason, windows });
   }
@@ -157,4 +162,99 @@ export function assertCalendarWindow(
   if (!hit.selectable) {
     throw new Error("WINDOW_NOT_SELECTABLE");
   }
+}
+
+/** Teslim takvimi kaç gün ileri bakar (alım takvimi 7 gün, teslim 14). */
+export const DELIVERY_HORIZON_DAYS = 14;
+
+/**
+ * Teslim pencereleri: yalnız çalışma günü + slot; kapasite durumu yok (teslim makine harcamaz).
+ * Geçmiş pencereler listelenmez.
+ */
+export function buildDeliveryWindows(
+  providerId: string,
+  fromDate: string,
+  days = DELIVERY_HORIZON_DAYS,
+  now = new Date(),
+): CalendarDay[] {
+  const settingsRow = getCapacitySettings(providerId);
+  const workingDays = settingsRow ? settingsFromRow(settingsRow).workingDays : [];
+  return deliveryCalendarFromSlots(listSlots(providerId, true), workingDays, fromDate, days, now).map((d) => ({
+    date: d.date,
+    status: d.windows.length ? "ok" : "closed",
+    reason: d.windows.length ? null : CALENDAR_COPY.closed,
+    windows: d.windows.map((w) => ({
+      date: d.date,
+      start: w.start,
+      end: w.end,
+      status: "ok",
+      selectable: true,
+      reason: null,
+    })),
+  }));
+}
+
+export type DeliveryDayInput = {
+  pickupDate: string;
+  windowStart: string;
+  windowEnd?: string;
+  packageId: PackageId;
+  size: LaundrySize;
+  addons: OrderAddonLine[];
+  express: boolean;
+};
+
+export type DeliveryDayResult =
+  | { ok: true; deliveryDate: string; windows: CalendarWindow[] }
+  | { ok: false; reason: string };
+
+/**
+ * BR-017: sistem teslim gününü hesaplar (scheduleLine + planOrder), sonra ilk penceresi olan
+ * güne yuvarlar. Acilde pencere bitişi ≤ alım başlangıcı + 24 sa.
+ */
+export function computeDeliveryDay(
+  providerId: string,
+  input: DeliveryDayInput,
+  now = new Date(),
+): DeliveryDayResult {
+  const line = scheduleLine({
+    packageId: input.packageId,
+    machineUnits: machineUnitsFor(input.size, input.addons),
+    addons: input.addons,
+    pickupDate: input.pickupDate,
+    express: input.express,
+    pickupWindowStart: input.windowStart,
+  });
+  const plan = planOrder(providerId, line, now);
+  if (!plan) {
+    return { ok: false, reason: input.express ? CALENDAR_COPY.expressNone : CALENDAR_COPY.size };
+  }
+  const from = input.express ? input.pickupDate : plan.deliveryDate;
+  const days = buildDeliveryWindows(providerId, from, input.express ? 2 : DELIVERY_HORIZON_DAYS, now);
+  const pick = pickDeliveryDay({
+    baseDate: plan.deliveryDate,
+    days: days.map((d) => ({ date: d.date, windows: d.windows })),
+    express: input.express
+      ? {
+          pickupDate: input.pickupDate,
+          pickupStart: input.windowStart,
+          pickupEnd: input.windowEnd ?? minutesToHmm((hmmToMinutes(input.windowStart) ?? 0) + 120),
+        }
+      : undefined,
+  });
+  if (!pick) {
+    return { ok: false, reason: input.express ? CALENDAR_COPY.expressNoDelivery : CALENDAR_COPY.noDelivery };
+  }
+  return {
+    ok: true,
+    deliveryDate: pick.date,
+    windows: pick.windows.map((w) => ({
+      date: pick.date,
+      start: w.start,
+      end: w.end,
+      status: "ok",
+      selectable: true,
+      reason: null,
+    })),
+  };
 }

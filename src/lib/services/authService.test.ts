@@ -1,8 +1,29 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/errors";
 import { requestOtp, verifyOtp } from "./authService";
 
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("OTP request/verify", () => {
+  it("production'da OTP_ECHO yokken kod hiçbir alanda dönmez", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("OTP_ECHO", "");
+    const sent = requestOtp("5550000104");
+    expect(sent.demoCode).toBeUndefined();
+    expect(JSON.stringify(sent)).not.toMatch(/\b\d{6}\b/);
+    expect(sent.sms).toBe("Kod telefonuna gönderildi.");
+  });
+
+  it("production'da OTP_ECHO=1 ile kod döner", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("OTP_ECHO", "1");
+    const sent = requestOtp("5550000105");
+    expect(sent.demoCode).toMatch(/^\d{6}$/);
+    expect(sent.sms).toContain(sent.demoCode!);
+  });
+
   it("geçersiz numarayı reddeder", () => {
     expect(() => requestOtp("123")).toThrow(ApiError);
   });

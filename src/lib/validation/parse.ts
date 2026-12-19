@@ -1,5 +1,9 @@
 import { ApiError } from "@/lib/errors";
-import type { z } from "zod";
+import { z } from "zod";
+import { tr } from "zod/v4/locales";
+
+// Özel mesaj verilmemiş alanlarda bile kullanıcı İngilizce zod metni görmesin.
+z.config(tr());
 
 export async function parseBody<T>(req: Request, schema: z.ZodType<T>): Promise<T> {
   let raw: unknown = {};

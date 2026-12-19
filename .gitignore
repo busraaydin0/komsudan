@@ -47,3 +47,6 @@ next-env.d.ts
 /data/*.db-wal
 /data/*.db-shm
 /data/uploads/
+
+# Claude Code agent worktrees
+/.claude/worktrees/

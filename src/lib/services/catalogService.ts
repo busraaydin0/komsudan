@@ -13,7 +13,7 @@ import { workPhotosForProvider } from "@/lib/services/photoService";
 import { ratingBreakdown, reviewsForProvider } from "@/lib/services/reviewService";
 import { listRatingAggregates, roundRating } from "@/lib/db/reviews";
 import { listAvatarUrls } from "@/lib/db/providers";
-import { listSuspendedProviderIds } from "@/lib/db/admin";
+import { listHiddenProviderIds } from "@/lib/db/admin";
 import { capacitySummariesForProviders } from "@/lib/services/capacityService";
 import { isSelfOrder, selfOrderAllowed } from "@/lib/orders/selfOrder";
 
@@ -133,9 +133,9 @@ export function providersLive(viewerId?: string | null): Provider[] {
   const ratings = new Map(listRatingAggregates().map((r) => [r.provider_id, { sum: r.sum, count: r.count }]));
   const capacities = capacitySummariesForProviders(ids);
   const ctx = { prices, ratings, capacities };
-  const suspended = new Set(listSuspendedProviderIds());
+  const hidden = new Set(listHiddenProviderIds());
   return providers
     .map((p) => hydrate(p, avatars, false, ctx))
-    .filter((p) => p.capacity?.configured && !suspended.has(p.id))
+    .filter((p) => p.capacity?.configured && !hidden.has(p.id))
     .filter((p) => !viewerId || !isSelfOrder(viewerId, p.id) || selfOrderAllowed());
 }

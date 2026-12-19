@@ -6,7 +6,10 @@ import {
   canTransition,
   customerStatusHint,
   nextOperationalStatus,
+  STATUS_META,
+  statusLabel,
   statusMeta,
+  trackHighlightStatus,
   trackSteps,
 } from "./status";
 
@@ -63,6 +66,7 @@ describe("operasyon adımları", () => {
     expect(trackSteps("tam")).toEqual([
       "pending",
       "accepted",
+      "dropped_off",
       "washing",
       "ironing",
       "ready",
@@ -80,7 +84,21 @@ describe("müşteri durum metni", () => {
     expect(customerStatusHint("pending")).toBe(PENDING_CUSTOMER_HINT);
     expect(customerStatusHint("accepted")).toBe(ACCEPTED_CUSTOMER_HINT);
     expect(statusMeta("pending").label).toBe("Onay bekliyor");
-    expect(statusMeta("accepted").trackLabel).toBe("Hizmet veren kabul etti");
+    expect(statusMeta("accepted").trackLabel).toBe("Kabul edildi · alım bekleniyor");
     expect(statusMeta("accepted").trackLabel).not.toMatch(/teslim alındı/i);
+  });
+});
+
+describe("durum etiketleri (müşteri / hizmet veren)", () => {
+  it("dropped_off müşteriye 'Çamaşırın alındı', verene 'Teslim alındı'", () => {
+    expect(statusLabel("dropped_off")).toBe("Çamaşırın alındı");
+    expect(statusLabel("dropped_off", "provider")).toBe("Teslim alındı");
+    expect(statusLabel("accepted", "provider")).toBe("Kabul edildi");
+    expect(Object.values(STATUS_META).some((m) => /kapıda bırakıldı/i.test(m.label))).toBe(false);
+  });
+  it("takip adımlarında dropped_off var ve vurgulanır", () => {
+    expect(trackSteps("katlama")).toContain("dropped_off");
+    expect(trackHighlightStatus("dropped_off")).toBe("dropped_off");
+    expect(trackHighlightStatus("admin_pending")).toBe("ready");
   });
 });

@@ -117,7 +117,8 @@ describe("K-013 rol ve admin:create", () => {
       expect.fail("service_admin sipariş değiştirmemeli");
     } catch (e) {
       expect(e).toBeInstanceOf(ApiError);
-      expect((e as ApiError).status).toBe(403);
+      // Taraf olmayan (service_admin) için sipariş görünmez: 404, varlık sızmaz.
+      expect((e as ApiError).status).toBe(404);
     }
     try {
       topupWallet(service.id, "kart", 100);
@@ -162,6 +163,18 @@ describe("K-013 rol ve admin:create", () => {
     vi.unstubAllEnvs();
     seedStaffUsers(db());
     expect(getUserByPhone(DEMO_SERVICE_ADMIN_PHONE)?.passkey_id).toBe("demo-staff-passkey");
+  });
+
+  it("KOMSU_NO_DEMO_SEED=1 (admin:create) development'ta da demo seed'i kapatır", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("KOMSU_NO_DEMO_SEED", "1");
+    expect(demoSeedEnabled()).toBe(false);
+    db().prepare("DELETE FROM users WHERE phone = ?").run(DEMO_SERVICE_ADMIN_PHONE);
+    seedCatalog(db());
+    expect(getUserByPhone(DEMO_SERVICE_ADMIN_PHONE)).toBeUndefined();
+    expect(db().prepare(`SELECT 1 FROM orders WHERE id = 'demo-admin-elif-1'`).get()).toBeUndefined();
+    vi.unstubAllEnvs();
+    seedStaffUsers(db());
   });
 
   it("admin:create doğru rolü yazar, cüzdan ve audit bırakır", () => {

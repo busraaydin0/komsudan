@@ -15,6 +15,7 @@ import { getAppointment } from "@/lib/db/appointments";
 import { getOrderRow, markExpressRefund, markOrderCompletedAt } from "@/lib/db/orders";
 import { hasHoldForOrder } from "@/lib/db/wallets";
 import { COMMISSION, expressBumpPortion } from "@/lib/pricing";
+import { expressDeliveryDeadline } from "@/lib/scheduling/deliveryDay";
 import { pickupInstantIso } from "@/lib/scheduling/windows";
 import {
   adjustHoldForOrder,
@@ -99,6 +100,20 @@ export function authorizePaymentAndHold(input: {
   })();
 }
 
+/**
+ * Acil iade sınırı: seçilen teslim penceresinin bitişi (alım + 24 sa'yi geçemez).
+ * Teslim randevusu yoksa alım başlangıcı + 24 sa.
+ */
+function expressRefundDeadline(orderId: string): Date | null {
+  const pickup = getAppointment(orderId, "pickup");
+  if (!pickup) return null;
+  const cap = expressDeliveryDeadline(pickup.date, pickup.window_start);
+  const delivery = getAppointment(orderId, "delivery");
+  if (!delivery) return cap;
+  const end = pickupInstantIso(delivery.date, delivery.window_end);
+  return end.getTime() < cap.getTime() ? end : cap;
+}
+
 export function capturePayment(orderId: string, at: string) {
   const row = getPaymentByOrderId(orderId);
   if (!row) throw new ApiError(409, "Ödeme kaydı yok.", "PAYMENT_MISSING");
@@ -112,11 +127,10 @@ export function capturePayment(orderId: string, at: string) {
     let commission = row.commission;
 
     if (order?.express && (order.express_refund ?? 0) === 0) {
-      const pickup = getAppointment(orderId, "pickup");
-      if (pickup) {
-        const start = pickupInstantIso(pickup.date, pickup.window_start);
+      const deadline = expressRefundDeadline(orderId);
+      if (deadline) {
         const completedMs = Date.parse(at);
-        if (Number.isFinite(completedMs) && completedMs > start.getTime() + 24 * 3_600_000) {
+        if (Number.isFinite(completedMs) && completedMs > deadline.getTime()) {
           const bump = expressBumpPortion(row.amount);
           if (bump > 0) {
             const netPay = Math.max(0, row.amount - bump);

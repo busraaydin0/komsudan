@@ -1,10 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { generatePublicCode } from "@/lib/handoff/codegen";
 import {
+  checkHandoffPin,
   issueReturnHandoffCode,
-  verifyHandoffPin,
   customerHandoffSecrets,
 } from "@/lib/services/handoffService";
+import { markHandoffUsed } from "@/lib/db/handoffCodes";
+import { expireOne, shouldExpire } from "@/lib/services/expireOrdersService";
+import { disputeStateForOrder } from "@/lib/services/disputeService";
+import { getDeliveryOverrideByOrder } from "@/lib/db/deliveryOverride";
 import {
   assertCanServeOrder,
   planOrder,
@@ -15,7 +19,7 @@ import {
 } from "@/lib/services/capacityService";
 import { parseAllocations } from "@/lib/db/providerCapacity";
 import { addonKey, machineUnitsFor, type LaundrySize, type OrderAddonLine } from "@/lib/laundryModel";
-import { assertReadyForDroppedOff } from "@/lib/pickupRules";
+import { assertReadyForDroppedOff, normalizeAddonLines } from "@/lib/pickupRules";
 import {
   addonsFromItems,
   insertOrderItem,
@@ -27,6 +31,7 @@ import { getAppointment, insertAppointment, listAppointmentsForOrder } from "@/l
 import { listSlots } from "@/lib/db/providers";
 import { computeRespondBy } from "@/lib/scheduling/respondBy";
 import { pickupInstantIso, windowLabel } from "@/lib/scheduling/windows";
+import { EXPRESS_TODAY_LEAD_MS, capRespondBy } from "@/lib/scheduling/leadTimes";
 import { isoDateInIstanbul } from "@/lib/capacity/istanbul";
 import { getUserById } from "@/lib/db/auth";
 import { isStaffRole, isSuperAdminUser } from "@/lib/auth/staff";
@@ -37,12 +42,19 @@ import {
   assertProviderAction,
   isAdminActor,
 } from "@/lib/orders/orderAuth";
-import { assertCalendarWindow } from "@/lib/services/calendarService";
+import {
+  assertCalendarWindow,
+  buildDeliveryWindows,
+  computeDeliveryDay,
+  DELIVERY_HORIZON_DAYS,
+} from "@/lib/services/calendarService";
 import { laundryDeliveryStrategy } from "@/lib/fulfillment";
 import {
   canAddPhotos,
   canCancel,
+  canProviderReject,
   canTransition,
+  isDelayFreeCancel,
   isOrderStatus,
   nextOperationalStatus,
   type OrderStatusId,
@@ -62,6 +74,7 @@ import { getProfile } from "@/lib/db/providers";
 import {
   getOrderRow,
   insertOrderRow,
+  updateOrderCancelReason,
   listHistoryRows,
   listOrderRowsAll,
   listOrderRowsForProvider,
@@ -74,6 +87,7 @@ import {
 import { getProvider } from "@/lib/services/catalogService";
 import { addPhoto, photosForOrder } from "@/lib/services/photoService";
 import { reviewForOrder } from "@/lib/services/reviewService";
+import { assertProviderOrderable } from "@/lib/services/providerService";
 import { logger } from "@/lib/logger";
 import { ApiError } from "@/lib/errors";
 import {
@@ -108,6 +122,18 @@ function assertDeliveryPhoto(orderId: string) {
   }
 }
 
+/** Veren görünümü: kabulden sonra müşterinin adı ve mahallesi (adres değil). */
+function customerForProvider(row: OrderRow, viewer: AuthUser | undefined, lean: boolean) {
+  if (lean || !viewer || viewer.id !== row.provider_id || !row.user_id) return {};
+  if (row.status === "pending" || row.status === "rejected") return {};
+  const u = getUserById(row.user_id);
+  if (!u) return {};
+  return {
+    customerName: (u.full_name || u.name || "").trim() || null,
+    customerNeighborhood: u.home_neighborhood?.trim() || null,
+  };
+}
+
 function toOrder(
   row: OrderRow,
   viewer?: AuthUser,
@@ -121,6 +147,7 @@ function toOrder(
   const items = lean ? [] : listOrderItems(row.id);
   const addons = addonsFromItems(items);
   const size = (row.size ?? items.find((i) => i.kind === "size")?.variant) as LaundrySize;
+  const cancelCtx = { pickupConfirmedAt: row.pickup_confirmed_at, delayCount: row.delay_count };
   return {
     id: row.id,
     providerId: row.provider_id,
@@ -159,6 +186,7 @@ function toOrder(
     paidAt: payStatus === "captured" ? (pay?.updatedAt ?? row.paid_at) : row.paid_at,
     payment: pay,
     customerId: row.user_id,
+    ...customerForProvider(row, viewer, lean),
     deliveryMode: (row.delivery_mode as "door" | "point" | null) ?? deliveryMode(),
     priceChange: row.price_change ?? "none",
     colorGroups: row.color_groups,
@@ -166,7 +194,15 @@ function toOrder(
     cancelReason: row.cancel_reason,
     estimatedDeliveryDate: row.estimated_delivery_date ?? null,
     promisedDeliveryDate: row.promised_delivery_date ?? null,
+    originalPromisedDate: row.original_promised_date ?? row.promised_delivery_date ?? null,
     delayCount: row.delay_count ?? 0,
+    expressRefund: row.express_refund ?? 0,
+    cancelNote: row.cancel_note ?? null,
+    canCustomerCancel: canCancel(status, cancelCtx),
+    delayFreeCancel: isDelayFreeCancel(status, cancelCtx),
+    canProviderReject: canProviderReject(status, cancelCtx),
+    dispute: lean ? null : disputeStateForOrder(row),
+    deliveryOverrideStatus: lean ? null : (getDeliveryOverrideByOrder(row.id)?.status ?? null),
     updatedAt: row.updated_at,
   };
 }
@@ -213,6 +249,7 @@ export function createOrder(input: CreateOrderInput, userId: string): Order {
   if (profile?.suspended) {
     throw new ApiError(409, "Bu hizmet veren askıda; yeni sipariş alınamaz.", "PROVIDER_SUSPENDED");
   }
+  assertProviderOrderable(provider.id);
   assertFulfillmentReady();
   return createLaundryOrder(input, userId, provider);
 }
@@ -223,29 +260,66 @@ function validateDrop(provider: NonNullable<ReturnType<typeof getProvider>>, inp
   }
 }
 
+/**
+ * Alım penceresi takvimde seçilebilir olmalı; teslim gününü sistem hesaplar (BR-017).
+ * Teslim pencereleri kapasiteden bağımsızdır; acilde bitiş ≤ alım başlangıcı + 24 sa.
+ * Dönen değer: sistemin hesapladığı teslim günü.
+ */
 function validateWindows(
   providerId: string,
   input: CreateOrderInput,
-  minDeliveryDate: string,
+  addons: OrderAddonLine[],
   express = false,
-) {
+): string {
   const now = new Date();
   try {
     assertCalendarWindow(providerId, input.pickup, now, express);
-    assertCalendarWindow(providerId, input.delivery, now, false);
   } catch {
     throw new ApiError(400, "Seçilen pencere müsait değil.", "VALIDATION_ERROR");
-  }
-  if (input.delivery.date < minDeliveryDate) {
-    throw new ApiError(400, "Teslim penceresi işlem süresinden önce olamaz.", "VALIDATION_ERROR");
   }
   if (input.delivery.date < input.pickup.date) {
     throw new ApiError(400, "Teslim alımdan önce teslim olamaz.", "VALIDATION_ERROR");
   }
-}
-
-function normalizeAddons(raw?: OrderAddonLine[]) {
-  return (raw ?? []).filter((a) => a.qty > 0);
+  const day = computeDeliveryDay(
+    providerId,
+    {
+      pickupDate: input.pickup.date,
+      windowStart: input.pickup.windowStart,
+      windowEnd: input.pickup.windowEnd,
+      packageId: input.packageId ?? "tam",
+      size: input.size,
+      addons,
+      express,
+    },
+    now,
+  );
+  if (!day.ok) {
+    throw new ApiError(400, day.reason, express ? "EXPRESS_NO_DELIVERY_WINDOW" : "NO_DELIVERY_WINDOW");
+  }
+  const same = (w: { date: string; start: string; end: string }) =>
+    w.date === input.delivery.date &&
+    w.start === input.delivery.windowStart &&
+    w.end === input.delivery.windowEnd;
+  if (express) {
+    if (!day.windows.some(same)) {
+      throw new ApiError(
+        400,
+        "Acil teslim penceresi alımdan sonraki 24 saat içinde bitmeli.",
+        "EXPRESS_NO_DELIVERY_WINDOW",
+      );
+    }
+    return day.deliveryDate;
+  }
+  if (input.delivery.date < day.deliveryDate) {
+    throw new ApiError(400, "Teslim penceresi işlem süresinden önce olamaz.", "VALIDATION_ERROR");
+  }
+  const open = buildDeliveryWindows(providerId, day.deliveryDate, DELIVERY_HORIZON_DAYS, now)
+    .flatMap((d) => d.windows)
+    .some(same);
+  if (!open) {
+    throw new ApiError(400, "Seçilen teslim penceresi müsait değil.", "VALIDATION_ERROR");
+  }
+  return day.deliveryDate;
 }
 
 function insertPendingOrder(args: {
@@ -355,7 +429,7 @@ function createLaundryOrder(input: CreateOrderInput, userId: string, provider: N
 
   validateDrop(provider, input);
   ensureProviderPriceGrid(provider.id);
-  const addons = normalizeAddons(input.addons);
+  const addons = normalizeAddonLines(input.addons);
   const express = Boolean(input.express);
   const now = new Date();
   const units = machineUnitsFor(input.size, addons);
@@ -367,8 +441,12 @@ function createLaundryOrder(input: CreateOrderInput, userId: string, provider: N
       throw new ApiError(400, "Acil teslim yalnız bugün alım için seçilebilir.", "EXPRESS_NOT_TODAY");
     }
     const start = pickupInstantIso(input.pickup.date, input.pickup.windowStart);
-    if (start.getTime() < now.getTime() + 60 * 60 * 1000) {
-      throw new ApiError(400, "Acil alım için pencere başlangıcına en az 1 saat kalmalı.", "EXPRESS_LEAD_TIME");
+    if (start.getTime() < now.getTime() + EXPRESS_TODAY_LEAD_MS) {
+      throw new ApiError(
+        400,
+        "Acil alım için pencere başlangıcına en az 75 dakika kalmalı.",
+        "EXPRESS_LEAD_TIME",
+      );
     }
     const quotaLeft = remainingExpressQuotaOnDate(provider.id, input.pickup.date);
     if (quotaLeft <= 0) {
@@ -398,12 +476,16 @@ function createLaundryOrder(input: CreateOrderInput, userId: string, provider: N
   if (!plan) {
     throw new ApiError(409, "Bu tarihlerde kapasite uygun değil.", "CAPACITY");
   }
-  validateWindows(provider.id, input, plan.deliveryDate, express);
+  const deliveryDate = validateWindows(provider.id, input, addons, express);
   const quote = quotePreview;
   assertCanServeOrder(provider.id, quote.machineUnits);
   const slot = windowLabel(input.pickup.date, input.pickup.windowStart, input.pickup.windowEnd);
   const createdAt = now;
-  const respondBy = computeRespondBy(createdAt, listSlots(provider.id, true), express);
+  // Cevap süresi alım cutoff'unu geçemez; yoksa talep, veren cevap vermeden düşer (Y2).
+  const respondBy = capRespondBy(
+    computeRespondBy(createdAt, listSlots(provider.id, true), express),
+    pickupInstantIso(input.pickup.date, input.pickup.windowStart),
+  );
 
   const id = insertPendingOrder({
     providerId: provider.id,
@@ -418,7 +500,7 @@ function createLaundryOrder(input: CreateOrderInput, userId: string, provider: N
     note: (input.note ?? "").trim().slice(0, 500),
     quote,
     userId,
-    estimatedDeliveryDate: plan.deliveryDate,
+    estimatedDeliveryDate: deliveryDate,
     respondBy,
   });
   const order = getOrder(id)!;
@@ -469,10 +551,6 @@ function assertCanMove(row: OrderRow, from: OrderStatusId, to: OrderStatusId, us
   throw new ApiError(409, "Bu duruma geçilemez.", "INVALID_TRANSITION");
 }
 
-export function completeOrderOverride(user: AuthUser, orderId: string, reason: string) {
-  return applyStatus(orderId, user, "completed", undefined, `override:${reason}`, { skipHandoff: true });
-}
-
 function assertActionForStatus(user: AuthUser, row: OrderRow, next: OrderStatusId) {
   if (next === "cancelled" || next === "disputed") {
     assertCustomerAction(user, row);
@@ -481,15 +559,24 @@ function assertActionForStatus(user: AuthUser, row: OrderRow, next: OrderStatusI
   assertProviderAction(user, row);
 }
 
+type ApplyStatusOpts = {
+  /** Aynı transaction'da durumdan önce çalışır (ör. kabulde kapasite rezervi). */
+  inTx?: (now: string) => void;
+  cancelReason?: string;
+  cancelNote?: string | null;
+};
+
 export function applyStatus(
   id: string,
   user: AuthUser,
   next: OrderStatusId,
   code?: string,
   note?: string,
-  opts?: { skipHandoff?: boolean },
+  opts?: ApplyStatusOpts,
 ): Order {
   const row = getOrderRow(id);
+  // Taraf olmayana önce 404: 403 ile siparişin varlığı sızmasın.
+  assertOrderVisible(user, row);
   if (!row) throw new ApiError(404, "Sipariş yok.", "NOT_FOUND");
   assertActionForStatus(user, row, next);
   const from = orderStatus(row);
@@ -498,18 +585,18 @@ export function applyStatus(
   if (next === "dropped_off") assertReadyForDroppedOff(row);
 
   const now = new Date().toISOString();
-  if (next === "dropped_off") {
-    verifyHandoffPin(row, "pickup", code, user.id, now);
-  }
-  if (next === "completed" && !opts?.skipHandoff) {
-    assertDeliveryPhoto(id);
-    verifyHandoffPin(row, "return", code, user.id, now);
-  }
+  // Kod kontrolü transaction dışında: yanlış kodda deneme sayacı geri alınmasın.
+  const handoffKind = next === "dropped_off" ? "pickup" : next === "completed" ? "return" : null;
+  if (next === "completed") assertDeliveryPhoto(id);
+  if (handoffKind) checkHandoffPin(row, handoffKind, code);
 
   const capture = next === "completed";
   const voidPay = next === "rejected" || next === "cancelled";
 
   runOrderTx(() => {
+    opts?.inTx?.(now);
+    // Doğru kod: "kullanıldı" işareti durum + tahsil ile aynı transaction'da (tahsil düşerse kod yanmaz).
+    if (handoffKind) markHandoffUsed(id, handoffKind, user.id, now);
     if (next === "ready") {
       issueReturnHandoffCode(id);
       updateOrderStatus({ id, status: next, updatedAt: now });
@@ -529,6 +616,7 @@ export function applyStatus(
         updatedAt: now,
         paymentStatus: "voided",
       });
+      if (opts?.cancelReason) updateOrderCancelReason(id, opts.cancelReason, now, opts.cancelNote ?? null);
     } else {
       updateOrderStatus({ id, status: next, updatedAt: now });
     }
@@ -561,21 +649,34 @@ export function applyStatus(
   return toOrder(getOrderRow(id)!, user);
 }
 
-export function applyOrderAction(id: string, action: OrderAction, user: AuthUser, code?: string): Order {
+export function applyOrderAction(
+  id: string,
+  action: OrderAction,
+  user: AuthUser,
+  code?: string,
+  reason?: string,
+): Order {
   const row = getOrderRow(id);
+  assertOrderVisible(user, row);
   if (!row) throw new ApiError(404, "Sipariş yok.", "NOT_FOUND");
   if (action === "cancel") assertCustomerAction(user, row);
   else assertProviderAction(user, row);
 
-  const order = toOrder(row);
-  let next: OrderStatusId;
+  const status = orderStatus(row);
+  const cancelCtx = { pickupConfirmedAt: row.pickup_confirmed_at, delayCount: row.delay_count };
+  const why = reason?.trim() ?? "";
 
   if (action === "accept") {
-    if (order.status !== "pending") {
+    if (status !== "pending") {
       throw new ApiError(409, "Bu sipariş kabul edilemez.", "INVALID_TRANSITION");
     }
-    const items = listOrderItems(id);
-    const addons = addonsFromItems(items);
+    // PATCH'te lazy expiry: süresi dolmuş talep kabul edilemez (O1).
+    const expired = shouldExpire(row, Date.now());
+    if (expired) {
+      expireOne(row.id, new Date().toISOString(), expired);
+      throw new ApiError(409, "Talep süresi doldu.", "EXPIRED");
+    }
+    const addons = addonsFromItems(listOrderItems(id));
     const pickupAppt = getAppointment(row.id, "pickup");
     const line = scheduleLine({
       packageId: row.package_id as PackageId,
@@ -585,44 +686,63 @@ export function applyOrderAction(id: string, action: OrderAction, user: AuthUser
       express: Boolean(row.express),
       pickupWindowStart: pickupAppt?.window_start,
     });
-    const now = new Date().toISOString();
-    runOrderTx(() => {
-      const { schedule, allocations } = reserveOrderCapacity(row.provider_id, line);
-      updateOrderCapacityCommit({
-        id,
-        promisedDeliveryDate: schedule.deliveryDate,
-        allocationsJson: JSON.stringify(allocations),
-        updatedAt: now,
-      });
+    // Rezerv + söz verilen tarih + durum tek transaction'da (D6): geçiş düşerse kapasite sızmaz.
+    return applyStatus(id, user, "accepted", undefined, undefined, {
+      inTx: (now) => {
+        const { schedule, allocations } = reserveOrderCapacity(row.provider_id, line);
+        // Söz verilen gün: plan günü, müşteri daha geç teslim penceresi seçtiyse o gün.
+        const deliveryAppt = getAppointment(row.id, "delivery");
+        const promised =
+          deliveryAppt?.date && deliveryAppt.date > schedule.deliveryDate
+            ? deliveryAppt.date
+            : schedule.deliveryDate;
+        updateOrderCapacityCommit({
+          id,
+          promisedDeliveryDate: promised,
+          allocationsJson: JSON.stringify(allocations),
+          updatedAt: now,
+          setOriginal: true,
+        });
+      },
     });
-    next = "accepted";
-  } else if (action === "reject") {
-    if (!canCancel(order.status)) {
+  }
+  if (action === "reject") {
+    if (!canProviderReject(status, cancelCtx)) {
+      throw new ApiError(409, "Bu aşamada red yok.", "INVALID_TRANSITION");
+    }
+    if (status === "accepted" && why.length < 3) {
+      throw new ApiError(400, "Kabul edilmiş siparişi reddetmek için gerekçe yaz.", "VALIDATION_ERROR");
+    }
+    return applyStatus(id, user, "rejected", undefined, why || undefined, {
+      cancelReason: status === "accepted" ? "provider_rejected" : "provider_declined",
+      cancelNote: why || null,
+    });
+  }
+  if (action === "cancel") {
+    if (!canCancel(status, cancelCtx)) {
       throw new ApiError(409, "Bu aşamada iptal yok.", "INVALID_TRANSITION");
     }
-    next = "rejected";
-  } else if (action === "cancel") {
-    if (!canCancel(order.status)) {
-      throw new ApiError(409, "Bu aşamada iptal yok.", "INVALID_TRANSITION");
-    }
-    next = "cancelled";
-  } else if (action === "deliver") {
-    if (order.status !== "ready" || order.adminHold) {
+    const delayed = isDelayFreeCancel(status, cancelCtx);
+    return applyStatus(id, user, "cancelled", undefined, why || undefined, {
+      cancelReason: delayed ? "delay_free_cancel" : "customer_cancelled",
+      cancelNote: why || null,
+    });
+  }
+  if (action === "deliver") {
+    if (status !== "ready" || row.admin_hold) {
       throw new ApiError(409, "Kod ancak hazır siparişte geçer.", "INVALID_TRANSITION");
     }
-    next = "completed";
-  } else if (action === "advance") {
-    const step = nextOperationalStatus(orderStatus(row), order.packageId);
+    return applyStatus(id, user, "completed", code);
+  }
+  if (action === "advance") {
+    const step = nextOperationalStatus(status, row.package_id as PackageId);
     if (!step) throw new ApiError(409, "Daha ileri durum yok.", "INVALID_TRANSITION");
     if (step === "dropped_off" && !code) {
       throw new ApiError(400, "Alım kodu gerekli.", "VALIDATION_ERROR");
     }
-    next = step;
-  } else {
-    throw new ApiError(400, "Bu sipariş için bu aksiyon yok.", "VALIDATION_ERROR");
+    return applyStatus(id, user, step, code);
   }
-
-  return applyStatus(id, user, next, code);
+  throw new ApiError(400, "Bu sipariş için bu aksiyon yok.", "VALIDATION_ERROR");
 }
 
 const PHOTO_KINDS: OrderPhotoKind[] = ["dropoff", "pickup", "damage", "delivery"];
@@ -630,7 +750,7 @@ const PHOTO_KINDS: OrderPhotoKind[] = ["dropoff", "pickup", "damage", "delivery"
 function parsePhotoKind(raw?: string): OrderPhotoKind {
   if (!raw) return "dropoff";
   if (PHOTO_KINDS.includes(raw as OrderPhotoKind)) return raw as OrderPhotoKind;
-  throw new ApiError(400, "Fotoğraf türü dropoff, pickup veya damage olmalı.", "VALIDATION_ERROR");
+  throw new ApiError(400, "Fotoğraf türü geçersiz.", "VALIDATION_ERROR");
 }
 
 export function listOrderHistory(user: AuthUser, id: string): OrderStatusEvent[] {
@@ -653,6 +773,7 @@ export function listOrderPhotosFor(user: AuthUser, id: string) {
 
 export function addOrderPhoto(user: AuthUser, id: string, buf: Buffer, kindRaw?: string) {
   const row = getOrderRow(id);
+  assertOrderVisible(user, row);
   if (!row) throw new ApiError(404, "Sipariş yok.", "NOT_FOUND");
   assertProviderAction(user, row);
   if (!canAddPhotos(orderStatus(row))) {

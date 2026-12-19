@@ -101,6 +101,7 @@ export type InboxRow = {
   user_id: string | null;
   status: string;
   package_id: string;
+  public_code: string | null;
   conversation_id: string | null;
   conversation_status: string | null;
   updated_at: string;
@@ -118,6 +119,7 @@ export function listInboxRows(userId: string): InboxRow[] {
          o.user_id,
          o.status,
          o.package_id,
+         o.public_code,
          c.id AS conversation_id,
          c.status AS conversation_status,
          COALESCE(c.updated_at, o.created_at) AS updated_at,

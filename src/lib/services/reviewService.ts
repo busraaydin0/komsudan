@@ -16,7 +16,7 @@ import {
 import { photosForReview } from "@/lib/services/photoService";
 import { ApiError } from "@/lib/errors";
 import type { AuthUser } from "@/lib/auth/types";
-import { assertCustomerAction } from "@/lib/orders/orderAuth";
+import { assertCustomerConsent, assertOrderVisible } from "@/lib/orders/orderAuth";
 
 export type ProviderRating = { rating: number; reviews: number };
 
@@ -57,7 +57,7 @@ function optionalStar(value: number | null | undefined, label: string): number |
   if (value == null) return null;
   const n = Math.round(Number(value));
   if (!Number.isFinite(n) || n < 1 || n > 5) {
-    throw new ApiError(400, `${label} 1–5 olmalı.`);
+    throw new ApiError(400, `${label} 1–5 arasında olmalı.`, "VALIDATION_ERROR");
   }
   return n;
 }
@@ -112,18 +112,21 @@ export function reviewForOrder(orderId: string): Review | null {
 
 export function createReview(user: AuthUser, orderId: string, input: ReviewWriteInput): Review {
   const order = getOrderRow(orderId);
-  if (!order) throw new ApiError(404, "Sipariş yok.");
-  assertCustomerAction(user, order);
+  assertOrderVisible(user, order);
+  if (!order) throw new ApiError(404, "Sipariş bulunamadı.", "NOT_FOUND");
+  assertCustomerConsent(user, order);
   if (!isOrderStatus(order.status) || !canReview(order.status)) {
-    throw new ApiError(409, "Yorum ancak teslimden sonra.");
+    throw new ApiError(409, "Yorum ancak teslimden sonra yazılabilir.", "REVIEW_NOT_ALLOWED");
   }
-  if (getReviewByOrderId(orderId)) throw new ApiError(409, "Bu siparişe yorum zaten var.");
+  if (getReviewByOrderId(orderId)) throw new ApiError(409, "Bu siparişe yorum zaten var.", "REVIEW_EXISTS");
 
   const rating = Math.round(input.rating);
-  if (rating < 1 || rating > 5) throw new ApiError(400, "Puan 1–5 olmalı.");
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    throw new ApiError(400, "Puan 1–5 olmalı.", "VALIDATION_ERROR");
+  }
 
   const body = input.body.trim().slice(0, 400);
-  if (body.length < 8) throw new ApiError(400, "Yorum en az birkaç cümle olsun.");
+  if (body.length < 8) throw new ApiError(400, "Yorum en az birkaç cümle olsun.", "VALIDATION_ERROR");
 
   const authorName = user.name.trim().slice(0, 40) || "Komşu";
   const now = new Date().toISOString();
@@ -146,7 +149,7 @@ export function createReview(user: AuthUser, orderId: string, input: ReviewWrite
     });
   } catch (e) {
     if (e instanceof ApiError) throw e;
-    throw new ApiError(409, "Bu siparişe yorum zaten var.");
+    throw new ApiError(409, "Bu siparişe yorum zaten var.", "REVIEW_EXISTS");
   }
 
   writeProfileRating(order.provider_id);

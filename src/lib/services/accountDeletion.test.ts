@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+import { db } from "@/lib/db/client";
+import { getUserById } from "@/lib/db/auth";
+import { insertOrderRow } from "@/lib/db/orders";
+import { ensureProviderPriceGrid } from "@/lib/db/providerPrices";
+import { ApiError } from "@/lib/errors";
+import type { OrderStatusId } from "@/lib/status";
+import { deleteAccount, loadUser, requestOtp, updateProfile, verifyIdentity, verifyOtp } from "./authService";
+import { listOrdersFor } from "./orderService";
+import { getWallet } from "./walletService";
+
+async function login(phone: string) {
+  const sent = requestOtp(phone);
+  return (await verifyOtp(phone, sent.demoCode!)).user;
+}
+
+function seedOrder(id: string, userId: string, status: OrderStatusId) {
+  const now = new Date().toISOString();
+  ensureProviderPriceGrid("elif");
+  insertOrderRow({
+    id,
+    provider_id: "elif",
+    package_id: "katlama",
+    express: 0,
+    drop_method: "kapi",
+    slot: "2026-10-08 10:00–11:00",
+    note: "",
+    total: 150,
+    commission: 15,
+    status,
+    created_at: now,
+    updated_at: now,
+    user_id: userId,
+    delivery_mode: "door",
+    scheduled_window_start: now,
+    size: "kucuk",
+    machine_units: 1,
+    estimated_delivery_date: "2026-10-10",
+    respond_by: now,
+    public_code: `KL-${id.slice(-6)}`,
+  });
+}
+
+function expectBusy(fn: () => unknown) {
+  try {
+    fn();
+    expect.fail("409 ACCOUNT_BUSY bekleniyordu");
+  } catch (e) {
+    expect(e).toBeInstanceOf(ApiError);
+    expect(e).toMatchObject({ status: 409, code: "ACCOUNT_BUSY" });
+  }
+}
+
+describe("hesap silme = anonimleştirme", () => {
+  it("A silinir → yeni kullanıcı B A'nın siparişlerini görmez; cüzdanlı hesap 500 vermeden silinir", async () => {
+    const a = await login("5550007101");
+    getWallet(a.id); // cüzdan satırı oluşur (eski hard delete'te FK hatası buradan çıkıyordu)
+    seedOrder("ord-del-a-done", a.id, "completed");
+
+    deleteAccount(a);
+
+    const row = getUserById(a.id)!;
+    expect(row.deleted_at).toBeTruthy();
+    expect(row.phone).toBe(`deleted:${a.id}`);
+    expect(row.name).toBe("");
+    expect(row.passkey_id).toBeNull();
+    expect(loadUser(a.id)).toBeNull();
+    const order = db().prepare("SELECT user_id FROM orders WHERE id = ?").get("ord-del-a-done") as {
+      user_id: string;
+    };
+    expect(order.user_id).toBe(a.id);
+
+    const b = await login("5550007102");
+    expect(listOrdersFor(b)).toEqual([]);
+
+    const again = await login("5550007101");
+    expect(again.id).not.toBe(a.id);
+    expect(listOrdersFor(again)).toEqual([]);
+  });
+
+  it("açık sipariş varken 409 ACCOUNT_BUSY", async () => {
+    const u = await login("5550007103");
+    seedOrder("ord-del-open", u.id, "washing");
+    expectBusy(() => deleteAccount(u));
+    expect(loadUser(u.id)).not.toBeNull();
+  });
+
+  it("rezerv veya bekleyen bakiye varken 409 ACCOUNT_BUSY", async () => {
+    const u = await login("5550007104");
+    getWallet(u.id);
+    db().prepare("UPDATE wallets SET reserved = 50 WHERE user_id = ?").run(u.id);
+    expectBusy(() => deleteAccount(u));
+    db().prepare("UPDATE wallets SET reserved = 0, pending = 20 WHERE user_id = ?").run(u.id);
+    expectBusy(() => deleteAccount(u));
+    db().prepare("UPDATE wallets SET pending = 0 WHERE user_id = ?").run(u.id);
+    deleteAccount(u);
+    expect(loadUser(u.id)).toBeNull();
+  });
+});
+
+describe("kimlik rozeti", () => {
+  it("doğrulanmış kullanıcı ismini değiştirirse rozet düşer, aynı isimde kalır", async () => {
+    const u = await login("5550007105");
+    const verified = verifyIdentity(u, "Ayşe Yılmaz");
+    expect(verified.identityVerified).toBe(true);
+    expect(updateProfile(verified, "Ayşe Yılmaz").identityVerified).toBe(true);
+    expect(updateProfile(verified, "Başka Biri").identityVerified).toBe(false);
+  });
+});

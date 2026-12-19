@@ -15,6 +15,9 @@ function when(iso: string) {
   });
 }
 
+/** Örnek bildirim düğmesi yalnız geliştirmede (jüri/production ekranında görünmez). */
+const SHOW_SAMPLE = process.env.NODE_ENV === "development";
+
 export function NoticeCenter({ onOpen }: { onOpen: (n: AppNotification) => void }) {
   const { notifications, unread, reload } = useNotifications();
   const [open, setOpen] = useState(false);
@@ -97,16 +100,18 @@ export function NoticeCenter({ onOpen }: { onOpen: (n: AppNotification) => void 
               </button>
             </div>
             <p className="px-5 pb-3 text-xs text-[var(--muted)]">
-              Telefon gibi buradan bak. İzin açıksa kilit ekranı bildirimi de gider; gerçek push yok.
+              Sipariş durumu ve mesajların burada. İzin açıksa telefon bildirimi de gelir.
             </p>
             <div className="flex gap-2 px-5 pb-3">
-              <button
-                type="button"
-                onClick={() => void trySample()}
-                className="k-press rounded-full bg-[var(--ink)] px-3 py-1.5 text-xs font-medium text-[var(--paper)]"
-              >
-                Örnek bildirimi göster
-              </button>
+              {SHOW_SAMPLE ? (
+                <button
+                  type="button"
+                  onClick={() => void trySample()}
+                  className="k-press rounded-full bg-[var(--ink)] px-3 py-1.5 text-xs font-medium text-[var(--paper)]"
+                >
+                  Örnek bildirimi göster
+                </button>
+              ) : null}
               {unread > 0 && (
                 <button
                   type="button"

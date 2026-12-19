@@ -12,8 +12,8 @@ export async function PATCH(req: Request, ctx: Ctx) {
   try {
     const user = await requireAuth(req);
     const { id } = await ctx.params;
-    await parseBody(req, patchDisputeSchema);
-    return ok({ dispute: resolveDispute(user, id) });
+    const body = await parseBody(req, patchDisputeSchema);
+    return ok({ dispute: resolveDispute(user, id, body.outcome) });
   } catch (e) {
     return fail(e);
   }

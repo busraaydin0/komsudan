@@ -1,4 +1,4 @@
-import { addCalendarDaysIso, isoDateInIstanbul, istanbulYearMonth } from "@/lib/capacity/istanbul";
+import { addCalendarDaysIso, isoDateInIstanbul } from "@/lib/capacity/istanbul";
 import { PILOT_AREA } from "@/lib/laundry/pilot";
 import { insertAppointment } from "./appointments";
 import { updateUserPreferences } from "./auth";
@@ -11,12 +11,65 @@ import { DEMO_SERVICE_ADMIN_PHONE } from "./seed";
 import { addBalance, ensureWalletRow, getWalletRow, insertLedger } from "./wallets";
 import { expressBumpPortion } from "@/lib/pricing";
 import { topupWallet } from "@/lib/services/walletService";
+import { generatePublicCode } from "@/lib/handoff/codegen";
+import { listSlots } from "./providers";
+import { getCapacitySettings, parseWorkingDays } from "./providerCapacity";
+import { pickDeliveryDay, slotWindowsOn, deliveryCalendarFromSlots } from "@/lib/scheduling/deliveryDay";
+import { capRespondBy, EXPRESS_TODAY_LEAD_MS } from "@/lib/scheduling/leadTimes";
+import { pickupInstantIso, type TimeWindow } from "@/lib/scheduling/windows";
+
+type SlotRow = { day_of_week: number; start_time: string; end_time: string };
+type DemoWindow = { date: string; start: string; end: string };
+
+/** Bekleyen demo talebi sunum boyunca düşmesin: cevap süresi +6 sa. */
+export const DEMO_PENDING_RESPOND_MS = 6 * 3_600_000;
+
+/**
+ * Acil demo siparişi: bugün başlangıcı ≥ now + acil ön süre olan ilk pencere ve
+ * bitişi ≤ alım + 24 sa olan teslim penceresi. Uygun değilse null (acil seed edilmez).
+ */
+export function pickExpressDemoWindows(
+  slots: SlotRow[],
+  workingDays: number[],
+  now: Date,
+): { pickup: DemoWindow; delivery: DemoWindow } | null {
+  const today = isoDateInIstanbul(now);
+  const pickup = slotWindowsOn(today, slots, workingDays, now).find(
+    (w) => pickupInstantIso(today, w.start).getTime() >= now.getTime() + EXPRESS_TODAY_LEAD_MS,
+  );
+  if (!pickup) return null;
+  const pick = pickDeliveryDay({
+    baseDate: today,
+    days: deliveryCalendarFromSlots(slots, workingDays, today, 2, now),
+    express: { pickupDate: today, pickupStart: pickup.start, pickupEnd: pickup.end },
+  });
+  const delivery = pick?.windows[0];
+  if (!pick || !delivery) return null;
+  return {
+    pickup: { date: today, start: pickup.start, end: pickup.end },
+    delivery: { date: pick.date, start: delivery.start, end: delivery.end },
+  };
+}
+
+/** Normal demo penceresi: o günün ilk slot penceresi, yoksa 10:00–12:00. */
+function firstWindowOn(date: string, slots: SlotRow[], workingDays: number[]): TimeWindow {
+  const w = slotWindowsOn(date, slots, workingDays, new Date(0))[0];
+  return w ?? { start: "10:00", end: "12:00" };
+}
 
 export const DEMO_CUSTOMER_PHONE = "5321100090";
 export const DEMO_CUSTOMER_ID = "demo-musteri";
 
 function putUser() {
   const now = new Date().toISOString();
+  // Demo hizmet veren (Elif) jüri turunda cihaz kilidi adımında takılmasın.
+  db()
+    .prepare(
+      `UPDATE users SET passkey_id = COALESCE(passkey_id, 'demo-provider-passkey'),
+         onboarding_completed_at = COALESCE(onboarding_completed_at, ?)
+       WHERE id = 'elif'`,
+    )
+    .run(now);
   db()
     .prepare(
       `INSERT INTO users (
@@ -56,6 +109,11 @@ function putOrder(input: {
   expired?: boolean;
   pickupDate: string;
   deliveryDate: string;
+  pickupWindow?: TimeWindow;
+  deliveryWindow?: TimeWindow;
+  respondBy?: string;
+  /** Kapı özeti yapıldı + müşteri onayladı → alım kodu müşteride görünür. */
+  summaryApproved?: boolean;
   total: number;
   createdAt: string;
   commission?: number;
@@ -65,13 +123,15 @@ function putOrder(input: {
 }) {
   if (getOrderRow(input.id)) return;
   const commission = input.commission ?? Math.round(input.total * 0.1);
+  const pw = input.pickupWindow ?? { start: "10:00", end: "12:00" };
+  const dw = input.deliveryWindow ?? { start: "10:00", end: "12:00" };
   insertOrderRow({
     id: input.id,
     provider_id: "elif",
     package_id: input.express ? "katlama" : "katlama",
     express: input.express ? 1 : 0,
     drop_method: "kapi",
-    slot: `${input.pickupDate} 10:00–12:00`,
+    slot: `${input.pickupDate} ${pw.start}–${pw.end}`,
     note: "",
     total: input.total,
     commission,
@@ -80,14 +140,13 @@ function putOrder(input: {
     updated_at: input.createdAt,
     user_id: DEMO_CUSTOMER_ID,
     delivery_mode: "door",
-    scheduled_window_start: `${input.pickupDate}T10:00:00+03:00`,
+    scheduled_window_start: `${input.pickupDate}T${pw.start}:00+03:00`,
     size: "kucuk",
     machine_units: 1,
     estimated_delivery_date: input.deliveryDate,
-    respond_by: input.express
-      ? new Date(Date.parse(input.createdAt) + 2 * 3600_000).toISOString()
-      : new Date(Date.parse(input.createdAt) + 45 * 60_000).toISOString(),
-    public_code: `KL-${input.id.slice(-4).toUpperCase()}`,
+    respond_by:
+      input.respondBy ?? new Date(Date.parse(input.createdAt) + DEMO_PENDING_RESPOND_MS).toISOString(),
+    public_code: generatePublicCode(),
   });
   insertOrderItem({
     order_id: input.id,
@@ -100,16 +159,16 @@ function putOrder(input: {
     orderId: input.id,
     kind: "pickup",
     date: input.pickupDate,
-    windowStart: "10:00",
-    windowEnd: "12:00",
+    windowStart: pw.start,
+    windowEnd: pw.end,
     at: input.createdAt,
   });
   insertAppointment({
     orderId: input.id,
     kind: "delivery",
     date: input.deliveryDate,
-    windowStart: "10:00",
-    windowEnd: "12:00",
+    windowStart: dw.start,
+    windowEnd: dw.end,
     at: input.createdAt,
   });
   if (input.expired) updateOrderCancelReason(input.id, "expired", input.createdAt);
@@ -133,6 +192,13 @@ function putOrder(input: {
       .prepare(`UPDATE orders SET express_refund = ? WHERE id = ?`)
       .run(input.expressRefund, input.id);
   }
+  if (input.summaryApproved) {
+    db()
+      .prepare(
+        `UPDATE orders SET pickup_confirmed_at = ?, pickup_summary_approved_at = ?, confirmed_size = size WHERE id = ?`,
+      )
+      .run(input.createdAt, input.createdAt, input.id);
+  }
   if (input.status === "accepted" || input.status === "washing") {
     upsertHandoffCode({ orderId: input.id, kind: "pickup", code: "1234" });
   }
@@ -151,28 +217,38 @@ export function seedDemoScenario() {
     topupWallet(DEMO_CUSTOMER_ID, "kart", 2500);
   }
 
-  const today = isoDateInIstanbul(new Date());
+  const nowDate = new Date();
+  const today = isoDateInIstanbul(nowDate);
   const tomorrow = addCalendarDaysIso(today, 1);
   const later = addCalendarDaysIso(today, 3);
-  const now = new Date().toISOString();
-  const month = istanbulYearMonth();
-  const inMonth = `${month}-08T11:00:00.000+03:00`;
+  const now = nowDate.toISOString();
+  const ago = (hours: number) => new Date(nowDate.getTime() - hours * 3_600_000).toISOString();
+  const settings = getCapacitySettings("elif");
+  const workingDays = settings ? parseWorkingDays(settings.working_days) : [];
+  const slots = listSlots("elif", true);
+  const win = (date: string) => firstWindowOn(date, slots, workingDays);
 
   putOrder({
     id: "demo-live-pending",
     status: "pending",
     pickupDate: tomorrow,
     deliveryDate: later,
+    pickupWindow: win(tomorrow),
+    deliveryWindow: win(later),
     total: 180,
     createdAt: now,
+    respondBy: new Date(nowDate.getTime() + DEMO_PENDING_RESPOND_MS).toISOString(),
   });
   putOrder({
     id: "demo-live-accepted",
     status: "accepted",
     pickupDate: tomorrow,
     deliveryDate: later,
+    pickupWindow: win(tomorrow),
+    deliveryWindow: win(later),
     total: 200,
-    createdAt: now,
+    createdAt: ago(1),
+    summaryApproved: true,
   });
   putOrder({
     id: "demo-live-washing",
@@ -180,7 +256,7 @@ export function seedDemoScenario() {
     pickupDate: today,
     deliveryDate: later,
     total: 160,
-    createdAt: now,
+    createdAt: ago(6),
   });
   putOrder({
     id: "demo-live-ready",
@@ -188,7 +264,7 @@ export function seedDemoScenario() {
     pickupDate: today,
     deliveryDate: tomorrow,
     total: 190,
-    createdAt: now,
+    createdAt: ago(30),
   });
   putOrder({
     id: "demo-live-completed",
@@ -196,7 +272,8 @@ export function seedDemoScenario() {
     pickupDate: addCalendarDaysIso(today, -3),
     deliveryDate: today,
     total: 220,
-    createdAt: inMonth,
+    createdAt: ago(80),
+    completedAt: ago(4),
   });
   putOrder({
     id: "demo-live-expired",
@@ -205,17 +282,27 @@ export function seedDemoScenario() {
     pickupDate: tomorrow,
     deliveryDate: later,
     total: 140,
-    createdAt: inMonth,
+    createdAt: ago(20),
   });
-  putOrder({
-    id: "demo-live-express",
-    status: "pending",
-    express: true,
-    pickupDate: today,
-    deliveryDate: addCalendarDaysIso(today, 1),
-    total: 250,
-    createdAt: now,
-  });
+  // Acil: bugün hâlâ açık pencere varsa; yoksa seed edilmez (sunum saatine dayanıklı, 03-K5).
+  const express = pickExpressDemoWindows(slots, workingDays, nowDate);
+  if (express) {
+    putOrder({
+      id: "demo-live-express",
+      status: "pending",
+      express: true,
+      pickupDate: express.pickup.date,
+      deliveryDate: express.delivery.date,
+      pickupWindow: express.pickup,
+      deliveryWindow: express.delivery,
+      total: 250,
+      createdAt: now,
+      respondBy: capRespondBy(
+        new Date(nowDate.getTime() + 15 * 60_000).toISOString(),
+        pickupInstantIso(express.pickup.date, express.pickup.start),
+      ),
+    });
+  }
 
   const latePickup = addCalendarDaysIso(today, -2);
   const latePickupStart = `${latePickup}T10:00:00+03:00`;
@@ -234,7 +321,7 @@ export function seedDemoScenario() {
     paymentAmount: lateNet,
     expressRefund: lateBump,
     completedAt: lateCompletedAt,
-    createdAt: inMonth,
+    createdAt: ago(60),
   });
   const alreadyRefunded = db()
     .prepare(

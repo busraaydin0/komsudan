@@ -6,6 +6,7 @@ import { latestNotificationOfType } from "@/lib/db/notifications";
 import { requestOtp, verifyOtp, loadUser } from "./authService";
 import {
   deleteOrderMessage,
+  inboxTitle,
   listMessageInbox,
   listOrderMessages,
   MSG_BLOCKED_COPY,
@@ -138,6 +139,9 @@ describe("sipariş mesajı", () => {
     expect(inbox.threads.some((t) => t.orderId === "ord-msg-inbox")).toBe(true);
     const thread = inbox.threads.find((t) => t.orderId === "ord-msg-inbox");
     expect(thread?.preview).toContain("Kapıda");
-    expect(thread?.title).toContain("Kabul edildi");
+    // Başlık: "KL-… · paket"; iç id veya paket kimliği görünmez.
+    expect(thread?.title).not.toContain("ord-msg-inbox");
+    expect(thread?.title).not.toMatch(/Sipariş · (yikama|katlama|tam)/);
+    expect(inboxTitle({ package_id: "katlama", public_code: "KL-4821" })).toBe("KL-4821 · Yıkama + katlama");
   });
 });

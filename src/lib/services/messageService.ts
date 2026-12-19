@@ -27,7 +27,7 @@ import { collapseSpaces } from "@/lib/moderation/normalize";
 import { isAdminActor, isOrderParty } from "@/lib/orders/orderAuth";
 import { notifyOrderMessage } from "@/lib/services/notificationService";
 import { ApiError } from "@/lib/errors";
-import { isOrderStatus, statusLabel } from "@/lib/status";
+import { LAUNDRY_PACKAGES } from "@/lib/laundry/packages";
 
 export const MSG_PER_MINUTE = 8;
 export const MSG_PER_HOUR = 40;
@@ -120,16 +120,17 @@ function audit(messageId: string, action: string, reason: string | null) {
   });
 }
 
-function inboxTitle(row: { package_id: string | null; status: string }) {
-  const pack = row.package_id ? `Sipariş · ${row.package_id}` : "Sipariş";
-  if (isOrderStatus(row.status)) return `${pack} · ${statusLabel(row.status)}`;
-  return pack;
+/** "KL-4821 · Yıkama + katlama" — iç id veya paket kimliği gösterilmez. */
+export function inboxTitle(row: { package_id: string | null; public_code: string | null }) {
+  const pack = LAUNDRY_PACKAGES.find((p) => p.id === row.package_id)?.title ?? "Çamaşır";
+  const code = row.public_code?.trim();
+  return code ? `${code} · ${pack}` : pack;
 }
 
 export function listMessageInbox(user: AuthUser) {
   const threads = listInboxRows(user.id).map((row) => ({
     orderId: row.order_id,
-    peerName: row.peer_name?.trim() || "Komşu",
+    peerName: row.peer_name?.trim() || (row.user_id === user.id ? "Hizmet veren" : "Müşteri"),
     title: inboxTitle(row),
     status: row.status,
     preview: row.preview?.trim() || "Henüz mesaj yok.",
@@ -219,7 +220,7 @@ export function sendOrderMessage(
   }
 
   const other = otherPartyId(order, user.id);
-  notifyOrderMessage(other, orderId);
+  notifyOrderMessage(other, orderId, order.public_code);
   return { message: toPublicMessage(row), warning: verdict.decision === "warn" };
 }
 

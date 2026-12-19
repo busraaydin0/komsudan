@@ -47,8 +47,8 @@ export function MessagesScreen({
         )}
         <p className="text-xs text-[var(--muted)]">
           {picked
-            ? `${active?.peerName ?? "Komşu"} · ${active?.title ?? "Sipariş"}`
-            : "Siparişlerin konuşmaları burada. Kartların içinde değil."}
+            ? `${active?.peerName ?? "Karşı taraf"} · ${active?.title ?? "Sipariş"}`
+            : "Sipariş başına bir konuşma."}
         </p>
       </header>
 
@@ -62,7 +62,7 @@ export function MessagesScreen({
           </ul>
         ) : threads.length === 0 ? (
           <p className="k-rise text-sm text-[var(--muted)]">
-            Henüz konuşma yok. Bir sipariş oluşunca karşı tarafla buradan yazışırız.
+            Henüz konuşma yok. Sipariş verdiğinde hizmet verenle buradan yazışırsın.
           </p>
         ) : (
           <ul className="space-y-2">

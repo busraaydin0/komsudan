@@ -52,6 +52,7 @@ export function MapCanvas({
   const providersRef = useRef(providers);
   const selectedRef = useRef(selectedId);
   const [mapReady, setMapReady] = useState(false);
+  const [tilesFailed, setTilesFailed] = useState(false);
   onSelectRef.current = onSelect;
   modeRef.current = mode;
   providersRef.current = providers;
@@ -91,6 +92,9 @@ export function MapCanvas({
         syncMode(map, modeRef.current);
       };
       map.on("load", onReady);
+      // Ağ yoksa (ör. sunum salonu) MapLibre hatayı konsola basar; dev'de kırmızı "Issue" rozeti çıkar.
+      // Sessizce yakala, kullanıcıya kısa not göster; liste çalışmaya devam eder.
+      map.on("error", () => setTilesFailed(true));
       map.once("idle", () => syncMode(map, modeRef.current));
       map.on("sourcedata", (e) => {
         if (e.sourceId === "openmaptiles" && e.isSourceLoaded) {
@@ -264,6 +268,11 @@ export function MapCanvas({
   return (
     <div className="absolute inset-x-0 top-0 bottom-[var(--tabbar)] z-0 isolate">
       <div ref={root} className="h-full w-full" />
+      {tilesFailed && (
+        <p className="pointer-events-none absolute inset-x-0 top-28 mx-auto w-fit rounded-full bg-[var(--sand)] px-3 py-1 text-xs text-[var(--muted)] shadow">
+          Harita yüklenemedi; hizmet verenler listede.
+        </p>
+      )}
     </div>
   );
 }

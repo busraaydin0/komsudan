@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-function useVisiblePolling(reload: () => void | Promise<void>, intervalMs: number) {
+export function useVisiblePolling(reload: () => void | Promise<void>, intervalMs: number) {
   useEffect(() => {
     void reload();
     let timer: ReturnType<typeof setInterval> | null = null;
@@ -26,7 +26,8 @@ function useVisiblePolling(reload: () => void | Promise<void>, intervalMs: numbe
     };
   }, [reload, intervalMs]);
 }
-import { readJson, unwrapEnvelope } from "@/lib/http/client";
+import { errorMessageFromBody, readJson, unwrapEnvelope } from "@/lib/http/client";
+import { useNotificationsStore } from "@/lib/notificationsStore";
 import type { LaundrySize } from "./laundryModel";
 import type { Account, AppNotification, CreateOrderInput, MessageInboxThread, Order, OrderConversation, OrderMessage, Provider, Review, WalletActivity, WalletSnapshot, WorkPhoto } from "./types";
 
@@ -37,16 +38,111 @@ export type Catalog = {
 export function useCatalog() {
   const [catalog, setCatalog] = useState<Catalog>({ providers: [] });
   const [ready, setReady] = useState(false);
+  const [err, setErr] = useState("");
 
   const reload = useCallback(async () => {
-    const data = await readJson<Catalog>(await fetch("/api/catalog"));
-    setCatalog({ providers: data.providers });
-    setReady(true);
+    try {
+      const data = await readJson<Catalog>(await fetch("/api/catalog"));
+      setCatalog({ providers: data.providers });
+      setErr("");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Hizmet verenler yüklenemedi.");
+    } finally {
+      setReady(true);
+    }
   }, []);
 
   useVisiblePolling(reload, 15000);
 
-  return { ...catalog, ready, reload };
+  return { ...catalog, ready, err, reload };
+}
+
+/** HTTP durumunu ve hata kodunu taşıyan istemci hatası (402 → "Bakiye yükle"). */
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string | null,
+  ) {
+    super(message);
+  }
+}
+
+async function readJsonWithStatus<T>(res: Response): Promise<T> {
+  const data = (await res.json().catch(() => ({}))) as T & { error?: unknown };
+  if (!res.ok) {
+    const err = data.error as { code?: unknown } | string | undefined;
+    const code = err && typeof err === "object" && typeof err.code === "string" ? err.code : null;
+    throw new ApiRequestError(errorMessageFromBody(data), res.status, code);
+  }
+  return data;
+}
+
+/** Bakiye yetersiz mi (402 veya INSUFFICIENT_BALANCE). */
+export function isInsufficientBalance(e: unknown): boolean {
+  return e instanceof ApiRequestError && (e.status === 402 || e.code === "INSUFFICIENT_BALANCE");
+}
+
+/** Müşteri itirazı (kodsuz teslim / teslim sonrası). */
+export async function postDispute(orderId: string, reason: string) {
+  const data = unwrapEnvelope(
+    await readJsonWithStatus<{ data?: { dispute: { id: string } }; dispute?: { id: string } }>(
+      await fetch(`/api/orders/${orderId}/disputes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
+      }),
+    ),
+  );
+  return data.dispute!;
+}
+
+export type MyProvider = {
+  card: Provider | null;
+  suspended: boolean;
+  suspendedReason: string | null;
+  suspendedAt: string | null;
+};
+
+/** Verenin kendi kartı (katalog kendini listelemez, K-011). `missing` = profil yok. */
+export function useMyProvider() {
+  const [me, setMe] = useState<MyProvider | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "missing" | "error">("loading");
+
+  const reload = useCallback(async () => {
+    try {
+      const res = await fetch("/api/providers/me/profile", { credentials: "same-origin" });
+      if (res.status === 404 || res.status === 403) {
+        setMe(null);
+        setState("missing");
+        return;
+      }
+      const data = unwrapEnvelope(await readJson<{ data?: MyProvider } & Partial<MyProvider>>(res));
+      setMe({
+        card: data.card ?? null,
+        suspended: Boolean(data.suspended),
+        suspendedReason: data.suspendedReason ?? null,
+        suspendedAt: data.suspendedAt ?? null,
+      });
+      setState("ready");
+    } catch {
+      setState((prev) => (prev === "ready" ? prev : "error"));
+    }
+  }, []);
+
+  useVisiblePolling(reload, 30000);
+
+  return { me, state, reload };
+}
+
+/** Tek sipariş (fotoğraf, randevu, ekler dahil); liste hafif gelir. */
+export async function fetchOrderDetail(orderId: string): Promise<Order> {
+  const data = unwrapEnvelope(
+    await readJson<{ data?: { order: Order }; order?: Order }>(
+      await fetch(`/api/orders/${orderId}`, { credentials: "same-origin" }),
+    ),
+  );
+  return data.order!;
 }
 
 export function useOrders() {
@@ -74,33 +170,9 @@ export function useOrders() {
   return { orders, ready, reload, err };
 }
 
+/** Paylaşılan bildirim deposu (tek polling); bkz. notificationsStore. */
 export function useNotifications() {
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [unread, setUnread] = useState(0);
-  const [ready, setReady] = useState(false);
-
-  const reload = useCallback(async () => {
-    try {
-      const data = unwrapEnvelope(
-        await readJson<{
-          data?: { notifications: AppNotification[]; unread: number };
-          notifications?: AppNotification[];
-          unread?: number;
-        }>(await fetch("/api/notifications")),
-      );
-      setNotifications(data.notifications ?? []);
-      setUnread(data.unread ?? 0);
-      setReady(true);
-    } catch {
-      setNotifications([]);
-      setUnread(0);
-      setReady(true);
-    }
-  }, []);
-
-  useVisiblePolling(reload, 6000);
-
-  return { notifications, unread, ready, reload };
+  return useNotificationsStore();
 }
 
 export function useInbox() {
@@ -213,7 +285,7 @@ export async function postWalletPayout(method: string, amount: number) {
 
 export async function postOrder(input: CreateOrderInput) {
   const data = unwrapEnvelope(
-    await readJson<{ data?: { order: Order }; order?: Order }>(
+    await readJsonWithStatus<{ data?: { order: Order }; order?: Order }>(
       await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -271,7 +343,7 @@ export async function postPickupSummaryApprove(orderId: string) {
 
 export async function postPriceChange(orderId: string, action: "approve" | "reject") {
   const data = unwrapEnvelope(
-    await readJson<{ data?: { order: Order }; order?: Order }>(
+    await readJsonWithStatus<{ data?: { order: Order }; order?: Order }>(
       await fetch(`/api/orders/${orderId}/price-change`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -525,7 +597,8 @@ export async function patchMyProviderProfile(body: {
   categoryId?: string;
   express?: boolean;
   drops?: "kapi"[];
-  packages?: { id: "yikama" | "katlama" | "tam"; pricePerPiece: number }[];
+  /** Boy ızgarası (₺): orta zorunlu; küçük/büyük gelmezse sunucu ortadan türetir. */
+  packages?: { id: "yikama" | "katlama" | "tam"; orta: number; kucuk?: number; buyuk?: number }[];
 }) {
   const data = unwrapEnvelope(
     await readJson<{ data?: { provider: Record<string, unknown> }; provider?: Record<string, unknown> }>(
@@ -542,7 +615,7 @@ export async function patchMyProviderProfile(body: {
 export async function postMyOffer(body: {
   categoryId?: "camasir";
   dryingType?: "makine" | "ip" | "ikisi";
-  packages?: { id: "yikama" | "katlama" | "tam"; pricePerPiece: number }[];
+  packages?: { id: "yikama" | "katlama" | "tam"; orta: number; kucuk?: number; buyuk?: number }[];
   lat: number;
   lng: number;
   neighborhood: string;
@@ -568,6 +641,7 @@ export type AdminProviderItem = {
   suspendedAt: string | null;
   suspendedReason: string | null;
   attention: boolean;
+  attentionReasons: string[];
 };
 
 export type AdminMonthlyProfile = {
@@ -576,7 +650,8 @@ export type AdminMonthlyProfile = {
   month: string;
   orderCount: number;
   completed: number;
-  cancelled: number;
+  customerCancelled: number;
+  providerRejected: number;
   unanswered: number;
   delayed: number;
   delayedExpress: number;
@@ -590,7 +665,8 @@ export type AdminMonthlyProfile = {
 export type AdminKpi = {
   month: string;
   repeatOrderRate: number;
-  cancelRate: number;
+  customerCancelRate: number;
+  providerRejectRate: number;
   unansweredRate: number;
   avgDeliveryDeltaHours: number;
   totalOrders: number;
@@ -642,3 +718,57 @@ export async function postAdminSuspend(providerId: string, body: { suspended: bo
   return data.provider!;
 }
 
+export type AdminOverrideItem = {
+  id: string;
+  orderId: string;
+  publicCode: string | null;
+  providerName: string | null;
+  customerName: string | null;
+  photoUrl: string;
+  note: string;
+  createdAt: string;
+  disputeWindowEnd: string | null;
+  hasOpenDispute: boolean;
+};
+
+export type AdminDisputeItem = {
+  id: string;
+  orderId: string;
+  publicCode: string | null;
+  orderStatus: string;
+  openerRole: string;
+  reason: string;
+  createdAt: string;
+  providerName: string | null;
+  customerName: string | null;
+};
+
+export type AdminDecisionQueue = { overrides: AdminOverrideItem[]; disputes: AdminDisputeItem[] };
+
+/** Süper admin karar kuyruğu; yetki yoksa (service_admin) null. */
+export async function fetchAdminDecisionQueue(): Promise<AdminDecisionQueue | null> {
+  const res = await fetch("/api/admin/queue");
+  if (res.status === 403) return null;
+  const data = unwrapEnvelope(await readJson<{ data?: AdminDecisionQueue } & Partial<AdminDecisionQueue>>(res));
+  return { overrides: data.overrides ?? [], disputes: data.disputes ?? [] };
+}
+
+export async function postAdminOverrideDecision(orderId: string, body: { approve: boolean; reason: string }) {
+  await readJson<unknown>(
+    await fetch(`/api/orders/${encodeURIComponent(orderId)}/delivery-override/resolve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+export async function patchAdminDisputeDecision(disputeId: string, outcome: "provider" | "customer") {
+  await readJson<unknown>(
+    await fetch(`/api/disputes/${encodeURIComponent(disputeId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "resolved", outcome }),
+    }),
+  );
+}
