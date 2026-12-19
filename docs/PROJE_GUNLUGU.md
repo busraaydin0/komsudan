@@ -6,6 +6,11 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-19 – Onboarding: yalnız seçili pakete fiyat
+- Üç paket baştan açıktı; yıkama+katlama sunmayan da o kutuya fiyat yazmak zorundaydı.
+- Paketler kapalı başlar. Fiyat yalnız seçili kutuda zorunlu. Devam aynı kuralı kullanır.
+- Test: `selectedOfferPriceIssue`.
+
 ## 2026-12-19 – Harita sapı aşağı kayınca sheet iner
 - Paket/ödeme ekranında sap yalnız liste için çalışıyordu; aşağı çekince panel yerinde kalıyordu.
 - Sap parmağı takip eder: aşağı orta/alçak, yukarı açık. Kısa dokunuş aç/kapa.
