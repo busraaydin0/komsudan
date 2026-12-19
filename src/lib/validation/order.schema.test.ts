@@ -29,3 +29,24 @@ describe("createOrderSchema", () => {
     expect(createOrderSchema.parse({ ...base, size: "makine5" }).size).toBe("makine5");
   });
 });
+
+describe("Türkçe doğrulama mesajları", () => {
+  it("özel mesajı olmayan alanda bile zod metni Türkçe", async () => {
+    const { z } = await import("zod");
+    const { parseValue } = await import("./parse");
+    expect(() => parseValue({ n: "x" }, z.object({ n: z.number() }))).toThrow(/Geçersiz|beklenen/i);
+    try {
+      parseValue({ n: "x" }, z.object({ n: z.number() }));
+    } catch (e) {
+      expect((e as Error).message).not.toMatch(/expected|invalid input/i);
+    }
+  });
+
+  it("kodsuz teslim notu kısa ise Türkçe mesaj", async () => {
+    const { parseValue } = await import("./parse");
+    const { deliveryOverrideSchema } = await import("./order.schema");
+    expect(() => parseValue({ photoId: "p1", note: "a" }, deliveryOverrideSchema)).toThrow(
+      "Açıklama en az 3 karakter olmalı.",
+    );
+  });
+});

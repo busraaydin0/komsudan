@@ -1,6 +1,17 @@
 import { z } from "zod";
 import { LAUNDRY_SIZES } from "@/lib/laundryModel";
 
+const ymd = (field: string) =>
+  z.string(`${field} gerekli.`).regex(/^\d{4}-\d{2}-\d{2}$/, `${field} YYYY-AA-GG biçiminde olmalı.`);
+const hhmm = (field: string) =>
+  z.string(`${field} gerekli.`).regex(/^\d{2}:\d{2}$/, `${field} SS:dd biçiminde olmalı.`);
+const reasonText = (label: string) =>
+  z
+    .string(`${label} gerekli.`)
+    .trim()
+    .min(3, `${label} en az 3 karakter olmalı.`)
+    .max(500, `${label} en fazla 500 karakter.`);
+
 const addonSchema = z.object({
   addon: z.enum(["yorgan", "battaniye"]),
   variant: z.enum(["tek", "cift"]),
@@ -29,17 +40,23 @@ export const createOrderSchema = z.object({
   size: z.enum(LAUNDRY_SIZES),
   addons: addonListSchema.optional().default([]),
   drop: z.literal("kapi").optional().default("kapi"),
-  pickup: z.object({
-    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    windowStart: z.string().regex(/^\d{2}:\d{2}$/),
-    windowEnd: z.string().regex(/^\d{2}:\d{2}$/),
-  }),
-  delivery: z.object({
-    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    windowStart: z.string().regex(/^\d{2}:\d{2}$/),
-    windowEnd: z.string().regex(/^\d{2}:\d{2}$/),
-  }),
-  note: z.string().max(500).optional().default(""),
+  pickup: z.object(
+    {
+      date: ymd("Alım günü"),
+      windowStart: hhmm("Alım saati"),
+      windowEnd: hhmm("Alım saati"),
+    },
+    "Alım zamanını seç.",
+  ),
+  delivery: z.object(
+    {
+      date: ymd("Teslim günü"),
+      windowStart: hhmm("Teslim saati"),
+      windowEnd: hhmm("Teslim saati"),
+    },
+    "Teslim zamanını seç.",
+  ),
+  note: z.string().max(500, "Not en fazla 500 karakter.").optional().default(""),
   express: z.boolean().optional().default(false),
 });
 
@@ -61,14 +78,14 @@ export const priceChangeSchema = z.object({
 });
 
 export const deliveryOverrideSchema = z.object({
-  photoId: z.string().min(1),
+  photoId: z.string("Teslim fotoğrafı gerekli.").min(1, "Teslim fotoğrafı gerekli."),
   lat: z.number().optional(),
   lng: z.number().optional(),
-  note: z.string().min(3).max(500),
+  note: reasonText("Açıklama"),
 });
 
 export const deliveryOverrideResolveSchema = z.object({
   approve: z.boolean(),
-  reason: z.string().min(3).max(500),
+  reason: reasonText("Karar notu"),
 });
 

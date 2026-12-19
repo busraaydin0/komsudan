@@ -77,7 +77,7 @@ export function WalletPanel() {
       </p>
       <dl className="mt-3 grid gap-1.5 text-sm">
         <div className="flex justify-between">
-          <dt className="text-[var(--muted)]">Rezerv</dt>
+          <dt className="text-[var(--muted)]">Ayrılan tutar (rezerv)</dt>
           <dd className="tabular-nums">{wallet ? tl(wallet.reserved ?? 0) : "—"}</dd>
         </div>
         <div className="flex justify-between">
@@ -93,7 +93,7 @@ export function WalletPanel() {
         </div>
       </dl>
       <p className="mt-2 text-xs text-[var(--muted)]">
-        Sipariş ya alınır (1) ya alınmaz (0). Yetersiz bakiyede hata çıkar, sipariş yazılmaz. Çekim yalnız kullanılabilir tutardan.
+        Sipariş verince tutar bakiyende ayrılır. Teslimde ödenir, iptalde geri döner. Bakiye yetmezse sipariş verilemez; çekim yalnız kullanılabilir tutardan yapılır.
       </p>
 
       <h3 className="mt-5 text-sm font-medium">Yükleme yöntemi</h3>

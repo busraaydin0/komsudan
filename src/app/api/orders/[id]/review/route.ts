@@ -61,7 +61,7 @@ export async function GET(_req: Request, ctx: Ctx) {
     await requireAccount();
     const { id } = await ctx.params;
     const review = reviewForOrder(id);
-    if (!review) throw new ApiError(404, "Yorum yok.");
+    if (!review) throw new ApiError(404, "Yorum bulunamadı.", "NOT_FOUND");
     return Response.json({ review });
   } catch (e) {
     return fail(e);

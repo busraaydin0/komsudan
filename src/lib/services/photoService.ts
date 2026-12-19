@@ -148,9 +148,9 @@ export function addPhoto(orderId: string, buf: Buffer, kind: OrderPhotoKind = "d
   const order = db()
     .prepare("SELECT id, provider_id, status FROM orders WHERE id = ?")
     .get(orderId) as { id: string; provider_id: string; status: string } | undefined;
-  if (!order) throw new ApiError(404, "Sipariş yok.");
+  if (!order) throw new ApiError(404, "Sipariş bulunamadı.", "NOT_FOUND");
   if (!isOrderStatus(order.status) || !canAddPhotos(order.status)) {
-    throw new ApiError(409, "Bu aşamada fotoğraf eklenmez.");
+    throw new ApiError(409, "Bu aşamada fotoğraf eklenmez.", "PHOTO_NOT_ALLOWED");
   }
   const extra = (
     db()
@@ -158,7 +158,7 @@ export function addPhoto(orderId: string, buf: Buffer, kind: OrderPhotoKind = "d
       .get(orderId) as { n: number }
   ).n;
   if (countOrderPhotos(orderId) + extra >= PHOTO_MAX) {
-    throw new ApiError(409, `En fazla ${PHOTO_MAX} fotoğraf.`);
+    throw new ApiError(409, `En fazla ${PHOTO_MAX} fotoğraf.`, "PHOTO_LIMIT");
   }
   const file = writeFile(buf);
   insertOrderPhoto({
@@ -175,13 +175,13 @@ export function addPhoto(orderId: string, buf: Buffer, kind: OrderPhotoKind = "d
 
 export function addPortfolioPhoto(ownerId: string, buf: Buffer): WorkPhoto {
   const exists = db().prepare("SELECT id FROM users WHERE id = ?").get(ownerId);
-  if (!exists) throw new ApiError(404, "Hesap bulunamadı.");
+  if (!exists) throw new ApiError(404, "Hesap bulunamadı.", "NOT_FOUND");
   const n = (
     db()
       .prepare("SELECT COUNT(*) AS n FROM gallery_photos WHERE provider_id = ? AND kind = 'portfolio'")
       .get(ownerId) as { n: number }
   ).n;
-  if (n >= PORTFOLIO_MAX) throw new ApiError(409, `En fazla ${PORTFOLIO_MAX} iş fotoğrafı.`);
+  if (n >= PORTFOLIO_MAX) throw new ApiError(409, `En fazla ${PORTFOLIO_MAX} iş fotoğrafı.`, "PHOTO_LIMIT");
   const file = writeFile(buf);
   db()
     .prepare(
@@ -230,7 +230,7 @@ export function deletePortfolioPhoto(userId: string, photoId: string) {
 
 export function setAvatarPhoto(userId: string, buf: Buffer) {
   const exists = db().prepare("SELECT id FROM users WHERE id = ?").get(userId);
-  if (!exists) throw new ApiError(404, "Hesap bulunamadı.");
+  if (!exists) throw new ApiError(404, "Hesap bulunamadı.", "NOT_FOUND");
   const old = db()
     .prepare(`SELECT id, ext FROM gallery_photos WHERE provider_id = ? AND kind = 'avatar'`)
     .all(userId) as { id: string; ext: string }[];
@@ -252,9 +252,9 @@ export function addReviewPhoto(reviewId: string, buf: Buffer): WorkPhoto {
   const review = db()
     .prepare("SELECT id, provider_id FROM reviews WHERE id = ?")
     .get(reviewId) as { id: string; provider_id: string } | undefined;
-  if (!review) throw new ApiError(404, "Yorum yok.");
+  if (!review) throw new ApiError(404, "Yorum bulunamadı.", "NOT_FOUND");
   const n = photosForReview(reviewId).length;
-  if (n >= PHOTO_MAX) throw new ApiError(409, `Yoruma en fazla ${PHOTO_MAX} fotoğraf.`);
+  if (n >= PHOTO_MAX) throw new ApiError(409, `Yoruma en fazla ${PHOTO_MAX} fotoğraf.`, "PHOTO_LIMIT");
   const file = writeFile(buf);
   db()
     .prepare(

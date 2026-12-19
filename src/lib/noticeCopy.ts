@@ -1,17 +1,24 @@
 /** Sipariş ve hatırlatma metinleri. Çamaşır kayıt defterinden. */
 
+import { halfUnitsToMachines } from "@/lib/laundryModel";
+
 export type NoticeKind = "created" | "accepted" | "ready" | "completed" | "rejected" | "cancelled" | "pickup";
 
 export type NoticeCtx = {
   packageId?: string | null;
+  /** Yarım-makine birimi (orders.machine_units). */
   machineUnits: number;
   productName?: string | null;
   orderId: string;
+  /** Kullanıcıya gösterilen sipariş kodu (KL-…); yoksa iç id gösterilmez. */
+  publicCode?: string | null;
+  /** Alım penceresi metni, ör. "Cmt 21 Ara 10:00–12:00". */
+  pickupWindow?: string | null;
   pickupCode?: string | null;
 };
 
 type Line = { title: string; body: string };
-type Fill = { qty: string; orderId: string; code: string; rawCode: string };
+type Fill = { qty: string; ref: string; code: string; rawCode: string; pickup: string; readyText: string };
 type Template = { title: string; body: (c: Fill) => string };
 
 const LAUNDRY_PACKS = new Set(["camasir", "yikama", "katlama", "tam"]);
@@ -22,8 +29,18 @@ export function noticeCategory(packageId?: string | null): string {
   return "camasir";
 }
 
-function qtyLabel(n: number): string {
-  return `${n} makine birimi`;
+/** Yarım-makine birimini kullanıcı diline çevirir: "≈½ makine", "≈1 makine", "≈1,5 makine". */
+export function machinesLabel(halfUnits: number): string {
+  const machines = halfUnitsToMachines(Math.max(0, halfUnits));
+  if (machines === 0.5) return "≈½ makine";
+  return `≈${machines.toLocaleString("tr-TR", { maximumFractionDigits: 1 })} makine`;
+}
+
+/** Hazır bildirimi: katlanmış/ütülü yalnız ilgili pakette söylenir. */
+export function readyDescription(packageId?: string | null): string {
+  if (packageId === "tam") return "ütülü ve katlanmış, teslime hazır";
+  if (packageId === "katlama") return "katlanmış, teslime hazır";
+  return "teslime hazır";
 }
 
 function pick<T>(list: T[]): T {
@@ -32,38 +49,43 @@ function pick<T>(list: T[]): T {
 
 function fill(t: Template, ctx: NoticeCtx): Line {
   const code = ctx.pickupCode ? ` Teslim kodun: ${ctx.pickupCode}.` : "";
-  const qty = qtyLabel(ctx.machineUnits);
+  const qty = machinesLabel(ctx.machineUnits);
   return {
     title: t.title,
     body: t.body({
       qty,
-      orderId: ctx.orderId,
+      ref: ctx.publicCode?.trim() || "Siparişin",
       code,
       rawCode: ctx.pickupCode?.trim() || "",
+      pickup: ctx.pickupWindow?.trim() || "",
+      readyText: readyDescription(ctx.packageId),
     }),
   };
 }
 
 const CAMASIR: Record<NoticeKind, Template[]> = {
   created: [
-    { title: "Yeni çamaşır", body: (c) => `${c.qty} geldi. Kabul veya red için Hizmet’e bak.` },
-    { title: "Poşet yolda", body: (c) => `${c.qty} sipariş. Hizmet’ten bak.` },
+    { title: "Yeni çamaşır siparişi", body: (c) => `${c.ref} · ${c.qty}. Kabul veya red için Hizmet sekmesine bak.` },
   ],
   accepted: [
-    { title: "Hizmet veren kabul etti", body: (c) => `${c.orderId} onaylandı. Alım penceresinde kapıda olur.` },
-    { title: "Hizmet veren kabul etti", body: (c) => `${c.qty} kabul edildi. Çamaşır henüz alınmadı.` },
+    {
+      title: "Siparişin kabul edildi",
+      body: (c) => `${c.ref} kabul edildi.${c.pickup ? ` Alım: ${c.pickup}.` : ""} Çamaşır henüz alınmadı.`,
+    },
   ],
   ready: [
-    { title: "Çamaşır hazır", body: (c) => `${c.orderId} katlanmış, teslime hazır.${c.code} (SMS simülasyonu, gerçek SMS yok.)` },
-    { title: "Poşet hazır", body: (c) => `${c.qty} teslime hazır.${c.code} (SMS simülasyonu, gerçek SMS yok.)` },
+    { title: "Çamaşırın hazır", body: (c) => `${c.ref} ${c.readyText}.${c.code}` },
   ],
   completed: [
-    { title: "Çamaşır teslim", body: (c) => `${c.orderId} teslim edildi. Ödeme alındı.` },
-    { title: "Poşet alındı", body: (c) => `${c.qty} teslim bitti. Ödeme alındı.` },
+    { title: "Teslim edildi", body: (c) => `${c.ref} teslim edildi. Ödeme tamamlandı.` },
   ],
-  rejected: [{ title: "Çamaşır reddedildi", body: (c) => `${c.orderId} kabul edilmedi. Ön otorizasyon çözüldü.` }],
-  cancelled: [{ title: "Çamaşır iptal", body: (c) => `${c.orderId} iptal. Ön otorizasyon çözüldü, para çekilmedi.` }],
-  pickup: [{ title: "Yeni teslim kodu", body: (c) => `Beş hatalı deneme oldu. Yeni kod: ${c.rawCode || "—"} (SMS simülasyonu, gerçek SMS yok.)` }],
+  rejected: [
+    { title: "Sipariş reddedildi", body: (c) => `${c.ref} kabul edilmedi. Ayrılan tutar bakiyene döndü.` },
+  ],
+  cancelled: [
+    { title: "Sipariş iptal edildi", body: (c) => `${c.ref} iptal edildi. Ayrılan tutar bakiyene döndü, ödeme alınmadı.` },
+  ],
+  pickup: [{ title: "Yeni teslim kodu", body: (c) => `Beş hatalı deneme oldu. Yeni kod: ${c.rawCode || "—"}.` }],
 };
 
 const ORDER: Record<string, Record<NoticeKind, Template[]>> = { camasir: CAMASIR };
@@ -76,11 +98,11 @@ export function pickOrderNotice(kind: NoticeKind, ctx: NoticeCtx): Line {
 
 export const NUDGES: Record<string, Line[]> = {
   camasir: [
-    { title: "Çamaşırlar birikti mi?", body: "Komşudan hallet. Kapıda bırak, katlanmış al." },
+    { title: "Çamaşırlar birikti mi?", body: "Komşudan hallet. Kapında elden teslim et, temiz al." },
     { title: "Sepet dolu duruyor.", body: "Yıkamayı yarına bırakma. Komşudan bugün yetişir." },
     { title: "Komşu makinesi boş.", body: "Çukurambar’da yer var. Birikenleri Komşudan hallet." },
     { title: "Ütü yığını mı bu?", body: "Tam paketi seç, ütüsü de bizde. Komşudan gönder." },
-    { title: "Poşet kapıda beklesin.", body: "Eve kimse girmez. Çamaşır biriktiyse Komşudan." },
+    { title: "Eve kimse girmez.", body: "Çamaşır kapında elden alınır. Biriktiyse Komşudan." },
     { title: "Hatırlatma: çamaşır günü", body: "Sepete bir göz at. Dolduysa Komşudan hallet." },
   ],
 };

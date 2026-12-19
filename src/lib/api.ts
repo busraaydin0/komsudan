@@ -27,6 +27,7 @@ export function useVisiblePolling(reload: () => void | Promise<void>, intervalMs
   }, [reload, intervalMs]);
 }
 import { readJson, unwrapEnvelope } from "@/lib/http/client";
+import { useNotificationsStore } from "@/lib/notificationsStore";
 import type { LaundrySize } from "./laundryModel";
 import type { Account, AppNotification, CreateOrderInput, MessageInboxThread, Order, OrderConversation, OrderMessage, Provider, Review, WalletActivity, WalletSnapshot, WorkPhoto } from "./types";
 
@@ -122,33 +123,9 @@ export function useOrders() {
   return { orders, ready, reload, err };
 }
 
+/** Paylaşılan bildirim deposu (tek polling); bkz. notificationsStore. */
 export function useNotifications() {
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [unread, setUnread] = useState(0);
-  const [ready, setReady] = useState(false);
-
-  const reload = useCallback(async () => {
-    try {
-      const data = unwrapEnvelope(
-        await readJson<{
-          data?: { notifications: AppNotification[]; unread: number };
-          notifications?: AppNotification[];
-          unread?: number;
-        }>(await fetch("/api/notifications")),
-      );
-      setNotifications(data.notifications ?? []);
-      setUnread(data.unread ?? 0);
-      setReady(true);
-    } catch {
-      setNotifications([]);
-      setUnread(0);
-      setReady(true);
-    }
-  }, []);
-
-  useVisiblePolling(reload, 6000);
-
-  return { notifications, unread, ready, reload };
+  return useNotificationsStore();
 }
 
 export function useInbox() {
@@ -617,6 +594,7 @@ export type AdminProviderItem = {
   suspendedAt: string | null;
   suspendedReason: string | null;
   attention: boolean;
+  attentionReasons: string[];
 };
 
 export type AdminMonthlyProfile = {
@@ -625,7 +603,8 @@ export type AdminMonthlyProfile = {
   month: string;
   orderCount: number;
   completed: number;
-  cancelled: number;
+  customerCancelled: number;
+  providerRejected: number;
   unanswered: number;
   delayed: number;
   delayedExpress: number;
@@ -639,7 +618,8 @@ export type AdminMonthlyProfile = {
 export type AdminKpi = {
   month: string;
   repeatOrderRate: number;
-  cancelRate: number;
+  customerCancelRate: number;
+  providerRejectRate: number;
   unansweredRate: number;
   avgDeliveryDeltaHours: number;
   totalOrders: number;
@@ -691,3 +671,57 @@ export async function postAdminSuspend(providerId: string, body: { suspended: bo
   return data.provider!;
 }
 
+export type AdminOverrideItem = {
+  id: string;
+  orderId: string;
+  publicCode: string | null;
+  providerName: string | null;
+  customerName: string | null;
+  photoUrl: string;
+  note: string;
+  createdAt: string;
+  disputeWindowEnd: string | null;
+  hasOpenDispute: boolean;
+};
+
+export type AdminDisputeItem = {
+  id: string;
+  orderId: string;
+  publicCode: string | null;
+  orderStatus: string;
+  openerRole: string;
+  reason: string;
+  createdAt: string;
+  providerName: string | null;
+  customerName: string | null;
+};
+
+export type AdminDecisionQueue = { overrides: AdminOverrideItem[]; disputes: AdminDisputeItem[] };
+
+/** Süper admin karar kuyruğu; yetki yoksa (service_admin) null. */
+export async function fetchAdminDecisionQueue(): Promise<AdminDecisionQueue | null> {
+  const res = await fetch("/api/admin/queue");
+  if (res.status === 403) return null;
+  const data = unwrapEnvelope(await readJson<{ data?: AdminDecisionQueue } & Partial<AdminDecisionQueue>>(res));
+  return { overrides: data.overrides ?? [], disputes: data.disputes ?? [] };
+}
+
+export async function postAdminOverrideDecision(orderId: string, body: { approve: boolean; reason: string }) {
+  await readJson<unknown>(
+    await fetch(`/api/orders/${encodeURIComponent(orderId)}/delivery-override/resolve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+export async function patchAdminDisputeDecision(disputeId: string, outcome: "provider" | "customer") {
+  await readJson<unknown>(
+    await fetch(`/api/disputes/${encodeURIComponent(disputeId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "resolved", outcome }),
+    }),
+  );
+}

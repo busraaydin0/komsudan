@@ -32,4 +32,26 @@ describe("mesaj moderasyonu", () => {
     expect(moderateMessage("WhatsApp'tan yaz").decision).toBe("warn");
     expect(moderateMessage("IBAN atayım").decision).toBe("warn");
   });
+
+  it("ayırıcılı telefon ve gizlenmiş e-posta block", () => {
+    expect(moderateMessage("532 110 0090").decision).toBe("block");
+    expect(moderateMessage("0 (532) 110 00 90").decision).toBe("block");
+    expect(moderateMessage("+90 532-110-00-90 ara").decision).toBe("block");
+    expect(moderateMessage("ali at gmail com").decision).toBe("block");
+    expect(moderateMessage("ali (at) hotmail nokta com").decision).toBe("block");
+  });
+
+  it("normal saat, adet ve tarih geçer", () => {
+    expect(moderateMessage("14:00").decision).toBe("allow");
+    expect(moderateMessage("2 yorgan").decision).toBe("allow");
+    expect(moderateMessage("21.12.2026 günü 10:00-12:00 arası gelirim").decision).toBe("allow");
+    expect(moderateMessage("Kapı no 12, 3. kat").decision).toBe("allow");
+    expect(moderateMessage("Saat ikide gelir misin, at gibi koştum").decision).toBe("allow");
+  });
+
+  it("vatsap yazımları warn", () => {
+    expect(moderateMessage("vatsap yaz").decision).toBe("warn");
+    expect(moderateMessage("vatsapp'tan ulaş").decision).toBe("warn");
+    expect(moderateMessage("wtsp den bak").decision).toBe("warn");
+  });
 });

@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/errors";
 import type { AuthUser } from "@/lib/auth/types";
 import { formatDeliveryDayTr } from "@/lib/capacity/istanbul";
 import { customerHasOpenOrder, getOrderRow, type OrderRow } from "@/lib/db/orders";
+import { getAppointment } from "@/lib/db/appointments";
 import { pickNudgeCopy, pickOrderNotice } from "@/lib/noticeCopy";
 import { PENDING_CUSTOMER_HINT } from "@/lib/status";
 import {
@@ -45,6 +46,21 @@ function pushTo(userId: string | null | undefined, input: {
   }
 }
 
+/** "Cmt 21 Ara 10:00–12:00" — alım penceresi yoksa null. */
+function pickupWindowText(orderId: string): string | null {
+  try {
+    const appt = getAppointment(orderId, "pickup");
+    if (!appt) return null;
+    return `${formatDeliveryDayTr(appt.date)} ${appt.window_start}–${appt.window_end}`;
+  } catch {
+    return null;
+  }
+}
+
+function orderRef(row: OrderRow): string {
+  return row.public_code?.trim() || "Siparişin";
+}
+
 export function notifyNewOrder(row: {
   id: string;
   provider_id: string;
@@ -58,6 +74,7 @@ export function notifyNewOrder(row: {
     machineUnits: order?.machine_units ?? row.machineUnits,
     productName: null,
     orderId: row.id,
+    publicCode: order?.public_code,
   });
   pushTo(row.provider_id, {
     orderId: row.id,
@@ -90,6 +107,8 @@ export function notifyStatusChange(input: {
     machineUnits: row.machine_units,
     productName: null,
     orderId: row.id,
+    publicCode: row.public_code,
+    pickupWindow: next === "accepted" ? pickupWindowText(row.id) : null,
   };
 
   if (next === "accepted" || (next === "dropped_off" && from === "pending")) {
@@ -156,7 +175,7 @@ export function notifyHandoffCodeRotated(row: OrderRow, kind: "pickup" | "return
     orderId: row.id,
     type: "handoff_code",
     title: `${label} kodu yenilendi`,
-    body: `${label} kodun güncellendi. Yeni kodu hizmet verene söyle.`,
+    body: `${orderRef(row)}: ${label.toLocaleLowerCase("tr-TR")} kodun güncellendi. Yeni kodu sipariş ekranından hizmet verene söyle.`,
   });
 }
 
@@ -165,7 +184,7 @@ export function notifyDeliveryOverrideOpened(row: OrderRow, disputeWindowEnd: st
     orderId: row.id,
     type: "delivery_override",
     title: "Kodsuz teslim bildirimi",
-    body: `Hizmet veren kod olmadan teslim bildirdi. ${new Date(disputeWindowEnd).toLocaleString("tr-TR")} tarihine kadar itiraz edebilirsin.`,
+    body: `${orderRef(row)}: hizmet veren kod olmadan teslim bildirdi. ${new Date(disputeWindowEnd).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul" })} tarihine kadar itiraz edebilirsin.`,
   });
 }
 
@@ -174,19 +193,19 @@ export function notifyRespondReminder(row: OrderRow) {
     orderId: row.id,
     type: "order_respond_reminder",
     title: "Sipariş yanıt süresi",
-    body: "Bekleyen siparişin yanıt süresinin yarısı doldu. Kabul veya red ver.",
+    body: `${orderRef(row)}: yanıt süresinin yarısı doldu. Kabul veya red ver.`,
   });
 }
 
 export function notifyOrderExpired(row: OrderRow, alternativeProviderIds: string[]) {
   const alts = alternativeProviderIds.length
-    ? ` Aynı pencere için ${alternativeProviderIds.length} komşu daha müsait.`
+    ? ` Aynı pencere için ${alternativeProviderIds.length} hizmet veren daha müsait.`
     : "";
   pushTo(row.user_id, {
     orderId: row.id,
     type: "order_expired",
     title: "Yanıt gelmedi",
-    body: `Hizmet veren süresinde yanıt vermedi; sipariş iptal edildi.${alts}`,
+    body: `${orderRef(row)}: hizmet veren süresinde yanıt vermedi; sipariş iptal edildi, ayrılan tutar bakiyene döndü.${alts}`,
   });
 }
 
@@ -195,13 +214,13 @@ export function notifyProviderNoShow(row: OrderRow) {
     orderId: row.id,
     type: "order_cancelled",
     title: "Alım yapılmadı",
-    body: "Hizmet veren alım penceresinde gelmedi; sipariş ücretsiz iptal edildi ve rezervin serbest kaldı.",
+    body: `${orderRef(row)}: hizmet veren alım penceresinde gelmedi; sipariş ücretsiz iptal edildi, ayrılan tutar bakiyene döndü.`,
   });
   pushTo(row.provider_id, {
     orderId: row.id,
     type: "order_cancelled",
     title: "Sipariş iptal edildi",
-    body: "Alım penceresi geçti ve çamaşır alınmadı; sipariş otomatik iptal edildi.",
+    body: `${orderRef(row)}: alım penceresi geçti ve çamaşır alınmadı; sipariş otomatik iptal edildi.`,
   });
 }
 
@@ -210,7 +229,7 @@ export function notifyDisputeOpened(row: OrderRow) {
     orderId: row.id,
     type: "dispute_opened",
     title: "İtiraz açıldı",
-    body: "Müşteri bu siparişe itiraz etti. Yönetim karar verene kadar ödeme bekletiliyor.",
+    body: `${orderRef(row)}: müşteri itiraz etti. Yönetim karar verene kadar ödeme bekletiliyor.`,
   });
 }
 
@@ -222,19 +241,20 @@ export function notifyOrderDelayed(row: OrderRow, nextDate: string, reason: stri
     orderId: row.id,
     type: "order_delayed",
     title: "Teslim tarihi güncellendi",
-    body: `Yeni teslim: ${label}. Gerekçe: ${reason.slice(0, 120)}.${freeCancel}`,
+    body: `${orderRef(row)} · yeni teslim: ${label}. Gerekçe: ${reason.slice(0, 120)}.${freeCancel}`,
   });
 }
 
 /** Açık siparişi yoksa günde ~bir hatırlatma. GET kutusu açılınca yazılır. */
 const NUDGE_GAP_MS = 18 * 60 * 60 * 1000;
 
-export function notifyOrderMessage(userId: string | null | undefined, orderId: string) {
+export function notifyOrderMessage(userId: string | null | undefined, orderId: string, publicCode?: string | null) {
+  const code = publicCode?.trim();
   pushTo(userId, {
     orderId,
     type: "order_message",
     title: "Yeni mesaj",
-    body: "Siparişinde yeni bir mesaj var.",
+    body: code ? `${code} siparişinde yeni bir mesaj var.` : "Siparişinde yeni bir mesaj var.",
   });
 }
 
