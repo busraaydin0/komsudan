@@ -30,7 +30,8 @@ function readTab(intent?: PreferredIntent | null, staff = false): AppTab {
   if (typeof window === "undefined") return "harita";
   const q = new URLSearchParams(window.location.search).get("tab");
   if (q === "masa") return "hizmet";
-  if (q === "siparis" || q === "hizmet" || q === "yonetim" || q === "harita" || q === "hesap" || q === "mesaj") {
+  // `yonetim` yalnız staff içindir; diğer hesaplar haritaya düşer.
+  if (q === "siparis" || q === "hizmet" || q === "harita" || q === "hesap" || q === "mesaj") {
     return q;
   }
   return intent === "offer" ? "hizmet" : "harita";
@@ -43,6 +44,8 @@ export function AppShell() {
   const [editDiscovery, setEditDiscovery] = useState(false);
   const [discoveryDone, setDiscoveryDone] = useState(false);
   const [chatOrderId, setChatOrderId] = useState<string | null>(null);
+  const [focusOrder, setFocusOrder] = useState<{ id: string; tick: number } | null>(null);
+  const [offerPreset, setOfferPreset] = useState(false);
   const { account, ready, reload } = useSession();
 
   useEffect(() => {
@@ -74,18 +77,26 @@ export function AppShell() {
     const staff = isStaffRole(account?.role);
     const dest = staff && next !== "hesap" ? "yonetim" : next;
     if (dest !== "mesaj") setChatOrderId(null);
-    if (dest === "harita") setHomeTick((n) => n + 1);
+    // Haritaya başka sekmeden dönüş açık checkout'u korur (bakiye yükle → geri); yalnız ikinci dokunuş sıfırlar.
+    if (dest === "harita" && tab === "harita") setHomeTick((n) => n + 1);
     setTab(dest);
     const url = dest === "harita" ? "/" : `/?tab=${dest}`;
     window.history.replaceState(null, "", url);
   }
 
-  function openNotice(n: { type: string }) {
+  function openNotice(n: { type: string; orderId?: string | null }) {
     if (isStaffRole(account?.role)) {
       go("yonetim");
       return;
     }
-    go(tabForNotice(n.type));
+    const dest = tabForNotice(n.type);
+    go(dest);
+    // go() sohbeti sıfırlar; bildirimin siparişi ondan sonra açılır (03-Y12).
+    if (dest === "mesaj" && n.orderId) setChatOrderId(n.orderId);
+    if (dest === "siparis" && n.orderId) {
+      const id = n.orderId;
+      setFocusOrder((prev) => ({ id, tick: (prev?.tick ?? 0) + 1 }));
+    }
   }
 
   if (!ready) {
@@ -102,8 +113,10 @@ export function AppShell() {
     return (
       <OnboardingFlow
         account={account}
+        presetOffer={offerPreset}
         onDone={async (intent) => {
           setEditDiscovery(false);
+          setOfferPreset(false);
           setDiscoveryDone(true);
           await reload();
           const next = intent === "offer" ? "hizmet" : "harita";
@@ -143,6 +156,9 @@ export function AppShell() {
             onOpenOrders={() => go("siparis")}
             onPlacedOrder={() => go("siparis")}
             onBackToMap={() => go("harita")}
+            focusOrderId={focusOrder?.id ?? null}
+            onOpenWallet={() => go("hesap")}
+            focusTick={focusOrder?.tick ?? 0}
             onEditDiscovery={() => setEditDiscovery(true)}
             onOpenMessages={(orderId) => {
               setChatOrderId(orderId);
@@ -163,6 +179,10 @@ export function AppShell() {
         <div className="absolute inset-0 z-10 overflow-y-auto">
           <ProviderDesk
             onEditDiscovery={() => setEditDiscovery(true)}
+            onStartOffering={() => {
+              setOfferPreset(true);
+              setEditDiscovery(true);
+            }}
             onOpenMessages={(orderId) => {
               setChatOrderId(orderId);
               go("mesaj");

@@ -26,7 +26,7 @@ export function useVisiblePolling(reload: () => void | Promise<void>, intervalMs
     };
   }, [reload, intervalMs]);
 }
-import { readJson, unwrapEnvelope } from "@/lib/http/client";
+import { errorMessageFromBody, readJson, unwrapEnvelope } from "@/lib/http/client";
 import type { LaundrySize } from "./laundryModel";
 import type { Account, AppNotification, CreateOrderInput, MessageInboxThread, Order, OrderConversation, OrderMessage, Provider, Review, WalletActivity, WalletSnapshot, WorkPhoto } from "./types";
 
@@ -37,16 +37,63 @@ export type Catalog = {
 export function useCatalog() {
   const [catalog, setCatalog] = useState<Catalog>({ providers: [] });
   const [ready, setReady] = useState(false);
+  const [err, setErr] = useState("");
 
   const reload = useCallback(async () => {
-    const data = await readJson<Catalog>(await fetch("/api/catalog"));
-    setCatalog({ providers: data.providers });
-    setReady(true);
+    try {
+      const data = await readJson<Catalog>(await fetch("/api/catalog"));
+      setCatalog({ providers: data.providers });
+      setErr("");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Hizmet verenler yüklenemedi.");
+    } finally {
+      setReady(true);
+    }
   }, []);
 
   useVisiblePolling(reload, 15000);
 
-  return { ...catalog, ready, reload };
+  return { ...catalog, ready, err, reload };
+}
+
+/** HTTP durumunu ve hata kodunu taşıyan istemci hatası (402 → "Bakiye yükle"). */
+export class ApiRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string | null,
+  ) {
+    super(message);
+  }
+}
+
+async function readJsonWithStatus<T>(res: Response): Promise<T> {
+  const data = (await res.json().catch(() => ({}))) as T & { error?: unknown };
+  if (!res.ok) {
+    const err = data.error as { code?: unknown } | string | undefined;
+    const code = err && typeof err === "object" && typeof err.code === "string" ? err.code : null;
+    throw new ApiRequestError(errorMessageFromBody(data), res.status, code);
+  }
+  return data;
+}
+
+/** Bakiye yetersiz mi (402 veya INSUFFICIENT_BALANCE). */
+export function isInsufficientBalance(e: unknown): boolean {
+  return e instanceof ApiRequestError && (e.status === 402 || e.code === "INSUFFICIENT_BALANCE");
+}
+
+/** Müşteri itirazı (kodsuz teslim / teslim sonrası). */
+export async function postDispute(orderId: string, reason: string) {
+  const data = unwrapEnvelope(
+    await readJsonWithStatus<{ data?: { dispute: { id: string } }; dispute?: { id: string } }>(
+      await fetch(`/api/orders/${orderId}/disputes`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason }),
+      }),
+    ),
+  );
+  return data.dispute!;
 }
 
 export type MyProvider = {
@@ -261,7 +308,7 @@ export async function postWalletPayout(method: string, amount: number) {
 
 export async function postOrder(input: CreateOrderInput) {
   const data = unwrapEnvelope(
-    await readJson<{ data?: { order: Order }; order?: Order }>(
+    await readJsonWithStatus<{ data?: { order: Order }; order?: Order }>(
       await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -319,7 +366,7 @@ export async function postPickupSummaryApprove(orderId: string) {
 
 export async function postPriceChange(orderId: string, action: "approve" | "reject") {
   const data = unwrapEnvelope(
-    await readJson<{ data?: { order: Order }; order?: Order }>(
+    await readJsonWithStatus<{ data?: { order: Order }; order?: Order }>(
       await fetch(`/api/orders/${orderId}/price-change`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

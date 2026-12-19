@@ -12,9 +12,11 @@ import { ProviderCapacityPanel } from "@/components/ProviderCapacityPanel";
 export function ProviderDesk({
   onEditDiscovery,
   onOpenMessages,
+  onStartOffering,
 }: {
   onEditDiscovery?: () => void;
   onOpenMessages?: (orderId: string) => void;
+  onStartOffering?: () => void;
 }) {
   const { account } = useSession();
   const { me, state: meState, reload: reloadMe } = useMyProvider();
@@ -63,6 +65,29 @@ export function ProviderDesk({
   const pendingCount = open.filter((o) => o.status === "pending").length;
   const readyCount = open.filter((o) => o.status === "ready").length;
   const noCard = meState === "missing" || (meState === "ready" && !me?.card);
+
+  // Hizmet veren profili olmayan hesap: kazanç/kapasite formu yerine tek davet kartı (03-Y10).
+  if (meState === "missing" && ready && deskOrders.length === 0) {
+    return (
+      <div className="min-h-full bg-[var(--paper)]">
+        <main className="mx-auto max-w-lg px-5 pt-[max(2.5rem,env(safe-area-inset-top))] pb-[calc(var(--tabbar)+1.5rem)]">
+          <div className="k-rise rounded-3xl bg-[var(--card)] p-6 ring-1 ring-[var(--line)]">
+            <p className="font-[family-name:var(--font-display)] text-2xl">Komşularına çamaşır hizmeti ver</p>
+            <p className="mt-2 text-sm text-[var(--muted)]">
+              Evindeki makineyle mahallende çamaşır yıka, katla, ütüle. Paketini ve fiyatını sen belirlersin.
+            </p>
+            <button
+              type="button"
+              onClick={() => (onStartOffering ?? onEditDiscovery)?.()}
+              className="k-press k-cta mt-5 rounded-full bg-[var(--clay)] px-5 py-2.5 text-sm font-medium text-white"
+            >
+              Başla
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-full bg-[var(--paper)]">

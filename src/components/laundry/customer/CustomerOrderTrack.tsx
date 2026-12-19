@@ -4,13 +4,20 @@ import { useState } from "react";
 import { SIZE_LABELS } from "@/lib/laundryModel";
 import { tl } from "@/lib/pricing";
 import {
+  isInsufficientBalance,
   patchOrder,
+  postDispute,
   postPickupSummaryApprove,
   postPriceChange,
   postReview,
 } from "@/lib/api";
 import {
-  canCancel,
+  closedOrderExplanation,
+  shortDayTr,
+  suggestsOtherProvider,
+  windowLineTr,
+} from "@/lib/laundry/customerUi";
+import {
   customerStatusHint,
   statusMeta,
   trackHighlightStatus,
@@ -26,6 +33,8 @@ export function CustomerOrderTrack({
   onBack,
   onReload,
   onOpenMessages,
+  onOpenWallet,
+  onPickOther,
   viewerId,
 }: {
   order: Order;
@@ -34,6 +43,10 @@ export function CustomerOrderTrack({
   onBack: () => void;
   onReload: () => void;
   onOpenMessages?: (orderId: string) => void;
+  /** 402 / bakiye yetersiz → cüzdan. */
+  onOpenWallet?: () => void;
+  /** Veren kaynaklı kapanışta haritaya dön (paket/boy ön seçili). */
+  onPickOther?: (order: Order) => void;
   viewerId?: string | null;
 }) {
   const steps = trackSteps(order.packageId);
@@ -42,7 +55,45 @@ export function CustomerOrderTrack({
   const terminal = order.status === "cancelled" || order.status === "rejected" || order.status === "disputed";
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [needsTopup, setNeedsTopup] = useState(false);
+  const [disputeOpen, setDisputeOpen] = useState(false);
+  const [disputeReason, setDisputeReason] = useState("");
+  const [disputeDone, setDisputeDone] = useState("");
   const isCustomer = Boolean(viewerId) && viewerId === order.customerId;
+  const closed = order.status === "cancelled" || order.status === "rejected";
+  const shownSize = order.confirmedSize ?? order.size;
+  const approvedAmount = order.payment?.amount ?? order.total;
+  const deliveryFirm = Boolean(order.promisedDeliveryDate) && order.status !== "pending";
+
+  async function run(fn: () => Promise<unknown>, fallback: string) {
+    setBusy(true);
+    setErr("");
+    setNeedsTopup(false);
+    try {
+      await fn();
+      await onReload();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : fallback);
+      setNeedsTopup(isInsufficientBalance(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const errBox = err ? (
+    <div role="alert" className="k-rise mt-3 rounded-2xl bg-[var(--paper)] px-3 py-2 text-sm text-[var(--clay)] ring-1 ring-[var(--clay)]">
+      <p>{err}</p>
+      {needsTopup && onOpenWallet ? (
+        <button
+          type="button"
+          onClick={onOpenWallet}
+          className="k-press mt-2 rounded-full bg-[var(--clay)] px-4 py-1.5 text-xs font-medium text-white"
+        >
+          Bakiye yükle
+        </button>
+      ) : null}
+    </div>
+  ) : null;
   return (
     <div className="p-4 pt-2">
       <button type="button" onClick={onBack} className="k-press text-xs text-[var(--muted)]">
@@ -52,66 +103,85 @@ export function CustomerOrderTrack({
         {order.publicCode ?? `Sipariş ${order.id}`}
       </h2>
       <p className="text-sm text-[var(--muted)]">
-        {provider?.name} · {SIZE_LABELS[order.size]?.title ?? order.size} · {tl(order.total)}
+        {provider?.name ? `${provider.name} · ` : ""}
+        {SIZE_LABELS[shownSize]?.title ?? shownSize} · {tl(order.total)}
       </p>
+      {order.express ? (
+        <span className="mt-1 inline-block rounded-full bg-[var(--clay)] px-2 py-0.5 text-[11px] font-medium text-white">
+          Acil · 24 sa
+        </span>
+      ) : null}
+      <div className="mt-2 space-y-0.5 text-sm">
+        {order.pickup ? <p>Alım: {windowLineTr(order.pickup)}</p> : null}
+        {order.delivery ? (
+          <p>
+            Teslim: {windowLineTr(order.delivery)}{" "}
+            <span className="text-xs text-[var(--muted)]">({deliveryFirm ? "kesin" : "tahmini"})</span>
+          </p>
+        ) : null}
+        {order.delayCount > 0 && order.promisedDeliveryDate ? (
+          <p className="text-xs text-[var(--clay)]">
+            Teslim ileri alındı: yeni tarih {shortDayTr(order.promisedDeliveryDate)}
+            {order.originalPromisedDate && order.originalPromisedDate !== order.promisedDeliveryDate
+              ? ` (ilk söz: ${shortDayTr(order.originalPromisedDate)})`
+              : ""}
+          </p>
+        ) : null}
+        {order.expressRefund > 0 ? (
+          <p className="text-xs text-[var(--teal)]">
+            24 saat aşıldı · acil ücreti iade edildi: +{tl(order.expressRefund)}
+          </p>
+        ) : null}
+      </div>
       <p className="mt-1 text-xs text-[var(--muted)]">
         Evde yokken kapıya veya komşuya bırakma yok; teslim yalnız yüz yüze ve kodla.
       </p>
       {isCustomer && order.priceChange === "pending" && !terminal && (
         <div className="k-rise mt-4 rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--clay)]">
           <p className="text-sm font-medium">Kapıda farklı boy veya ek</p>
-          <p className="mt-1 text-sm text-[var(--muted)]">
-            Güncel tutar {tl(order.total)}. Onaylamazsan sipariş iptal olur.
+          <p className="mt-1 text-sm">
+            Sipariş: {SIZE_LABELS[order.size]?.title ?? order.size} ({tl(approvedAmount)}) → Kapıda:{" "}
+            {SIZE_LABELS[shownSize]?.title ?? shownSize} ({tl(order.total)}).{" "}
+            {order.total !== approvedAmount
+              ? `Fark ${order.total > approvedAmount ? "+" : "−"}${tl(Math.abs(order.total - approvedAmount))}.`
+              : ""}
           </p>
+          <p className="mt-1 text-xs text-[var(--muted)]">Onaylarsan alım kodu açılır; reddedersen sipariş ücretsiz iptal olur.</p>
           <div className="mt-3 flex gap-2">
             <button
               type="button"
               disabled={busy}
-              className="k-press k-cta flex-1 rounded-full bg-[var(--teal)] py-2 text-sm text-white"
-              onClick={() => {
-                void (async () => {
-                  setBusy(true);
-                  try {
-                    await postPriceChange(order.id, "approve");
-                    await onReload();
-                  } catch (e) {
-                    setErr(e instanceof Error ? e.message : "Onay alınamadı.");
-                  } finally {
-                    setBusy(false);
-                  }
-                })();
-              }}
+              className="k-press k-cta flex-1 rounded-full bg-[var(--teal)] py-2 text-sm text-white disabled:opacity-40"
+              onClick={() => void run(() => postPriceChange(order.id, "approve"), "Onay alınamadı.")}
             >
               Onayla
             </button>
             <button
               type="button"
               disabled={busy}
-              className="k-press flex-1 rounded-full py-2 text-sm ring-1 ring-[var(--line)]"
-              onClick={() => {
-                void (async () => {
-                  setBusy(true);
-                  try {
-                    await postPriceChange(order.id, "reject");
-                    await onReload();
-                  } catch (e) {
-                    setErr(e instanceof Error ? e.message : "Red alınamadı.");
-                  } finally {
-                    setBusy(false);
-                  }
-                })();
-              }}
+              className="k-press flex-1 rounded-full py-2 text-sm ring-1 ring-[var(--line)] disabled:opacity-40"
+              onClick={() => void run(() => postPriceChange(order.id, "reject"), "Red alınamadı.")}
             >
-              Reddet
+              Reddet (ücretsiz iptal)
             </button>
           </div>
+          {errBox}
         </div>
       )}
-      {(order.status === "cancelled" || order.status === "rejected") && (
-        <p className="mt-3 text-sm text-[var(--clay)]">
-          Sipariş iptal edildi. Bakiyedeki tutanak çözüldü, para çekilmedi.
-          {order.cancelReason === "size_rejected" ? " (Boy/ek uyuşmadı.)" : ""}
-        </p>
+      {closed && (
+        <div className="mt-3">
+          <p className="text-sm text-[var(--clay)]">{closedOrderExplanation(order.status, order.cancelReason)}</p>
+          {order.cancelNote ? <p className="mt-1 text-xs text-[var(--muted)]">Not: {order.cancelNote}</p> : null}
+          {isCustomer && onPickOther && suggestsOtherProvider(order.status, order.cancelReason) ? (
+            <button
+              type="button"
+              onClick={() => onPickOther(order)}
+              className="k-press k-cta mt-3 rounded-full bg-[var(--clay)] px-5 py-2 text-sm font-medium text-white"
+            >
+              Başka hizmet veren seç
+            </button>
+          ) : null}
+        </div>
       )}
       {isCustomer &&
         order.pickupConfirmedAt &&
@@ -127,19 +197,7 @@ export function CustomerOrderTrack({
               type="button"
               disabled={busy}
               className="k-press k-cta mt-3 w-full rounded-full bg-[var(--teal)] py-2 text-sm text-white"
-              onClick={() => {
-                void (async () => {
-                  setBusy(true);
-                  try {
-                    await postPickupSummaryApprove(order.id);
-                    await onReload();
-                  } catch (e) {
-                    setErr(e instanceof Error ? e.message : "Onay alınamadı.");
-                  } finally {
-                    setBusy(false);
-                  }
-                })();
-              }}
+              onClick={() => void run(() => postPickupSummaryApprove(order.id), "Onay alınamadı.")}
             >
               Özeti onayla
             </button>
@@ -170,8 +228,71 @@ export function CustomerOrderTrack({
           <p className="text-sm font-medium">Kodsuz teslim bildirimi</p>
           <p className="mt-1 text-xs text-[var(--muted)]">
             Hizmet veren kod olmadan teslim bildirdi.{" "}
-            {new Date(order.disputeWindowEnd).toLocaleString("tr-TR")} tarihine kadar itiraz edebilirsin.
+            {order.dispute?.canOpen
+              ? `${new Date(order.disputeWindowEnd).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} tarihine kadar itiraz edebilirsin.`
+              : "Yönetim inceliyor."}
           </p>
+        </div>
+      )}
+      {isCustomer && order.dispute?.openId ? (
+        <p className="k-rise mt-3 rounded-2xl bg-[var(--sand)] px-4 py-3 text-sm">
+          İtirazın alındı; yönetim inceliyor. Sonuç bildirim olarak gelir.
+        </p>
+      ) : null}
+      {disputeDone ? <p className="mt-3 text-sm text-[var(--teal)]">{disputeDone}</p> : null}
+      {isCustomer && order.dispute?.canOpen && !order.dispute.openId && !disputeDone && (
+        <div className="mt-3">
+          {!disputeOpen ? (
+            <button
+              type="button"
+              onClick={() => setDisputeOpen(true)}
+              className="k-press w-full rounded-full py-2.5 text-sm text-[var(--clay)] ring-1 ring-[var(--clay)]"
+            >
+              İtiraz et
+            </button>
+          ) : (
+            <div className="rounded-2xl bg-[var(--paper)] p-3 ring-1 ring-[var(--line)]">
+              <label className="text-sm font-medium" htmlFor={`dispute-${order.id}`}>
+                Ne oldu?
+              </label>
+              <textarea
+                id={`dispute-${order.id}`}
+                value={disputeReason}
+                onChange={(e) => setDisputeReason(e.target.value)}
+                rows={3}
+                maxLength={500}
+                placeholder="Örn. Çamaşır elime ulaşmadı / eksik geldi."
+                className="mt-2 w-full resize-none rounded-xl bg-[var(--card)] px-3 py-2 text-sm ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
+              />
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  disabled={busy || disputeReason.trim().length < 8}
+                  onClick={() =>
+                    void run(async () => {
+                      await postDispute(order.id, disputeReason.trim());
+                      setDisputeOpen(false);
+                      setDisputeReason("");
+                      setDisputeDone("İtirazın alındı. Yönetim inceleyip sonucu bildirecek.");
+                    }, "İtiraz gönderilemedi.")
+                  }
+                  className="k-press flex-1 rounded-full bg-[var(--clay)] py-2 text-sm text-white disabled:opacity-40"
+                >
+                  {busy ? "Gönderiliyor…" : "İtirazı gönder"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDisputeOpen(false)}
+                  className="k-press rounded-full px-4 py-2 text-sm ring-1 ring-[var(--line)]"
+                >
+                  Vazgeç
+                </button>
+              </div>
+              {disputeReason.trim().length > 0 && disputeReason.trim().length < 8 ? (
+                <p className="mt-1 text-xs text-[var(--muted)]">Biraz daha ayrıntı yaz (en az 8 karakter).</p>
+              ) : null}
+            </div>
+          )}
         </div>
       )}
       {order.paymentStatus === "authorized" &&
@@ -179,7 +300,7 @@ export function CustomerOrderTrack({
         order.status !== "ready" &&
         order.status !== "admin_pending" && (
         <p className="mt-3 text-xs text-[var(--muted)]">
-          Bakiyede {tl(order.total)} tutanak. Teslim kodundan sonra kesinleşir.
+          Bakiyende {tl(approvedAmount)} bu sipariş için ayrıldı. Teslim kodunda ödenir.
         </p>
       )}
       {order.paymentStatus === "captured" && (
@@ -232,7 +353,7 @@ export function CustomerOrderTrack({
       <p className="mt-2 text-xs text-[var(--muted)]">{customerStatusHint(order.status)}</p>
       {order.status === "pending" ? (
         <p className="mt-1 text-xs text-[var(--muted)]">
-          Komşu kabul etmeden iptal edebilirsin. Tutanak çözülür, para çekilmez.
+          Hizmet veren kabul etmeden ücretsiz iptal edebilirsin; ayrılan tutar bakiyene döner.
         </p>
       ) : null}
       {onOpenMessages && (
@@ -244,32 +365,23 @@ export function CustomerOrderTrack({
           Mesajlar’da aç
         </button>
       )}
-      {isCustomer && canCancel(order.status, order) && (
+      {isCustomer && order.canCustomerCancel && (
         <button
           type="button"
           disabled={busy}
           onClick={() => {
-            void (async () => {
-              if (!window.confirm("Sipariş iptal edilsin mi? Ön otorizasyon çözülür, para çekilmez.")) {
-                return;
-              }
-              setBusy(true);
-              setErr("");
-              try {
-                await patchOrder(order.id, "cancel");
-                onReload();
-              } catch (e) {
-                setErr(e instanceof Error ? e.message : "İptal alınamadı.");
-              } finally {
-                setBusy(false);
-              }
-            })();
+            const label = order.delayFreeCancel ? "Teslim tarihi değişti; ücretsiz iptal edilsin mi?" : "Sipariş iptal edilsin mi?";
+            if (!window.confirm(`${label} Ayrılan tutar bakiyene döner.`)) return;
+            void run(() => patchOrder(order.id, "cancel"), "İptal alınamadı.");
           }}
-          className="k-press mt-4 w-full rounded-full py-2.5 text-sm text-[var(--clay)] ring-1 ring-[var(--line)]"
+          className="k-press mt-4 w-full rounded-full py-2.5 text-sm text-[var(--clay)] ring-1 ring-[var(--line)] disabled:opacity-40"
         >
-          {busy ? "…" : "Siparişi iptal et"}
+          {busy ? "…" : order.delayFreeCancel ? "Ücretsiz iptal (tarih değişti)" : "Siparişi iptal et"}
         </button>
       )}
+      {(order.priceChange !== "pending" || terminal) && !(isCustomer && order.status === "completed" && !order.review)
+        ? errBox
+        : null}
       {order.status === "completed" && order.review && (
         <div className="mt-4">
           <h3 className="text-sm font-medium">Yorumun</h3>
@@ -280,20 +392,7 @@ export function CustomerOrderTrack({
         <ReviewComposer
           busy={busy}
           err={err}
-          onSubmit={(input) => {
-            void (async () => {
-              setBusy(true);
-              setErr("");
-              try {
-                await postReview(order.id, input);
-                onReload();
-              } catch (e) {
-                setErr(e instanceof Error ? e.message : "Yorum alınamadı.");
-              } finally {
-                setBusy(false);
-              }
-            })();
-          }}
+          onSubmit={(input) => void run(() => postReview(order.id, input), "Yorum alınamadı.")}
         />
       )}
     </div>

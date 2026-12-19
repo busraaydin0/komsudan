@@ -5,7 +5,39 @@ import { readJson } from "@/lib/http/client";
 import { parseCalendarDays, type CalendarDayDto } from "@/lib/calendar/parseCalendarResponse";
 import { CALENDAR_COPY } from "@/lib/calendar/gapCopy";
 import { isCalendarChipDisabled, toAppointmentWindow } from "@/lib/calendar/selection";
-import type { AppointmentWindow } from "@/lib/types";
+import type { AppointmentWindow, PackageId } from "@/lib/types";
+import type { LaundrySize, OrderAddonLine } from "@/lib/laundryModel";
+
+/** Teslim modu: sistem teslim gününü hesaplar, yalnız o günün pencereleri gösterilir (BR-017). */
+export type DeliveryQuery = {
+  pickup: AppointmentWindow;
+  packageId: PackageId;
+  size: LaundrySize;
+  addons: OrderAddonLine[];
+  express: boolean;
+};
+
+function deliveryQs(q: DeliveryQuery): URLSearchParams {
+  const qs = new URLSearchParams({
+    pickupDate: q.pickup.date,
+    windowStart: q.pickup.windowStart,
+    windowEnd: q.pickup.windowEnd,
+    packageId: q.packageId,
+    size: q.size,
+  });
+  const addons = q.addons.filter((a) => a.qty > 0).map((a) => `${a.addon}_${a.variant}:${a.qty}`);
+  if (addons.length) qs.set("addons", addons.join(","));
+  if (q.express) qs.set("express", "1");
+  return qs;
+}
+
+function longDayTr(iso: string) {
+  return new Date(`${iso}T12:00:00+03:00`).toLocaleDateString("tr-TR", {
+    day: "numeric",
+    month: "short",
+    weekday: "long",
+  });
+}
 
 export function AppointmentCalendar({
   providerId,
@@ -14,6 +46,7 @@ export function AppointmentCalendar({
   maxDate,
   express,
   neededUnits,
+  delivery,
   value,
   onPick,
 }: {
@@ -23,23 +56,39 @@ export function AppointmentCalendar({
   maxDate?: string;
   express?: boolean;
   neededUnits?: number;
+  delivery?: DeliveryQuery;
   value: AppointmentWindow | null;
   onPick: (w: AppointmentWindow) => void;
 }) {
   const [days, setDays] = useState<CalendarDayDto[]>([]);
   const [ready, setReady] = useState(false);
+  const [loadErr, setLoadErr] = useState(false);
+  const [deliveryReason, setDeliveryReason] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const deliveryKey = delivery ? deliveryQs(delivery).toString() : "";
 
   useEffect(() => {
     let cancelled = false;
+    setReady(false);
+    setLoadErr(false);
     void (async () => {
       try {
-        const qs = new URLSearchParams();
-        if (express) qs.set("express", "1");
-        if (neededUnits != null) qs.set("units", String(neededUnits));
+        const qs = deliveryKey ? new URLSearchParams(deliveryKey) : new URLSearchParams();
+        if (!deliveryKey) {
+          if (express) qs.set("express", "1");
+          if (neededUnits != null) qs.set("units", String(neededUnits));
+        }
         const suffix = qs.toString() ? `?${qs.toString()}` : "";
         const res = await fetch(`/api/providers/${encodeURIComponent(providerId)}/calendar${suffix}`);
-        const next = parseCalendarDays(await readJson(res));
-        if (!cancelled) setDays(next);
+        const json = await readJson<{ data?: { reason?: unknown } }>(res);
+        const next = parseCalendarDays(json);
+        const reason = json.data && typeof json.data.reason === "string" ? json.data.reason : null;
+        if (!cancelled) {
+          setDays(next);
+          setDeliveryReason(reason);
+        }
+      } catch {
+        if (!cancelled) setLoadErr(true);
       } finally {
         if (!cancelled) setReady(true);
       }
@@ -47,20 +96,42 @@ export function AppointmentCalendar({
     return () => {
       cancelled = true;
     };
-  }, [providerId, express, neededUnits]);
+  }, [providerId, express, neededUnits, deliveryKey, attempt]);
 
   const visible = days.filter((d) => (!minDate || d.date >= minDate) && (!maxDate || d.date <= maxDate));
   const selectable = visible.some((d) => d.windows.some((w) => !isCalendarChipDisabled(w)));
   const emptyReason = !selectable
-    ? visible.find((d) => d.reason)?.reason ??
-      (express ? CALENDAR_COPY.expressNone : CALENDAR_COPY.leadToday)
+    ? (deliveryReason ??
+      visible.find((d) => d.reason)?.reason ??
+      (delivery ? CALENDAR_COPY.noDelivery : express ? CALENDAR_COPY.expressTodayNone : CALENDAR_COPY.leadToday))
     : null;
+  const deliveryDay = delivery && selectable ? visible.find((d) => d.windows.length > 0)?.date : undefined;
 
-  if (!ready) return <p className="text-xs text-[var(--muted)]">Takvim yükleniyor…</p>;
+  if (!ready) return <p className="mt-3 text-xs text-[var(--muted)]">Takvim yükleniyor…</p>;
+  if (loadErr) {
+    return (
+      <div className="mt-3 flex items-center gap-2 text-xs text-[var(--clay)]">
+        <span>Takvim yüklenemedi.</span>
+        <button
+          type="button"
+          onClick={() => setAttempt((n) => n + 1)}
+          className="k-press rounded-full px-3 py-1 ring-1 ring-[var(--line)]"
+        >
+          Tekrar dene
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="mt-3 space-y-3 pb-4">
       <h3 className="text-sm font-medium">{title}</h3>
+      {deliveryDay ? (
+        <p className="text-sm">
+          Teslim günü: <span className="font-medium">{longDayTr(deliveryDay)}</span>{" "}
+          <span className="text-xs text-[var(--muted)]">(sistem hesapladı)</span>
+        </p>
+      ) : null}
       {emptyReason ? <p className="text-xs text-[var(--clay)]">{emptyReason}</p> : null}
       {visible.map((day) => (
         <div key={day.date}>
