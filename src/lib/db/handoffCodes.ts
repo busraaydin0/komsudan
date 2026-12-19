@@ -12,6 +12,7 @@ export type HandoffCodeRow = {
   used_at: string | null;
   entered_by: string | null;
   override_reason: string | null;
+  rotations: number;
 };
 
 export function getHandoffCode(orderId: string, kind: HandoffKind): HandoffCodeRow | undefined {
@@ -37,7 +38,8 @@ export function upsertHandoffCode(row: {
          expires_at = excluded.expires_at,
          used_at = NULL,
          entered_by = NULL,
-         override_reason = NULL`,
+         override_reason = NULL,
+         rotations = 0`,
     )
     .run({
       orderId: row.orderId,
@@ -64,7 +66,20 @@ export function markHandoffUsed(orderId: string, kind: HandoffKind, enteredBy: s
 export function rotateHandoffCode(orderId: string, kind: HandoffKind, code: string) {
   db()
     .prepare(
-      `UPDATE handoff_codes SET code = ?, attempts = 0, locked = 0, used_at = NULL, entered_by = NULL WHERE order_id = ? AND kind = ?`,
+      `UPDATE handoff_codes
+       SET code = ?, attempts = 0, locked = 0, used_at = NULL, entered_by = NULL, rotations = rotations + 1
+       WHERE order_id = ? AND kind = ?`,
     )
     .run(code, orderId, kind);
+}
+
+export function lockHandoffCode(orderId: string, kind: HandoffKind, attempts: number) {
+  db()
+    .prepare(`UPDATE handoff_codes SET attempts = ?, locked = 1 WHERE order_id = ? AND kind = ?`)
+    .run(attempts, orderId, kind);
+}
+
+/** Kapı özeti değişince eski alım kodu geçersiz: müşteri yeniden onaylayınca yeni kod üretilir. */
+export function deleteHandoffCode(orderId: string, kind: HandoffKind) {
+  db().prepare(`DELETE FROM handoff_codes WHERE order_id = ? AND kind = ? AND used_at IS NULL`).run(orderId, kind);
 }

@@ -13,7 +13,7 @@ import {
   capturePayment,
   paymentForOrder,
 } from "./paymentService";
-import { confirmPickupAtDoor } from "./pickupConfirmService";
+import { confirmPickupAtDoor, respondPriceChange } from "./pickupConfirmService";
 import { getWallet, holdForOrder, topupWallet } from "./walletService";
 
 const MINI_PNG = Buffer.from(
@@ -98,7 +98,7 @@ describe("para tutarlılığı (Adım 2c)", () => {
     expect(getWallet(user.id).balance).toBe(0);
   });
 
-  it("yetersiz bakiye: kapıda artış hata, tutarlar değişmemiş", async () => {
+  it("yetersiz bakiye: kapıda artış onaya düşer; müşteri onayı 402, kilitlenme yok, red serbest bırakır", async () => {
     const user = await customer("5550000911");
     ensureProviderPriceGrid("elif");
     const qSmall = quoteForProviderOrder("elif", "katlama", "kucuk", [], false);
@@ -114,20 +114,52 @@ describe("para tutarlılığı (Adım 2c)", () => {
     holdForOrder(user.id, "ord-money-up", qSmall.total);
     addPhoto("ord-money-up", MINI_PNG, "dropoff");
     const provider = loadUser("elif")!;
+    // K2: rezerv artışı veren tarafında denenmez; fiyat müşteri onayına düşer.
+    confirmPickupAtDoor(provider, "ord-money-up", { confirmedSize: "buyuk", addons: [], colorGroups: 1 });
+    expect(getOrderRow("ord-money-up")!.price_change).toBe("pending");
+    expect(paymentForOrder("ord-money-up")?.amount).toBe(qSmall.total);
+    expect(getWallet(user.id).reserved).toBe(qSmall.total);
+
     try {
-      confirmPickupAtDoor(provider, "ord-money-up", {
-        confirmedSize: "buyuk",
-        addons: [],
-        colorGroups: 1,
-      });
-      expect.fail("artış geçmemeliydi");
+      respondPriceChange(user, "ord-money-up", "approve");
+      expect.fail("bakiye yetmezken onay geçmemeli");
     } catch (e) {
+      expect((e as ApiError).status).toBe(402);
       expect((e as ApiError).code).toBe("INSUFFICIENT_BALANCE");
     }
+    expect(getOrderRow("ord-money-up")!.price_change).toBe("pending");
     expect(paymentForOrder("ord-money-up")?.amount).toBe(qSmall.total);
-    expect(getOrderRow("ord-money-up")!.total).toBe(qSmall.total);
     expect(getWallet(user.id).reserved).toBe(qSmall.total);
     expect(getWallet(user.id).balance).toBe(0);
+
+    // Bakiye yükleyip onaylayabilir; rezerv yeni tutara çıkar.
+    topupWallet(user.id, "kart", qBig.total - qSmall.total);
+    respondPriceChange(user, "ord-money-up", "approve");
+    expect(getOrderRow("ord-money-up")!.price_change).toBe("approved");
+    expect(paymentForOrder("ord-money-up")?.amount).toBe(qBig.total);
+    expect(remainingReservedForOrder("ord-money-up")).toBe(qBig.total);
+    expect(getWallet(user.id).balance).toBe(0);
+  });
+
+  it("yetersiz bakiyede müşteri reddederse sipariş iptal, rezerv tamamen döner", async () => {
+    const user = await customer("5550000918");
+    ensureProviderPriceGrid("elif");
+    const qSmall = quoteForProviderOrder("elif", "katlama", "kucuk", [], false);
+    topupWallet(user.id, "kart", qSmall.total);
+    seedAccepted("ord-money-rej", user.id, {
+      size: "kucuk",
+      total: qSmall.total,
+      commission: qSmall.commission,
+      unitPrice: qSmall.sizePrice,
+    });
+    holdForOrder(user.id, "ord-money-rej", qSmall.total);
+    addPhoto("ord-money-rej", MINI_PNG, "dropoff");
+    confirmPickupAtDoor(loadUser("elif")!, "ord-money-rej", { confirmedSize: "buyuk", addons: [], colorGroups: 1 });
+    respondPriceChange(user, "ord-money-rej", "reject");
+    expect(getOrderRow("ord-money-rej")!.status).toBe("cancelled");
+    expect(remainingReservedForOrder("ord-money-rej")).toBe(0);
+    expect(getWallet(user.id).reserved).toBe(0);
+    expect(getWallet(user.id).balance).toBe(qSmall.total);
   });
 
   it("tutar azalınca fark balance'a döner; ödeme yeni tutara iner", async () => {

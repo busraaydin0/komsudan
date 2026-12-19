@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { insertUser } from "@/lib/db/auth";
 import { insertAppointment } from "@/lib/db/appointments";
 import { insertOrderItem } from "@/lib/db/orderItems";
+import { addCalendarDaysIso, isoDateInIstanbul } from "@/lib/capacity/istanbul";
 import { ensureProviderPriceGrid } from "@/lib/db/providerPrices";
 import { getOrderRow, insertOrderRow } from "@/lib/db/orders";
 import { getHandoffCode } from "@/lib/db/handoffCodes";
@@ -30,6 +31,8 @@ async function customer(phone: string) {
   return (await verifyOtp(phone, sent.demoCode!)).user;
 }
 
+const PICKUP_DATE = addCalendarDaysIso(isoDateInIstanbul(new Date()), 3);
+
 function seedPending(id: string, userId: string, packageId: "yikama" | "katlama" | "tam" = "katlama") {
   const now = new Date().toISOString();
   ensureProviderPriceGrid("elif");
@@ -51,15 +54,15 @@ function seedPending(id: string, userId: string, packageId: "yikama" | "katlama"
     scheduled_window_start: now,
     size: "kucuk",
     machine_units: 1,
-    estimated_delivery_date: "2026-10-10",
-    respond_by: new Date("2026-10-08T09:00:00+03:00").toISOString(),
+    estimated_delivery_date: addCalendarDaysIso(PICKUP_DATE, 2),
+    respond_by: new Date(Date.now() + 3_600_000).toISOString(),
     public_code: "KL-FLOW",
   });
   insertOrderItem({ order_id: id, kind: "size", variant: "kucuk", qty: 1, unit_price: 150 });
   insertAppointment({
     orderId: id,
     kind: "pickup",
-    date: "2026-10-08",
+    date: PICKUP_DATE,
     windowStart: "10:00",
     windowEnd: "11:00",
     at: now,
@@ -153,6 +156,7 @@ describe("sipariş durum akışı (karakterizasyon)", () => {
       machine_units: 1,
     });
     insertOrderItem({ order_id: "ord-flow-pc", kind: "size", variant: "kucuk", qty: 1, unit_price: 150 });
+    authorizePayment({ orderId: "ord-flow-pc", amount: 150, commission: 15, at: now });
     const provider = loadUser("elif")!;
     addPhoto("ord-flow-pc", MINI_PNG, "dropoff");
     confirmPickupAtDoor(provider, "ord-flow-pc", { confirmedSize: "buyuk", addons: [], colorGroups: 1 });
@@ -166,7 +170,7 @@ describe("sipariş durum akışı (karakterizasyon)", () => {
   it("yanıt süresi dolunca pending → rejected", () => {
     const cust = insertUser("5550000806");
     seedPending("ord-flow-exp", cust.id);
-    const n = expireStaleRequests(new Date("2026-10-08T09:05:00+03:00"));
+    const n = expireStaleRequests(new Date(Date.now() + 2 * 3_600_000));
     expect(n).toBeGreaterThanOrEqual(1);
     expect(getOrderRow("ord-flow-exp")!.status).toBe("rejected");
   });

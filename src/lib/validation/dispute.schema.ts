@@ -10,4 +10,6 @@ export const createDisputeSchema = z.object({
 
 export const patchDisputeSchema = z.object({
   status: z.literal("resolved", { error: "Yalnızca resolved yazılabilir." }),
+  /** Yalnız super_admin: `provider` kodsuz teslimi onaylar, `customer` siparişi kodlu teslime döndürür. */
+  outcome: z.enum(["provider", "customer"]).optional(),
 });

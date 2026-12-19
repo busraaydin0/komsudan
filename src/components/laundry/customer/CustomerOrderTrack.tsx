@@ -244,7 +244,7 @@ export function CustomerOrderTrack({
           Mesajlar’da aç
         </button>
       )}
-      {isCustomer && canCancel(order.status) && (
+      {isCustomer && canCancel(order.status, order) && (
         <button
           type="button"
           disabled={busy}

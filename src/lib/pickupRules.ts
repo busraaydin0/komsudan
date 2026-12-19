@@ -7,6 +7,25 @@ import {
 import type { OrderRow } from "@/lib/db/orders";
 import { ApiError } from "@/lib/errors";
 
+/** Aynı (ek, varyant) satırlarını tek satırda toplar; adedi 0 olanları atar. */
+export function normalizeAddonLines(raw: OrderAddonLine[] | undefined): OrderAddonLine[] {
+  const merged = new Map<string, OrderAddonLine>();
+  for (const a of raw ?? []) {
+    if (!(a.qty > 0)) continue;
+    const key = addonKey(a.addon, a.variant);
+    const hit = merged.get(key);
+    if (hit) hit.qty += a.qty;
+    else merged.set(key, { addon: a.addon, variant: a.variant, qty: a.qty });
+  }
+  return [...merged.values()];
+}
+
+function addonQty(lines: OrderAddonLine[], key: string) {
+  return lines
+    .filter((a) => addonKey(a.addon, a.variant) === key)
+    .reduce((sum, a) => sum + a.qty, 0);
+}
+
 export function addonQtyExceeds(
   ordered: OrderAddonLine[],
   confirmed: OrderAddonLine[],
@@ -14,17 +33,22 @@ export function addonQtyExceeds(
   variant: OrderAddonLine["variant"],
 ) {
   const key = addonKey(addon, variant);
-  const o = ordered.find((a) => addonKey(a.addon, a.variant) === key)?.qty ?? 0;
-  const c = confirmed.find((a) => addonKey(a.addon, a.variant) === key)?.qty ?? 0;
-  return c > o;
+  // Tüm satırlar toplanır: aynı ek iki satır yazılınca onay atlanmasın (K1).
+  return addonQty(confirmed, key) > addonQty(ordered, key);
 }
 
+/**
+ * Kapıda müşteri onayı gerekir mi? Boy/ek artışı VEYA tutar, müşterinin onayladığı tutarı aşıyorsa.
+ * Tutar kontrolü güvenlik ağıdır: hangi yoldan olursa olsun onaysız zam geçmez.
+ */
 export function requiresPriceApproval(
   orderedSize: LaundrySize,
   orderedAddons: OrderAddonLine[],
   confirmedSize: LaundrySize,
   confirmedAddons: OrderAddonLine[],
+  totals?: { approved: number; next: number },
 ) {
+  if (totals && totals.next > totals.approved) return true;
   if (exceedsOrderedSize(orderedSize, confirmedSize)) return true;
   for (const a of confirmedAddons) {
     if (addonQtyExceeds(orderedAddons, confirmedAddons, a.addon, a.variant)) return true;

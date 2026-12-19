@@ -186,17 +186,43 @@ export function notifyOrderExpired(row: OrderRow, alternativeProviderIds: string
     orderId: row.id,
     type: "order_expired",
     title: "Yanıt gelmedi",
-    body: `Sağlayıcı süresinde yanıt vermedi; sipariş iptal edildi.${alts}`,
+    body: `Hizmet veren süresinde yanıt vermedi; sipariş iptal edildi.${alts}`,
+  });
+}
+
+export function notifyProviderNoShow(row: OrderRow) {
+  pushTo(row.user_id, {
+    orderId: row.id,
+    type: "order_cancelled",
+    title: "Alım yapılmadı",
+    body: "Hizmet veren alım penceresinde gelmedi; sipariş ücretsiz iptal edildi ve rezervin serbest kaldı.",
+  });
+  pushTo(row.provider_id, {
+    orderId: row.id,
+    type: "order_cancelled",
+    title: "Sipariş iptal edildi",
+    body: "Alım penceresi geçti ve çamaşır alınmadı; sipariş otomatik iptal edildi.",
+  });
+}
+
+export function notifyDisputeOpened(row: OrderRow) {
+  pushTo(row.provider_id, {
+    orderId: row.id,
+    type: "dispute_opened",
+    title: "İtiraz açıldı",
+    body: "Müşteri bu siparişe itiraz etti. Yönetim karar verene kadar ödeme bekletiliyor.",
   });
 }
 
 export function notifyOrderDelayed(row: OrderRow, nextDate: string, reason: string) {
   const label = formatDeliveryDayTr(nextDate);
+  // BR-019: çamaşır henüz kapıdan alınmadıysa (accepted) ücretsiz iptal açık; sonrası için vaat etme.
+  const freeCancel = row.status === "accepted" ? " İstersen ücretsiz iptal edebilirsin." : "";
   pushTo(row.user_id, {
     orderId: row.id,
     type: "order_delayed",
     title: "Teslim tarihi güncellendi",
-    body: `Yeni teslim: ${label}. Gerekçe: ${reason.slice(0, 120)}. İstersen ücretsiz iptal edebilirsin.`,
+    body: `Yeni teslim: ${label}. Gerekçe: ${reason.slice(0, 120)}.${freeCancel}`,
   });
 }
 

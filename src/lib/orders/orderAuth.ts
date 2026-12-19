@@ -47,9 +47,17 @@ export function assertProviderAction(user: AuthUser, row: OrderPartyRow) {
   forbidOrderAction();
 }
 
-/** Alım özeti, boy artışı, müşteri iptali, yorum, uyuşmazlık açma. */
+/** Müşteri iptali ve uyuşmazlık açma (admin destek için yapabilir). */
 export function assertCustomerAction(user: AuthUser, row: OrderPartyRow) {
   if (isAdminActor(user) || isOrderCustomer(user, row)) return;
   forbidOrderAction();
 }
 
+/**
+ * Müşteri rızası gereken adımlar (alım özeti onayı, fiyat değişikliği yanıtı, yorum).
+ * Admin bypass'ı yok: super_admin müşteri yerine onay/yorum veremez.
+ */
+export function assertCustomerConsent(user: AuthUser, row: OrderPartyRow) {
+  if (isOrderCustomer(user, row)) return;
+  forbidOrderAction();
+}

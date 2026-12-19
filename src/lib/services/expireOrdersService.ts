@@ -9,21 +9,34 @@ import {
   updateOrderStatus,
 } from "@/lib/db/orders";
 import { parseAllocations } from "@/lib/db/providerCapacity";
+import { getDeliveryOverrideByOrder } from "@/lib/db/deliveryOverride";
+import { getOpenDisputeForOrder } from "@/lib/db/disputes";
 import { pickupInstantIso } from "@/lib/scheduling/windows";
 import { respondReminderAt } from "@/lib/scheduling/respondBy";
+import { PICKUP_CUTOFF_MS } from "@/lib/scheduling/leadTimes";
 import { releaseOrderCapacity } from "@/lib/services/capacityService";
 import { buildProviderCalendar } from "@/lib/services/calendarService";
 import { voidPayment } from "@/lib/services/paymentService";
-import { notifyOrderExpired, notifyRespondReminder } from "@/lib/services/notificationService";
+import {
+  notifyOrderExpired,
+  notifyProviderNoShow,
+  notifyRespondReminder,
+} from "@/lib/services/notificationService";
+import { approveOverrideCompletion } from "@/lib/services/overrideCompletion";
+import { logger } from "@/lib/logger";
 import { db } from "@/lib/db/client";
 
-const PICKUP_CUTOFF_MS = 60 * 60 * 1000;
+/** Kabul edilmiş ama alınmamış sipariş: alım penceresi bitişinden bu kadar sonra otomatik iptal. */
+export const PROVIDER_NO_SHOW_GRACE_MS = 2 * 60 * 60 * 1000;
+
+/** `respond_by`: verenin cevap süresi doldu (risk sayacı artar). `cutoff`: pencereye 1 saatten az kaldı. */
+export type ExpireReason = "respond_by" | "cutoff";
 
 function markReminderSent(orderId: string) {
   db().prepare(`UPDATE orders SET respond_reminder_sent = 1 WHERE id = ?`).run(orderId);
 }
 
-function expireOne(orderId: string, now: string) {
+export function expireOne(orderId: string, now: string, reason: ExpireReason = "respond_by") {
   const row = getOrderRow(orderId);
   if (!row || row.status !== "pending") return false;
 
@@ -50,7 +63,8 @@ function expireOne(orderId: string, now: string) {
       Boolean(row.express),
     );
     voidPayment(orderId, now);
-    bumpExpiredCount(row.provider_id);
+    // Cutoff kaynaklı redde veren cevap süresini kullanmamış olabilir: risk sayacı artmaz.
+    if (reason === "respond_by") bumpExpiredCount(row.provider_id);
   });
 
   const pickup = getAppointment(orderId, "pickup");
@@ -89,14 +103,72 @@ function findAlternativeProviders(date: string, start: string, end: string, excl
     .slice(0, 5);
 }
 
-function shouldExpire(row: NonNullable<ReturnType<typeof getOrderRow>>, nowMs: number): boolean {
+export function shouldExpire(
+  row: NonNullable<ReturnType<typeof getOrderRow>>,
+  nowMs: number,
+): ExpireReason | null {
+  if (row.status !== "pending") return null;
+  if (row.respond_by && nowMs > Date.parse(row.respond_by)) return "respond_by";
   const pickup = getAppointment(row.id, "pickup");
   if (pickup) {
     const start = pickupInstantIso(pickup.date, pickup.window_start).getTime();
-    if (nowMs >= start - PICKUP_CUTOFF_MS) return true;
+    if (nowMs >= start - PICKUP_CUTOFF_MS) return "cutoff";
   }
-  if (row.respond_by && nowMs > Date.parse(row.respond_by)) return true;
-  return false;
+  return null;
+}
+
+function pickupWindowEndMs(orderId: string): number | null {
+  const pickup = getAppointment(orderId, "pickup");
+  if (!pickup) return null;
+  return pickupInstantIso(pickup.date, pickup.window_end).getTime();
+}
+
+/** Veren kabul etti ama alım penceresi + 2 sa içinde çamaşırı almadı: ücretsiz iptal, rezerv serbest. */
+function cancelNoShow(row: NonNullable<ReturnType<typeof getOrderRow>>, now: string) {
+  const reason = row.pickup_confirmed_at ? "pickup_timeout" : "provider_no_show";
+  runOrderTx(() => {
+    updateOrderCancelReason(row.id, reason, now);
+    updateOrderStatus({ id: row.id, status: "cancelled", updatedAt: now, paymentStatus: "voided" });
+    recordTransition({
+      orderId: row.id,
+      fromStatus: "accepted",
+      toStatus: "cancelled",
+      actorId: null,
+      actorRole: "system",
+      note: reason,
+      at: now,
+    });
+    releaseOrderCapacity(
+      row.provider_id,
+      parseAllocations(row.capacity_allocations),
+      Boolean(row.express),
+    );
+    voidPayment(row.id, now);
+  });
+  notifyProviderNoShow(row);
+}
+
+function maybeCancelNoShow(row: NonNullable<ReturnType<typeof getOrderRow>>, nowMs: number, now: string) {
+  if (row.status !== "accepted") return false;
+  const end = pickupWindowEndMs(row.id);
+  if (end == null || nowMs < end + PROVIDER_NO_SHOW_GRACE_MS) return false;
+  cancelNoShow(row, now);
+  return true;
+}
+
+/** İtiraz süresi doldu, itiraz yok: kodsuz teslim otomatik onaylanır (tamamlanma = talep anı). */
+function maybeAutoCompleteOverride(row: NonNullable<ReturnType<typeof getOrderRow>>, nowMs: number, now: string) {
+  if (row.status !== "admin_pending" || !row.dispute_window_end) return false;
+  if (nowMs <= Date.parse(row.dispute_window_end)) return false;
+  if (getOpenDisputeForOrder(row.id)) return false;
+  if (getDeliveryOverrideByOrder(row.id)?.status !== "pending") return false;
+  try {
+    approveOverrideCompletion(row.id, { id: null, role: "system" }, "itiraz süresi doldu", now);
+    return true;
+  } catch (e) {
+    logger.error({ err: e, orderId: row.id }, "Kodsuz teslim otomatik tamamlanamadı.");
+    return false;
+  }
 }
 
 function maybeRemind(row: NonNullable<ReturnType<typeof getOrderRow>>, nowMs: number) {
@@ -108,15 +180,27 @@ function maybeRemind(row: NonNullable<ReturnType<typeof getOrderRow>>, nowMs: nu
   markReminderSent(row.id);
 }
 
-/** Lazy cron: pending siparişleri süresi dolunca reddeder. */
+/**
+ * Lazy cron: süresi dolan bekleyen talepleri reddeder, gelmeyen vereni iptal eder,
+ * itirazsız kodsuz teslimi tamamlar. Değişen sipariş sayısını döner.
+ */
 export function expireStaleRequests(now = new Date()): number {
   const nowIso = now.toISOString();
   const nowMs = now.getTime();
   let n = 0;
   for (const row of listAllOrderRows()) {
+    if (row.status === "accepted") {
+      if (maybeCancelNoShow(row, nowMs, nowIso)) n += 1;
+      continue;
+    }
+    if (row.status === "admin_pending") {
+      if (maybeAutoCompleteOverride(row, nowMs, nowIso)) n += 1;
+      continue;
+    }
     if (row.status !== "pending") continue;
     maybeRemind(row, nowMs);
-    if (shouldExpire(row, nowMs) && expireOne(row.id, nowIso)) n += 1;
+    const reason = shouldExpire(row, nowMs);
+    if (reason && expireOne(row.id, nowIso, reason)) n += 1;
   }
   return n;
 }
