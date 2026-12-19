@@ -20,7 +20,6 @@ export function LaundryProfile({
 }) {
   const [bio, setBio] = useState("");
   const [dryingType, setDryingType] = useState<DryingType>("makine");
-  const [express, setExpress] = useState(false);
   const [offered, setOffered] = useState<PackageId[]>(["yikama", "katlama", "tam"]);
   const [prices, setPrices] = useState<Record<PackageId, number>>({
     yikama: 9,
@@ -35,7 +34,6 @@ export function LaundryProfile({
     if (!me || (me.categoryId && me.categoryId !== "camasir")) return;
     setBio(me.bio);
     setDryingType(dryingFromProvider(me));
-    setExpress(me.express);
     const ids = me.packages.map((p) => p.id);
     setOffered(ids.length ? ids : ["katlama"]);
     setPrices({
@@ -71,7 +69,6 @@ export function LaundryProfile({
         bio: bio.trim(),
         dryingType,
         hasDryer: dryingType !== "ip",
-        express,
         drops: ["kapi"],
         packages: offered.map((id) => ({ id, pricePerPiece: prices[id] })),
       });
@@ -185,18 +182,6 @@ export function LaundryProfile({
             {opt.label}
           </button>
         ))}
-        <button
-          type="button"
-          onClick={() => {
-            setExpress((v) => !v);
-            setOk("");
-          }}
-          className={`k-chip rounded-full px-3 py-1.5 text-sm ring-1 ${
-            express ? "bg-[var(--teal)] text-white ring-[var(--teal)]" : "ring-[var(--line)]"
-          }`}
-        >
-          Acil teslim
-        </button>
         <span className="k-chip rounded-full px-3 py-1.5 text-sm ring-1 bg-[var(--teal)] text-white ring-[var(--teal)]">
           Kapı teslim
         </span>

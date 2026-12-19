@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-function useVisiblePolling(reload: () => void | Promise<void>, intervalMs: number) {
+export function useVisiblePolling(reload: () => void | Promise<void>, intervalMs: number) {
   useEffect(() => {
     void reload();
     let timer: ReturnType<typeof setInterval> | null = null;
@@ -47,6 +47,54 @@ export function useCatalog() {
   useVisiblePolling(reload, 15000);
 
   return { ...catalog, ready, reload };
+}
+
+export type MyProvider = {
+  card: Provider | null;
+  suspended: boolean;
+  suspendedReason: string | null;
+  suspendedAt: string | null;
+};
+
+/** Verenin kendi kartı (katalog kendini listelemez, K-011). `missing` = profil yok. */
+export function useMyProvider() {
+  const [me, setMe] = useState<MyProvider | null>(null);
+  const [state, setState] = useState<"loading" | "ready" | "missing" | "error">("loading");
+
+  const reload = useCallback(async () => {
+    try {
+      const res = await fetch("/api/providers/me/profile", { credentials: "same-origin" });
+      if (res.status === 404 || res.status === 403) {
+        setMe(null);
+        setState("missing");
+        return;
+      }
+      const data = unwrapEnvelope(await readJson<{ data?: MyProvider } & Partial<MyProvider>>(res));
+      setMe({
+        card: data.card ?? null,
+        suspended: Boolean(data.suspended),
+        suspendedReason: data.suspendedReason ?? null,
+        suspendedAt: data.suspendedAt ?? null,
+      });
+      setState("ready");
+    } catch {
+      setState((prev) => (prev === "ready" ? prev : "error"));
+    }
+  }, []);
+
+  useVisiblePolling(reload, 30000);
+
+  return { me, state, reload };
+}
+
+/** Tek sipariş (fotoğraf, randevu, ekler dahil); liste hafif gelir. */
+export async function fetchOrderDetail(orderId: string): Promise<Order> {
+  const data = unwrapEnvelope(
+    await readJson<{ data?: { order: Order }; order?: Order }>(
+      await fetch(`/api/orders/${orderId}`, { credentials: "same-origin" }),
+    ),
+  );
+  return data.order!;
 }
 
 export function useOrders() {
