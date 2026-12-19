@@ -108,6 +108,8 @@ export type ProviderCapacitySummary = {
   todayFreeUnits: number;
   todayExpressFreeUnits: number;
   expressQuota: number;
+  /** Bugün acil ön süreye uyan açık alım penceresi + kontenjan var mı. */
+  expressPickupOpenToday: boolean;
 };
 
 export type PaymentStatus = "authorized" | "captured" | "voided";
@@ -170,6 +172,8 @@ export type Order = {
   /** Kabulde ilk söz verilen gün; erteleme üst sınırı (≤ +72 sa) ve KPI bunu baz alır. */
   originalPromisedDate: string | null;
   delayCount: number;
+  /** Acil 24 sa aşıldıysa müşteriye iade edilen acil ücreti (₺). */
+  expressRefund: number;
   /** İptal/red gerekçesi (serbest metin; `cancelReason` makine kodudur). */
   cancelNote: string | null;
   /** Müşteri ücretsiz iptal edebilir mi (sunucu `canCancel` ile aynı kural). */

@@ -24,14 +24,17 @@ type Step = "role" | "offer" | "location";
 export function OnboardingFlow({
   account,
   onDone,
+  presetOffer = false,
 }: {
   account: Account;
   onDone: (intent: PreferredIntent | null) => void;
+  /** Hizmet sekmesindeki "Başla": hizmet verme niyeti işaretli açılır. */
+  presetOffer?: boolean;
 }) {
   const [step, setStep] = useState<Step>("role");
   const [seek, setSeek] = useState(account.preferredIntent !== "offer");
   const [offer, setOffer] = useState(
-    account.preferredIntent === "offer" || account.preferredIntent === "both",
+    presetOffer || account.preferredIntent === "offer" || account.preferredIntent === "both",
   );
   const [dryingType, setDryingType] = useState<DryingType | null>(null);
   const [offered, setOffered] = useState<PackageId[]>(["yikama", "katlama", "tam"]);

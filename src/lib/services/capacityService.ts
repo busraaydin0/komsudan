@@ -23,6 +23,10 @@ import {
 } from "@/lib/db/providerCapacity";
 import type { PackageId, ProviderCapacitySummary } from "@/lib/types";
 import { ApiError } from "@/lib/errors";
+import { listSlots } from "@/lib/db/providers";
+import { deliveryCalendarFromSlots, pickDeliveryDay, slotWindowsOn } from "@/lib/scheduling/deliveryDay";
+import { EXPRESS_TODAY_LEAD_MS, PICKUP_TODAY_LEAD_MS } from "@/lib/scheduling/leadTimes";
+import { pickupInstantIso } from "@/lib/scheduling/windows";
 
 export function settingsFromRow(row: NonNullable<ReturnType<typeof getCapacitySettings>>): CapacitySettings {
   return {
@@ -202,19 +206,43 @@ function capacitySummaryFromSettings(
   const usage7 = loadDayUsageFromRows(providerId, today, 7, settings, dayRows);
   const week = weekLoadRatios(settings, usage7, today);
   const usage90 = loadDayUsageFromRows(providerId, today, 90, settings, dayRows);
-  const probe = computeSchedule(
-    settings,
-    usage90,
-    {
-      packageId: "katlama",
-      machineUnits: 2,
-      hasHeavyAddon: false,
-      pickupDate: today,
-    },
-    now,
-  );
-  const freeRatios = week.map((w) => w.freeRatio);
   const quota = settings.expressQuota ?? 0;
+  const slots = listSlots(providerId, true);
+  const nowMs = now.getTime();
+
+  // Acil yalnız bugün alım: kontenjan + bugün başlangıcı ≥ now + acil ön süre olan pencere (03-K4).
+  const todayExpressFree = Math.max(0, quota - (usage7[0]?.usedExpressUnits ?? 0));
+  const expressPickupOpenToday =
+    todayExpressFree > 0 &&
+    slotWindowsOn(today, slots, settings.workingDays, now).some(
+      (w) => pickupInstantIso(today, w.start).getTime() >= nowMs + EXPRESS_TODAY_LEAD_MS,
+    );
+
+  // En erken teslim: ilk SEÇİLEBİLİR alım penceresinden plan + teslim penceresine yuvarlama (01-Y6).
+  let earliestDelivery: string | null = null;
+  for (const day of usage7) {
+    const normalFree = Math.max(0, day.maxUnits - quota - day.usedUnits);
+    if (normalFree <= 0) continue;
+    const lead = day.date === today ? PICKUP_TODAY_LEAD_MS : 0;
+    const open = slotWindowsOn(day.date, slots, settings.workingDays, now).some(
+      (w) => pickupInstantIso(day.date, w.start).getTime() >= nowMs + lead,
+    );
+    if (!open) continue;
+    const probe = computeSchedule(
+      settings,
+      usage90,
+      { packageId: "katlama", machineUnits: 2, hasHeavyAddon: false, pickupDate: day.date },
+      now,
+    );
+    if (!probe) break;
+    const pick = pickDeliveryDay({
+      baseDate: probe.deliveryDate,
+      days: deliveryCalendarFromSlots(slots, settings.workingDays, probe.deliveryDate, 14, now),
+    });
+    earliestDelivery = pick?.date ?? null;
+    break;
+  }
+  const freeRatios = week.map((w) => w.freeRatio);
   const todayMax = usage7[0]?.maxUnits ?? 0;
   const todayUsed = usage7[0]?.usedUnits ?? 0;
   const todayUsedExpress = usage7[0]?.usedExpressUnits ?? 0;
@@ -222,13 +250,14 @@ function capacitySummaryFromSettings(
   return {
     configured: true,
     maxUnitsPerOrder: settings.maxUnitsPerOrder,
-    earliestDelivery: probe?.deliveryDate ?? null,
-    earliestDeliveryLabel: probe ? formatDeliveryDayTr(probe.deliveryDate) : null,
+    earliestDelivery,
+    earliestDeliveryLabel: earliestDelivery ? formatDeliveryDayTr(earliestDelivery) : null,
     weekLoad: week.map((w) => ({ date: w.date, freeRatio: w.freeRatio, usedRatio: w.usedRatio })),
     weekTone: weekTone(freeRatios),
     todayFreeUnits: Math.max(0, normalCap - todayUsed),
     todayExpressFreeUnits: Math.max(0, quota - todayUsedExpress),
     expressQuota: quota,
+    expressPickupOpenToday,
   };
 }
 
@@ -253,6 +282,7 @@ export function capacitySummariesForProviders(
     todayFreeUnits: 0,
     todayExpressFreeUnits: 0,
     expressQuota: 0,
+    expressPickupOpenToday: false,
   };
   for (const id of providerIds) {
     const row = settingsById.get(id);

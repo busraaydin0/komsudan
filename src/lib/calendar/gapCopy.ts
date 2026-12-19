@@ -7,4 +7,7 @@ export const CALENDAR_COPY = {
   size: "Seçtiğin boy bu günlere sığmıyor",
   leadToday: "Bugün için uygun pencere kalmadı",
   pickupFirst: "Önce alım penceresi seç",
+  noDelivery: "Bu alım için 14 gün içinde teslim penceresi yok",
+  expressNoDelivery: "Acil teslim için 24 saat içinde uygun teslim penceresi yok",
+  expressTodayNone: "Bugün acil alım için uygun pencere kalmadı. Acil teslim yarın sabah yeniden seçilebilir.",
 } as const;

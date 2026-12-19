@@ -106,7 +106,7 @@ describe("provider calendar", () => {
     const now = new Date("2026-11-07T17:05:00+03:00");
     const sat = buildProviderCalendarDays("elif", now, true).find((d) => d.date === "2026-11-07");
     expect(sat?.windows.every((w) => !w.selectable)).toBe(true);
-    expect(sat?.reason).toBe(CALENDAR_COPY.expressNone);
+    expect(sat?.reason).toBe(CALENDAR_COPY.expressTodayNone);
   });
 
   it("acil kota sipariş boyuna yetmezse neden yazar", () => {

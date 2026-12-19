@@ -7,24 +7,26 @@ import { kmBetween } from "@/lib/geo";
 import { isInsecureGeoContext, LOCATION_COPY, rankByDistance } from "@/lib/geo/locationOrigin";
 import { machineUnitsFor, type LaundrySize, type OrderAddonLine } from "@/lib/laundryModel";
 import { isoDateInIstanbul } from "@/lib/capacity/istanbul";
-import { customerDeliveryMinDate } from "@/lib/capacity/computeSchedule";
-import { postOrder, fetchWallet, useCatalog, useOrders } from "@/lib/api";
+import { postOrder, fetchWallet, isInsufficientBalance, useCatalog, useOrders } from "@/lib/api";
 import {
   canListForExpress,
+  expressBlockReason,
+  expressEmptyCopy,
   helloBlurb,
   placeBlockReason,
   placeOrderInput,
   quoteForProvider,
+  welcomeHeadline,
 } from "@/lib/laundry/customerUi";
 import { readLocationIfGranted, subscribeLocation } from "@/lib/permissions";
-import { pickTrackedOrderId } from "@/lib/orders/pickTrackedOrder";
+import { pickTrackedOrderId, sortOrdersForChips } from "@/lib/orders/pickTrackedOrder";
 import { statusMeta } from "@/lib/status";
 import { KomsudanLogo } from "@/components/KomsudanLogo";
 import { CustomerNearbyList } from "@/components/laundry/customer/CustomerNearbyList";
 import { CustomerProviderSheet } from "@/components/laundry/customer/CustomerProviderSheet";
 import { CustomerCheckoutSheet } from "@/components/laundry/customer/CustomerCheckoutSheet";
 import { CustomerOrderTrack } from "@/components/laundry/customer/CustomerOrderTrack";
-import type { LngLat, MapMode, AppointmentWindow, PackageId } from "@/lib/types";
+import type { LngLat, MapMode, AppointmentWindow, Order, PackageId } from "@/lib/types";
 
 const MapCanvas = dynamic(() => import("./MapCanvas").then((m) => m.MapCanvas), {
   ssr: false,
@@ -50,6 +52,11 @@ type Props = {
   onBackToMap?: () => void;
   onEditDiscovery?: () => void;
   onOpenMessages?: (orderId: string) => void;
+  /** Bakiye yükle → Hesap/cüzdan; CustomerApp gizli kalır, checkout state korunur. */
+  onOpenWallet?: () => void;
+  /** Bildirimden gelen sipariş (focusTick her tıklamada artar). */
+  focusOrderId?: string | null;
+  focusTick?: number;
 };
 
 export function CustomerApp({
@@ -65,8 +72,11 @@ export function CustomerApp({
   onBackToMap,
   onEditDiscovery,
   onOpenMessages,
+  onOpenWallet,
+  focusOrderId = null,
+  focusTick = 0,
 }: Props) {
-  const { providers, ready, reload: reloadCatalog } = useCatalog();
+  const { providers, ready, err: catalogErr, reload: reloadCatalog } = useCatalog();
   const { orders, reload: reloadOrders } = useOrders();
   const myOrders = useMemo(
     () => orders.filter((o) => !viewerId || o.customerId === viewerId),
@@ -95,6 +105,8 @@ export function CustomerApp({
   const [err, setErr] = useState("");
   const [placing, setPlacing] = useState(false);
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
+  /** Yeni verilen / bildirimden açılan sipariş: poll'da varsayılana yenilmez (03-K3). */
+  const pendingFocus = useRef<string | null>(null);
 
   const home = useMemo(
     () => (homeLat != null && homeLng != null ? { lat: homeLat, lng: homeLng } : null),
@@ -111,8 +123,11 @@ export function CustomerApp({
   }, [origin, dryerOnly, expressWanted, providers, units, viewerId]);
   const available = ranked.filter(({ p }) => p.capacity?.configured && p.capacity.weekTone !== "full").length;
 
-  const selected = selectedId ? ranked.find(({ p }) => p.id === selectedId)?.p : undefined;
+  // Açık kart filtreden bağımsız: "Kurutucu var" / acil filtresi sheet'i boşaltmaz (03-O7).
+  const selected = selectedId && selectedId !== viewerId ? providers.find((p) => p.id === selectedId) : undefined;
   const active = myOrders.find((o) => o.id === activeId) ?? myOrders[0];
+  const chipOrders = useMemo(() => sortOrdersForChips(myOrders), [myOrders]);
+  const filtersActive = dryerOnly || expressWanted;
   const pickupDate = pickup?.date ?? isoDateInIstanbul(new Date());
   const express = Boolean(expressWanted && selected?.express);
   const quote = quoteForProvider(selected, {
@@ -122,8 +137,7 @@ export function CustomerApp({
     pickupDate,
     express,
   });
-  const payGate: 0 | 1 | null =
-    walletBalance == null ? null : walletBalance >= quote.total ? 1 : 0;
+  const expressBlock = selected ? expressBlockReason(selected, units) : null;
 
   useEffect(() => {
     void fetchWallet(quote.total)
@@ -169,9 +183,18 @@ export function CustomerApp({
   useEffect(() => {
     if (pane !== "orders") return;
     setHello(false);
-    setActiveId((current) => pickTrackedOrderId(myOrders, current));
+    const focus = pendingFocus.current;
+    setActiveId((current) => pickTrackedOrderId(myOrders, current, focus));
+    if (focus && myOrders.some((o) => o.id === focus)) pendingFocus.current = null;
     setSheet(myOrders.length ? "track" : "list");
   }, [pane, myOrders]);
+
+  useEffect(() => {
+    if (!focusOrderId || focusTick === 0) return;
+    pendingFocus.current = focusOrderId;
+    setActiveId(focusOrderId);
+    setSheet("track");
+  }, [focusOrderId, focusTick]);
 
   useEffect(() => {
     if (selected) {
@@ -184,6 +207,7 @@ export function CustomerApp({
   }, [selectedId]);
 
   function openProvider(id: string) {
+    setErr("");
     setSelectedId(id);
     setSheet("provider");
     setHello(false);
@@ -240,6 +264,17 @@ export function CustomerApp({
     setSheetDragH(null);
   }
 
+  function pickOther(order: Order) {
+    setPkg(order.packageId);
+    setSize(order.size);
+    setAddons(order.addons);
+    setExpressWanted(false);
+    setSelectedId(null);
+    setSheet("list");
+    setErr("");
+    onBackToMap?.();
+  }
+
   async function place() {
     if (!selected || placing) return;
     setErr("");
@@ -252,7 +287,6 @@ export function CustomerApp({
         return;
       }
       if (!pickup || !delivery) {
-        setErr("Alım ve teslim penceresi seç.");
         setPlacing(false);
         return;
       }
@@ -269,11 +303,19 @@ export function CustomerApp({
       );
       await Promise.all([reloadOrders(), reloadCatalog()]);
       void fetchWallet().then((data) => setWalletBalance(data.wallet.balance)).catch(() => null);
+      pendingFocus.current = order.id;
       setActiveId(order.id);
+      setNote("");
       setSheet("track");
       onPlacedOrder?.();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Sipariş alınamadı.");
+      setErr(
+        isInsufficientBalance(e)
+          ? "Bakiye yetersiz; sipariş alınmadı. Bakiye yükleyip tekrar dene, seçimlerin korunur."
+          : e instanceof Error
+            ? e.message
+            : "Sipariş alınamadı.",
+      );
     } finally {
       setPlacing(false);
     }
@@ -355,17 +397,8 @@ export function CustomerApp({
           <button
             type="button"
             onClick={() => {
-              setExpressWanted((v) => {
-                const next = !v;
-                if (next && selectedId) {
-                  const hit = providers.find((p) => p.id === selectedId);
-                  if (!hit || !canListForExpress(hit, units)) {
-                    setSelectedId(null);
-                    setSheet("list");
-                  }
-                }
-                return next;
-              });
+              setExpressWanted((v) => !v);
+              setErr("");
               setPickup(null);
               setDelivery(null);
               setScheduleStep("pickup");
@@ -406,9 +439,7 @@ export function CustomerApp({
                 Bırak · işlensin · al
               </p>
               <h1 className="mt-1.5 font-[family-name:var(--font-display)] text-3xl leading-tight">
-                Çevrende{" "}
-                <span className="text-[var(--teal)] tabular-nums">{ready ? available : "—"}</span>{" "}
-                kişi şu anda müsait.
+                {ready ? welcomeHeadline(available) : "Çevrendeki hizmet verenler yükleniyor…"}
               </h1>
               <p className="mt-2 text-sm text-[var(--muted)]">
                 {helloBlurb()}
@@ -471,20 +502,27 @@ export function CustomerApp({
                 onPick={openProvider}
                 onSortChange={() => setListTall(true)}
                 onEditDiscovery={onEditDiscovery}
+                err={catalogErr}
+                onRetry={() => void reloadCatalog()}
+                emptyText={
+                  expressWanted
+                    ? expressEmptyCopy()
+                    : filtersActive
+                      ? "Bu filtrelerle uygun hizmet veren yok."
+                      : undefined
+                }
+                onClearFilters={
+                  filtersActive
+                    ? () => {
+                        setDryerOnly(false);
+                        setExpressWanted(false);
+                      }
+                    : undefined
+                }
                 onTrack={
                   myOrders[0]
                     ? () => {
-                        const prefer =
-                          myOrders.find((o) => o.status === "ready" || o.status === "admin_pending") ??
-                          myOrders.find(
-                            (o) =>
-                              o.status !== "completed" &&
-                              o.status !== "cancelled" &&
-                              o.status !== "rejected" &&
-                              o.status !== "disputed",
-                          ) ??
-                          myOrders[0];
-                        setActiveId(prefer.id);
+                        setActiveId((current) => pickTrackedOrderId(myOrders, current));
                         setSheet("track");
                         onOpenOrders?.();
                       }
@@ -499,68 +537,77 @@ export function CustomerApp({
                 pkg={pkg}
                 onPkg={setPkg}
                 onBack={() => {
+                  setErr("");
                   setSheet("list");
                   setSelectedId(null);
                 }}
-                onNext={() => setSheet("checkout")}
+                onNext={() => {
+                  setErr("");
+                  setSheet("checkout");
+                }}
               />
             )}
             {sheet === "checkout" && selected && (
               <CustomerCheckoutSheet
                 p={selected}
+                pkg={pkg}
                 size={size}
-                onSize={setSize}
+                onSize={(s) => {
+                  setErr("");
+                  setSize(s);
+                  setDelivery(null);
+                }}
                 addons={addons}
-                onAddons={setAddons}
+                onAddons={(a) => {
+                  setErr("");
+                  setAddons(a);
+                  setDelivery(null);
+                }}
                 express={express}
+                expressBlock={expressBlock}
                 onExpress={(v) => {
+                  // Uygun değilse düğme disabled; seçimler silinmez, listeye atılmaz (03-O5).
+                  if (v && expressBlock) return;
+                  setErr("");
                   setExpressWanted(v);
                   setPickup(null);
                   setDelivery(null);
                   setScheduleStep("pickup");
-                  if (v && selected && !canListForExpress(selected, units)) {
-                    setSelectedId(null);
-                    setSheet("list");
-                  }
                 }}
                 scheduleStep={scheduleStep}
                 onScheduleStep={setScheduleStep}
                 pickup={pickup}
                 onPickup={(w) => {
+                  setErr("");
                   setPickup(w);
                   setDelivery(null);
                   setScheduleStep("delivery");
                 }}
                 delivery={delivery}
-                onDelivery={setDelivery}
-                minDeliveryDate={
-                  pickup
-                    ? customerDeliveryMinDate({
-                        pickupDate: pickup.date,
-                        pickupWindowStart: pickup.windowStart,
-                        packageId: pkg,
-                        hasHeavyAddon: addons.some((a) => a.qty > 0),
-                        express,
-                      })
-                    : undefined
-                }
+                onDelivery={(w) => {
+                  setErr("");
+                  setDelivery(w);
+                }}
                 maxPickupDate={express ? isoDateInIstanbul(new Date()) : undefined}
                 note={note}
                 onNote={setNote}
                 quote={quote}
                 walletBalance={walletBalance}
-                payGate={payGate}
                 err={err}
                 placing={placing}
-                onBack={() => setSheet("provider")}
+                onBack={() => {
+                  setErr("");
+                  setSheet("provider");
+                }}
                 onPlace={() => void place()}
+                onTopUp={onOpenWallet}
               />
             )}
             {sheet === "track" && active && (
               <>
                 {pane === "orders" && myOrders.length > 1 && (
                   <div className="flex gap-1.5 overflow-x-auto px-4 pb-1">
-                    {myOrders.map((o) => (
+                    {chipOrders.map((o) => (
                       <button
                         key={o.id}
                         type="button"
@@ -571,8 +618,8 @@ export function CustomerApp({
                             : "ring-[var(--line)]"
                         }`}
                       >
-                        {statusMeta(o.status).label}
-                        {!o.review && o.status === "completed" ? " · yorum" : ""}
+                        {o.publicCode ?? "Sipariş"} ·{" "}
+                        {!o.review && o.status === "completed" ? "Yorum bekliyor" : statusMeta(o.status).label}
                       </button>
                     ))}
                   </div>
@@ -588,6 +635,8 @@ export function CustomerApp({
                 }}
                 onReload={() => void Promise.all([reloadOrders(), reloadCatalog()])}
                 onOpenMessages={onOpenMessages}
+                onOpenWallet={onOpenWallet}
+                onPickOther={pickOther}
               />
               </>
             )}
@@ -597,7 +646,7 @@ export function CustomerApp({
                 <p className="mt-2 text-sm text-[var(--muted)]">
                   {orders.some((o) => o.providerId === viewerId)
                     ? "Gelen onaylar Hizmet sekmesinde. Kabul veya red oradan."
-                    : "Henüz sipariş yok. Haritadan bir komşu seç, çamaşırı bırak."}
+                    : "Henüz sipariş yok. Haritadan bir hizmet veren seç, çamaşırını kapında bırak."}
                 </p>
                 <button
                   type="button"

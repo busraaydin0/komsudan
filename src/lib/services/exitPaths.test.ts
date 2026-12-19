@@ -7,7 +7,7 @@ import { remainingReservedForOrder } from "@/lib/db/wallets";
 import { ApiError } from "@/lib/errors";
 import { canCancel, canTransition } from "@/lib/status";
 import { addPhoto } from "@/lib/services/photoService";
-import { buildProviderCalendar } from "./calendarService";
+import { buildProviderCalendar, computeDeliveryDay } from "./calendarService";
 import { loadUser, requestOtp, verifyOtp } from "./authService";
 import { applyOrderAction, createOrder, getOrderFor } from "./orderService";
 import { confirmPickupAtDoor } from "./pickupConfirmService";
@@ -27,9 +27,19 @@ async function login(phone: string) {
 
 function windows(express = false) {
   const cal = buildProviderCalendar("elif", new Date(), express).filter((w) => w.selectable);
-  const all = buildProviderCalendar("elif", new Date(), false).filter((w) => w.selectable);
   const pickup = cal[0]!;
-  const delivery = all[all.length - 1]!;
+  // Teslim günü sistemden (BR-017); acilde pencere ≤ alım + 24 sa.
+  const day = computeDeliveryDay("elif", {
+    pickupDate: pickup.date,
+    windowStart: pickup.start,
+    windowEnd: pickup.end,
+    packageId: "katlama",
+    size: "kucuk",
+    addons: [],
+    express,
+  });
+  if (!day.ok) throw new Error(day.reason);
+  const delivery = day.windows[0]!;
   return {
     pickup: { date: pickup.date, windowStart: pickup.start, windowEnd: pickup.end },
     delivery: { date: delivery.date, windowStart: delivery.start, windowEnd: delivery.end },

@@ -10,24 +10,32 @@ import {
 } from "@/lib/laundryModel";
 import { addonQty, setAddonQty } from "@/lib/laundry/addonLines";
 import {
+  ADDON_KIND_LABELS,
+  ADDON_VARIANT_LABELS,
+  addonUnitPrice,
   checkoutBackLabel,
-  checkoutMeta,
+  checkoutPlaceState,
   notePlaceholder,
   placeBlockReason,
+  priceBreakdown,
+  priceBreakdownText,
+  sizeUnitPrice,
+  windowLineTr,
 } from "@/lib/laundry/customerUi";
 import { tl } from "@/lib/pricing";
-import { INSUFFICIENT_BALANCE_MESSAGE } from "@/lib/walletMethods";
 import { AppointmentCalendar } from "@/components/AppointmentCalendar";
 import { CALENDAR_COPY } from "@/lib/calendar/gapCopy";
-import type { AppointmentWindow, Provider } from "@/lib/types";
+import type { AppointmentWindow, PackageId, Provider } from "@/lib/types";
 
 export function CustomerCheckoutSheet({
   p,
+  pkg,
   size,
   onSize,
   addons,
   onAddons,
   express,
+  expressBlock,
   onExpress,
   scheduleStep,
   onScheduleStep,
@@ -35,24 +43,26 @@ export function CustomerCheckoutSheet({
   onPickup,
   delivery,
   onDelivery,
-  minDeliveryDate,
   maxPickupDate,
   note,
   onNote,
   quote,
   walletBalance,
-  payGate,
   err,
   placing,
   onBack,
   onPlace,
+  onTopUp,
 }: {
   p: Provider;
+  pkg: PackageId;
   size: LaundrySize;
   onSize: (s: LaundrySize) => void;
   addons: OrderAddonLine[];
   onAddons: (a: OrderAddonLine[]) => void;
   express: boolean;
+  /** Acil seçilemiyorsa neden (düğme disabled + gerekçe). */
+  expressBlock: string | null;
   onExpress: (v: boolean) => void;
   scheduleStep: "pickup" | "delivery";
   onScheduleStep: (s: "pickup" | "delivery") => void;
@@ -60,25 +70,32 @@ export function CustomerCheckoutSheet({
   onPickup: (w: AppointmentWindow) => void;
   delivery: AppointmentWindow | null;
   onDelivery: (w: AppointmentWindow) => void;
-  minDeliveryDate?: string;
   maxPickupDate?: string;
   note: string;
   onNote: (s: string) => void;
   quote: {
     total: number;
-    before: number;
-    commission: number;
-    providerNet: number;
+    subtotal: number;
+    sizePrice: number;
     machineUnits?: number;
   };
   walletBalance: number | null;
-  payGate: 0 | 1 | null;
   err: string;
   placing: boolean;
   onBack: () => void;
   onPlace: () => void;
+  /** Bakiye eksik → cüzdan (checkout state korunur). */
+  onTopUp?: () => void;
 }) {
-  const { canPlace } = checkoutMeta();
+  const blockReason = placeBlockReason(p, quote.machineUnits);
+  const placeState = checkoutPlaceState({
+    blockReason,
+    pickup,
+    delivery,
+    total: quote.total,
+    walletBalance,
+  });
+  const breakdown = priceBreakdownText(priceBreakdown(p, { pkg, size, addons, express }, quote), quote.total);
 
   return (
     <div className="flex min-h-full flex-col">
@@ -100,23 +117,31 @@ export function CustomerCheckoutSheet({
               size === s ? "bg-[var(--teal)] text-white ring-[var(--teal)]" : "ring-[var(--line)]"
             }`}
           >
-            <span className="font-medium">{SIZE_LABELS[s].title}</span>
+            <span className="flex items-baseline justify-between gap-2">
+              <span className="font-medium">{SIZE_LABELS[s].title}</span>
+              {sizeUnitPrice(p, pkg, s) != null ? (
+                <span className="text-xs tabular-nums">{tl(sizeUnitPrice(p, pkg, s)!)}</span>
+              ) : null}
+            </span>
             <span className="mt-0.5 block text-xs opacity-90">{SIZE_LABELS[s].hint}</span>
           </button>
         ))}
       </div>
       <h3 className="mt-5 text-sm font-medium">Ekler</h3>
-      <p className="mt-1 text-xs text-[var(--muted)]">Yorgan / battaniye · her ek 2 makine birimi</p>
+      <p className="mt-1 text-xs text-[var(--muted)]">Yorgan / battaniye · her ek ≈ 1 makine</p>
       <div className="mt-2 space-y-2">
         {ADDON_KINDS.map((kind) => (
           <div key={kind} className="rounded-2xl ring-1 ring-[var(--line)] p-3">
-            <p className="text-sm font-medium capitalize">{kind}</p>
+            <p className="text-sm font-medium">{ADDON_KIND_LABELS[kind]}</p>
             <div className="mt-2 flex flex-wrap gap-2">
               {ADDON_VARIANTS.map((variant) => {
                 const qty = addonQty(addons, kind, variant);
                 return (
                   <div key={variant} className="flex items-center gap-2 rounded-full bg-[var(--paper)] px-2 py-1 ring-1 ring-[var(--line)]">
-                    <span className="text-xs capitalize">{variant}</span>
+                    <span className="text-xs">
+                      {ADDON_VARIANT_LABELS[variant]}
+                      {addonUnitPrice(p, kind, variant) != null ? ` · ${tl(addonUnitPrice(p, kind, variant)!)}` : ""}
+                    </span>
                     <button
                       type="button"
                       aria-label="Azalt"
@@ -141,31 +166,33 @@ export function CustomerCheckoutSheet({
           </div>
         ))}
       </div>
-      {placeBlockReason(p, quote.machineUnits) ? (
-        <p className="mt-2 text-xs text-[var(--clay)]">{placeBlockReason(p, quote.machineUnits)}</p>
-      ) : null}
+      {blockReason ? <p className="mt-2 text-xs text-[var(--clay)]">{blockReason}</p> : null}
       <button
         type="button"
+        disabled={!express && expressBlock != null}
+        aria-pressed={express}
         onClick={() => onExpress(!express)}
-        className={`k-chip mt-4 rounded-full px-3 py-1.5 text-xs ring-1 ${
+        className={`k-chip mt-4 rounded-full px-3 py-1.5 text-xs ring-1 disabled:cursor-not-allowed disabled:opacity-40 ${
           express ? "bg-[var(--teal)] text-white ring-[var(--teal)]" : "ring-[var(--line)]"
         }`}
       >
         Acil teslim
       </button>
+      {!express && expressBlock ? <p className="mt-1 text-xs text-[var(--muted)]">{expressBlock}</p> : null}
       {express ? (
         <p className="mt-2 text-xs text-[var(--muted)]">
-          Bugün alım · 24 saat teslim · 15 dk cevap · +%40
+          Bugün alım · teslim alımdan sonraki 24 saat içinde · 15 dk cevap · +%40. Seçtiğin teslim penceresi
+          aşılırsa acil ücreti iade edilir.
         </p>
       ) : null}
       <p className="mt-2 text-sm text-[var(--muted)]">Kapıda bırak · hazır olunca yine kapında al.</p>
-      <div className="mt-3 flex gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => onScheduleStep("pickup")}
           className={`k-chip rounded-full px-3 py-1 text-xs ring-1 ${scheduleStep === "pickup" ? "bg-[var(--ink)] text-[var(--paper)]" : "ring-[var(--line)]"}`}
         >
-          1 · Alım
+          1 · Alım{pickup ? ` · ${windowLineTr(pickup)}` : ""}
         </button>
         <button
           type="button"
@@ -174,17 +201,11 @@ export function CustomerCheckoutSheet({
           title={!pickup ? CALENDAR_COPY.pickupFirst : undefined}
           className={`k-chip rounded-full px-3 py-1 text-xs ring-1 ${scheduleStep === "delivery" ? "bg-[var(--ink)] text-[var(--paper)]" : "ring-[var(--line)]"} disabled:opacity-40`}
         >
-          2 · Teslim
+          2 · Teslim{delivery ? ` · ${windowLineTr(delivery)}` : ""}
         </button>
       </div>
       {!pickup ? <p className="mt-2 text-xs text-[var(--muted)]">{CALENDAR_COPY.pickupFirst}</p> : null}
-      {pickup ? (
-        <p className="mt-2 text-xs text-[var(--teal)]">
-          Alım {pickup.date} {pickup.windowStart}–{pickup.windowEnd}
-          {delivery ? ` · teslim ${delivery.date} ${delivery.windowStart}–${delivery.windowEnd}` : ""}
-        </p>
-      ) : null}
-      {scheduleStep === "pickup" ? (
+      {scheduleStep === "pickup" || !pickup ? (
         <AppointmentCalendar
           providerId={p.id}
           title="Alım penceresi (2 saat)"
@@ -198,9 +219,7 @@ export function CustomerCheckoutSheet({
         <AppointmentCalendar
           providerId={p.id}
           title="Teslim penceresi"
-          minDate={minDeliveryDate}
-          express={false}
-          neededUnits={quote.machineUnits}
+          delivery={{ pickup, packageId: pkg, size, addons, express }}
           value={delivery}
           onPick={onDelivery}
         />
@@ -212,31 +231,35 @@ export function CustomerCheckoutSheet({
         className="mt-4 w-full resize-none rounded-2xl bg-[var(--paper)] px-3 py-2 text-sm ring-1 ring-[var(--line)] outline-none transition-[box-shadow] duration-200 focus:ring-[var(--teal)]"
         rows={2}
       />
-      {canPlace && payGate === 0 ? (
-        <p className="k-rise mt-2 text-sm text-[var(--clay)]">{INSUFFICIENT_BALANCE_MESSAGE}</p>
+      {err ? (
+        <p role="alert" className="k-rise mt-2 text-sm text-[var(--clay)]">
+          {err}
+        </p>
       ) : null}
-      {err && payGate !== 0 ? <p className="k-rise mt-2 text-sm text-[var(--clay)]">{err}</p> : null}
       </div>
       <div className="sticky bottom-0 z-10 border-t border-[var(--line)] bg-[var(--card)] px-4 pb-4 pt-3">
-        <p className="font-[family-name:var(--font-display)] text-2xl tabular-nums">
-          {canPlace ? tl(quote.total) : "İnceleme sonrası"}
+        <p className="font-[family-name:var(--font-display)] text-2xl tabular-nums">{tl(quote.total)}</p>
+        {breakdown ? <p className="text-xs text-[var(--muted)]">{breakdown}</p> : null}
+        <p className="mt-0.5 text-xs text-[var(--muted)]">
+          {walletBalance != null ? `Bakiyen ${tl(walletBalance)} · ` : ""}
+          Bu sipariş için {tl(quote.total)} ayrılacak; teslim kodunda ödenir.
         </p>
-        <p className="text-xs text-[var(--muted)]">
-          {!canPlace
-            ? "Bu hizmette sipariş yok; fiyat cihazı görünce netleşir. "
-            : `${quote.machineUnits ?? ""} makine birimi. `}
-          {canPlace && walletBalance != null
-            ? `Bakiye ${tl(walletBalance)}. Ödeme ${payGate === 1 ? "1 · alınır" : "0 · alınmaz"}. `
-            : ""}
-          {canPlace ? "Tutar bakiyeden düşer; teslim kodunda tahsil kesinleşir." : ""}
-        </p>
+        {placeState.shortfall > 0 && onTopUp ? (
+          <button
+            type="button"
+            onClick={onTopUp}
+            className="k-press mt-2 w-full rounded-full py-2 text-sm text-[var(--clay)] ring-1 ring-[var(--clay)]"
+          >
+            {tl(placeState.shortfall)} eksik · Bakiye yükle
+          </button>
+        ) : null}
         <button
           type="button"
-          disabled={placing || !canPlace}
+          disabled={placing || placeState.reason != null}
           onClick={onPlace}
           className="k-press k-cta mt-3 w-full rounded-full bg-[var(--clay)] py-3 text-sm font-medium text-white shadow-[0_8px_20px_rgba(196,92,38,0.22)] disabled:opacity-40"
         >
-          {placing ? "Gönderiliyor…" : canPlace ? "Siparişi bırak" : "Sipariş yok · inceleme"}
+          {placing ? "Gönderiliyor…" : (placeState.reason ?? "Siparişi bırak")}
         </button>
       </div>
     </div>

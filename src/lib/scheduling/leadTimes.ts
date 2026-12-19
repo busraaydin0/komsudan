@@ -1,6 +1,9 @@
 /** Bekleyen talep, alım penceresine bu kadar kala otomatik düşer (cutoff). */
 export const PICKUP_CUTOFF_MS = 60 * 60 * 1000;
 
+/** Normal alımda bugünkü pencere başlangıcına en az bu kadar kalmalı. */
+export const PICKUP_TODAY_LEAD_MS = 2 * 60 * 60 * 1000;
+
 /**
  * Acil alımda pencere başlangıcına en az bu kadar kalmalı: 15 dk cevap + 60 dk cutoff.
  * Takvim (`calendarService`) ve sipariş oluşturma (`createLaundryOrder`) aynı sabiti kullanır.
