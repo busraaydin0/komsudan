@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 const delaySchema = z.object({
   reason: z.string().trim().min(3).max(500),
-  extendHours: z.number().int().min(1).max(72),
+  extendHours: z.number().int().min(24, "Erteleme en az 24 saat.").max(72, "Erteleme en fazla 72 saat."),
 });
 
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {

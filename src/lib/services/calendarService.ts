@@ -5,6 +5,7 @@ import { getCapacitySettings } from "@/lib/db/providerCapacity";
 import { listSlots } from "@/lib/db/providers";
 import { windowsFromAvailabilitySlots, pickupInstantIso } from "@/lib/scheduling/windows";
 import { CALENDAR_COPY } from "@/lib/calendar/gapCopy";
+import { EXPRESS_TODAY_LEAD_MS } from "@/lib/scheduling/leadTimes";
 
 export type WindowStatus = "ok" | "low" | "full" | "closed";
 
@@ -25,7 +26,6 @@ export type CalendarDay = {
 };
 
 const TODAY_LEAD_MS = 2 * 3_600_000;
-const EXPRESS_TODAY_LEAD_MS = 1 * 3_600_000;
 
 function remainingOnDay(
   providerId: string,

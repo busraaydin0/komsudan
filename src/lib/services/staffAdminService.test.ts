@@ -117,7 +117,8 @@ describe("K-013 rol ve admin:create", () => {
       expect.fail("service_admin sipariş değiştirmemeli");
     } catch (e) {
       expect(e).toBeInstanceOf(ApiError);
-      expect((e as ApiError).status).toBe(403);
+      // Taraf olmayan (service_admin) için sipariş görünmez: 404, varlık sızmaz.
+      expect((e as ApiError).status).toBe(404);
     }
     try {
       topupWallet(service.id, "kart", 100);

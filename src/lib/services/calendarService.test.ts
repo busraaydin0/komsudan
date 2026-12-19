@@ -41,13 +41,13 @@ describe("provider calendar", () => {
     expect(express.some((w) => w.selectable)).toBe(true);
   });
 
-  it("acil bugün penceresi ≥1 saat eşiği", () => {
-    const now = new Date("2026-10-07T11:00:00+03:00");
-    const windows = buildProviderCalendar("elif", now, true).filter((w) => w.date === "2026-10-07");
-    const oneHour = windows.find((w) => w.start === "12:00");
-    const later = windows.find((w) => w.start === "14:00");
-    expect(oneHour?.selectable).toBe(true);
-    expect(later?.selectable).toBe(true);
+  it("acil bugün penceresi ≥75 dk eşiği (15 dk cevap + 60 dk cutoff)", () => {
+    const at = (iso: string) =>
+      buildProviderCalendar("elif", new Date(iso), true).filter((w) => w.date === "2026-10-07");
+    expect(at("2026-10-07T10:45:00+03:00").find((w) => w.start === "12:00")?.selectable).toBe(true);
+    const late = at("2026-10-07T11:00:00+03:00");
+    expect(late.find((w) => w.start === "12:00")?.selectable).toBe(false);
+    expect(late.find((w) => w.start === "14:00")?.selectable).toBe(true);
   });
 
   it("öğleden sonra bugün pencere kalmaz, sonraki iş günü seçilir", () => {

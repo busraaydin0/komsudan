@@ -6,6 +6,7 @@ import { ensureProviderPriceGrid } from "@/lib/db/providerPrices";
 import { getHandoffCode } from "@/lib/db/handoffCodes";
 import { getOrderRow, insertOrderRow, listOrderRowsForCustomer } from "@/lib/db/orders";
 import { ApiError } from "@/lib/errors";
+import { addCalendarDaysIso, isoDateInIstanbul } from "@/lib/capacity/istanbul";
 import { ORDER_FORBIDDEN_MESSAGE } from "@/lib/orders/orderAuth";
 import { addPhoto } from "@/lib/services/photoService";
 import { loadUser, requestOtp, verifyOtp } from "./authService";
@@ -48,6 +49,19 @@ function expectForbidden(fn: () => unknown) {
   }
 }
 
+function expectNotFound(fn: () => unknown) {
+  try {
+    fn();
+    expect.fail("404 NOT_FOUND bekleniyordu");
+  } catch (e) {
+    expect(e).toBeInstanceOf(ApiError);
+    expect(e).toMatchObject({ status: 404, code: "NOT_FOUND" });
+  }
+}
+
+/** Alım 3 gün sonra, cevap süresi 1 saat sonra: talep süresi dolmamış olsun. */
+const PICKUP_DATE = addCalendarDaysIso(isoDateInIstanbul(new Date()), 3);
+
 function seedPending(id: string, userId: string, providerId = "elif") {
   const now = new Date().toISOString();
   ensureProviderPriceGrid(providerId);
@@ -69,15 +83,15 @@ function seedPending(id: string, userId: string, providerId = "elif") {
     scheduled_window_start: now,
     size: "kucuk",
     machine_units: 1,
-    estimated_delivery_date: "2026-10-10",
-    respond_by: new Date("2026-10-08T09:00:00+03:00").toISOString(),
+    estimated_delivery_date: addCalendarDaysIso(PICKUP_DATE, 2),
+    respond_by: new Date(Date.now() + 3_600_000).toISOString(),
     public_code: "KL-AUTH",
   });
   insertOrderItem({ order_id: id, kind: "size", variant: "kucuk", qty: 1, unit_price: 150 });
   insertAppointment({
     orderId: id,
     kind: "pickup",
-    date: "2026-10-08",
+    date: PICKUP_DATE,
     windowStart: "10:00",
     windowEnd: "11:00",
     at: now,
@@ -96,13 +110,13 @@ describe("K-012 işlem bazlı yetki", () => {
     expectForbidden(() => applyOrderAction("ord-k012-cust", "deliver", customer, "1234"));
   });
 
-  it("başka hizmet veren başkasının siparişini değiştiremez → 403", async () => {
+  it("başka hizmet veren başkasının siparişini değiştiremez → 404 (varlık sızmaz)", async () => {
     const customer = await login("5550008102");
     const other = loadUser("merve")!;
     seedPending("ord-k012-other", customer.id);
-    expectForbidden(() => applyOrderAction("ord-k012-other", "accept", other));
-    expectForbidden(() => applyOrderAction("ord-k012-other", "reject", other));
-    expectForbidden(() => addOrderPhoto(other, "ord-k012-other", MINI_PNG, "dropoff"));
+    expectNotFound(() => applyOrderAction("ord-k012-other", "accept", other));
+    expectNotFound(() => applyOrderAction("ord-k012-other", "reject", other));
+    expectNotFound(() => addOrderPhoto(other, "ord-k012-other", MINI_PNG, "dropoff"));
   });
 
   it("hizmet veren alım onayı / müşteri iptali yapamaz", async () => {
@@ -151,7 +165,9 @@ describe("K-012 işlem bazlı yetki", () => {
       addons: [],
       colorGroups: 1,
     });
-    approvePickupSummary(admin, "ord-k012-admin");
+    // Alım özeti müşteri rızası: super_admin müşteri yerine onaylayamaz.
+    expectForbidden(() => approvePickupSummary(admin, "ord-k012-admin"));
+    approvePickupSummary(customer, "ord-k012-admin");
     const pin = getHandoffCode("ord-k012-admin", "pickup")!.code;
     applyOrderAction("ord-k012-admin", "advance", admin, pin);
     expect(getOrderRow("ord-k012-admin")!.status).toBe("dropped_off");
@@ -161,8 +177,8 @@ describe("K-012 işlem bazlı yetki", () => {
     const customer = await login("5550008110");
     const service = loadUser(insertUser("5550008111", "service_admin").id)!;
     seedPending("ord-k013-svc", customer.id);
-    expectForbidden(() => applyOrderAction("ord-k013-svc", "accept", service));
-    expectForbidden(() => applyOrderAction("ord-k013-svc", "cancel", service));
+    expectNotFound(() => applyOrderAction("ord-k013-svc", "accept", service));
+    expectNotFound(() => applyOrderAction("ord-k013-svc", "cancel", service));
   });
 
   it("ilgisiz üçüncü kullanıcı siparişi göremez / değiştiremez", async () => {
@@ -178,9 +194,9 @@ describe("K-012 işlem bazlı yetki", () => {
     expect(listOrdersFor(stranger).some((o) => o.id === "ord-k012-str")).toBe(false);
     expect(listOrderRowsForCustomer(owner.id).some((o) => o.id === "ord-k012-str")).toBe(true);
     expect(listOrderRowsForCustomer(stranger.id).some((o) => o.id === "ord-k012-str")).toBe(false);
-    expectForbidden(() => applyOrderAction("ord-k012-str", "accept", stranger));
-    expectForbidden(() => applyOrderAction("ord-k012-str", "cancel", stranger));
-    expectForbidden(() => openDispute(stranger, "ord-k012-str", "Bu sipariş bana ait değil, itiraz."));
+    expectNotFound(() => applyOrderAction("ord-k012-str", "accept", stranger));
+    expectNotFound(() => applyOrderAction("ord-k012-str", "cancel", stranger));
+    expectNotFound(() => openDispute(stranger, "ord-k012-str", "Bu sipariş bana ait değil, itiraz."));
     try {
       sendOrderMessage(stranger, "ord-k012-str", { body: "Merhaba, bu sipariş benim değil." });
       expect.fail("üçüncü kişi mesaj atamamalı");

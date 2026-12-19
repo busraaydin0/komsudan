@@ -28,7 +28,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
     const user = await requireAuth(req);
     const { id } = await ctx.params;
     const body = await parseBody(req, patchOrderSchema);
-    const order = applyOrderAction(id, body.action, user, body.code);
+    const order = applyOrderAction(id, body.action, user, body.code, body.reason);
     return ok({ order });
   } catch (e) {
     return fail(e);
