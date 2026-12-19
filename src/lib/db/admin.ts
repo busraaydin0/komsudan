@@ -15,6 +15,10 @@ export type ProviderMonthCounts = {
   order_count: number;
   completed: number;
   cancelled: number;
+  /** Müşterinin kendi iptali (veren gelmedi / alım zaman aşımı hariç). */
+  customer_cancelled: number;
+  /** Verenin reddi (yanıtsız düşen talep hariç). */
+  provider_rejected: number;
   unanswered: number;
   delayed: number;
   delayed_express: number;
@@ -32,8 +36,12 @@ export type RepeatCustomerCounts = {
 
 export type CompletedDeliveryRow = {
   provider_id: string;
+  /** İlk söz verilen teslim günü (erteleme sonrası değil). */
   promised_delivery_date: string;
-  updated_at: string;
+  /** Teslim penceresi sonu (HH:mm); randevu yoksa null. */
+  delivery_window_end: string | null;
+  /** Teslim anı: completed_at (eski kayıtlarda updated_at). */
+  completed_at: string;
 };
 
 export type AdminAuditRow = {
@@ -136,17 +144,18 @@ export function listAdminAuditForTarget(targetId: string): AdminAuditRow[] {
     .all(targetId) as AdminAuditRow[];
 }
 
-export function getProviderMonthCounts(
-  providerId: string,
-  startIso: string,
-  endIso: string,
-): ProviderMonthCounts {
-  const row = db()
-    .prepare(
-      `SELECT
+const MONTH_COUNTS_SELECT = `SELECT
          COUNT(*) AS order_count,
          COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed,
          COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled,
+         COALESCE(SUM(
+           CASE WHEN status = 'cancelled'
+                 AND COALESCE(cancel_reason, '') NOT IN ('provider_no_show', 'pickup_timeout')
+                THEN 1 ELSE 0 END
+         ), 0) AS customer_cancelled,
+         COALESCE(SUM(
+           CASE WHEN status = 'rejected' AND COALESCE(cancel_reason, '') != 'expired' THEN 1 ELSE 0 END
+         ), 0) AS provider_rejected,
          COALESCE(SUM(CASE WHEN status = 'rejected' AND cancel_reason = 'expired' THEN 1 ELSE 0 END), 0) AS unanswered,
          COALESCE(SUM(
            CASE WHEN status = 'completed'
@@ -159,51 +168,37 @@ export function getProviderMonthCounts(
            CASE WHEN status = 'completed' AND express = 1 AND express_refund > 0
                 THEN 1 ELSE 0 END
          ), 0) AS delayed_express
-       FROM orders
-       WHERE provider_id = ? AND created_at >= ? AND created_at < ?`,
-    )
-    .get(providerId, startIso, endIso) as ProviderMonthCounts;
+       FROM orders`;
+
+function toMonthCounts(row: ProviderMonthCounts): ProviderMonthCounts {
   return {
     order_count: Number(row.order_count),
     completed: Number(row.completed),
     cancelled: Number(row.cancelled),
+    customer_cancelled: Number(row.customer_cancelled),
+    provider_rejected: Number(row.provider_rejected),
     unanswered: Number(row.unanswered),
     delayed: Number(row.delayed),
     delayed_express: Number(row.delayed_express),
   };
 }
 
+export function getProviderMonthCounts(
+  providerId: string,
+  startIso: string,
+  endIso: string,
+): ProviderMonthCounts {
+  const row = db()
+    .prepare(`${MONTH_COUNTS_SELECT} WHERE provider_id = ? AND created_at >= ? AND created_at < ?`)
+    .get(providerId, startIso, endIso) as ProviderMonthCounts;
+  return toMonthCounts(row);
+}
+
 export function getMonthCountsAll(startIso: string, endIso: string): ProviderMonthCounts {
   const row = db()
-    .prepare(
-      `SELECT
-         COUNT(*) AS order_count,
-         COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed,
-         COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled,
-         COALESCE(SUM(CASE WHEN status = 'rejected' AND cancel_reason = 'expired' THEN 1 ELSE 0 END), 0) AS unanswered,
-         COALESCE(SUM(
-           CASE WHEN status = 'completed'
-                 AND COALESCE(original_promised_date, promised_delivery_date) IS NOT NULL
-                 AND date(COALESCE(completed_at, updated_at), '+3 hours')
-                     > COALESCE(original_promised_date, promised_delivery_date)
-                THEN 1 ELSE 0 END
-         ), 0) AS delayed,
-         COALESCE(SUM(
-           CASE WHEN status = 'completed' AND express = 1 AND express_refund > 0
-                THEN 1 ELSE 0 END
-         ), 0) AS delayed_express
-       FROM orders
-       WHERE created_at >= ? AND created_at < ?`,
-    )
+    .prepare(`${MONTH_COUNTS_SELECT} WHERE created_at >= ? AND created_at < ?`)
     .get(startIso, endIso) as ProviderMonthCounts;
-  return {
-    order_count: Number(row.order_count),
-    completed: Number(row.completed),
-    cancelled: Number(row.cancelled),
-    unanswered: Number(row.unanswered),
-    delayed: Number(row.delayed),
-    delayed_express: Number(row.delayed_express),
-  };
+  return toMonthCounts(row);
 }
 
 export function getCapturedPaymentSums(
@@ -294,29 +289,78 @@ export function listCompletedDeliveries(
   endIso: string,
   providerId?: string,
 ): CompletedDeliveryRow[] {
+  const sql = `SELECT o.provider_id,
+            COALESCE(o.original_promised_date, o.promised_delivery_date) AS promised_delivery_date,
+            (SELECT a.window_end FROM appointments a
+              WHERE a.order_id = o.id AND a.kind = 'delivery'
+              ORDER BY a.created_at DESC LIMIT 1) AS delivery_window_end,
+            COALESCE(o.completed_at, o.updated_at) AS completed_at
+     FROM orders o
+     WHERE o.status = 'completed'
+       AND COALESCE(o.original_promised_date, o.promised_delivery_date) IS NOT NULL
+       AND o.created_at >= ? AND o.created_at < ?`;
   if (providerId) {
     return db()
-      .prepare(
-        `SELECT provider_id,
-                COALESCE(original_promised_date, promised_delivery_date) AS promised_delivery_date,
-                COALESCE(completed_at, updated_at) AS updated_at
-         FROM orders
-         WHERE status = 'completed'
-           AND promised_delivery_date IS NOT NULL
-           AND created_at >= ? AND created_at < ?
-           AND provider_id = ?`,
-      )
+      .prepare(`${sql} AND o.provider_id = ?`)
       .all(startIso, endIso, providerId) as CompletedDeliveryRow[];
   }
+  return db().prepare(sql).all(startIso, endIso) as CompletedDeliveryRow[];
+}
+
+export type PendingOverrideRow = {
+  id: string;
+  order_id: string;
+  public_code: string | null;
+  provider_name: string | null;
+  customer_name: string | null;
+  photo_id: string;
+  note: string;
+  created_at: string;
+  dispute_window_end: string | null;
+  open_dispute: number;
+};
+
+/** Süper admin kuyruğu: bekleyen kodsuz teslim talepleri (eskiden yeniye). */
+export function listPendingOverrides(): PendingOverrideRow[] {
   return db()
     .prepare(
-      `SELECT provider_id,
-                COALESCE(original_promised_date, promised_delivery_date) AS promised_delivery_date,
-                COALESCE(completed_at, updated_at) AS updated_at
-       FROM orders
-       WHERE status = 'completed'
-         AND promised_delivery_date IS NOT NULL
-         AND created_at >= ? AND created_at < ?`,
+      `SELECT r.id, r.order_id, o.public_code,
+              pu.full_name AS provider_name, cu.full_name AS customer_name,
+              r.photo_id, r.note, r.created_at, o.dispute_window_end,
+              EXISTS (SELECT 1 FROM disputes d WHERE d.order_id = r.order_id AND d.status = 'open') AS open_dispute
+       FROM delivery_override_requests r
+       JOIN orders o ON o.id = r.order_id
+       LEFT JOIN users pu ON pu.id = r.provider_id
+       LEFT JOIN users cu ON cu.id = o.user_id
+       WHERE r.status = 'pending'
+       ORDER BY r.created_at ASC`,
     )
-    .all(startIso, endIso) as CompletedDeliveryRow[];
+    .all() as PendingOverrideRow[];
+}
+
+export type OpenDisputeRow = {
+  id: string;
+  order_id: string;
+  public_code: string | null;
+  order_status: string;
+  opener_role: string;
+  reason: string;
+  created_at: string;
+  provider_name: string | null;
+  customer_name: string | null;
+};
+
+export function listOpenDisputesForAdmin(): OpenDisputeRow[] {
+  return db()
+    .prepare(
+      `SELECT d.id, d.order_id, o.public_code, o.status AS order_status, d.opener_role, d.reason, d.created_at,
+              pu.full_name AS provider_name, cu.full_name AS customer_name
+       FROM disputes d
+       JOIN orders o ON o.id = d.order_id
+       LEFT JOIN users pu ON pu.id = o.provider_id
+       LEFT JOIN users cu ON cu.id = o.user_id
+       WHERE d.status = 'open'
+       ORDER BY d.created_at ASC`,
+    )
+    .all() as OpenDisputeRow[];
 }

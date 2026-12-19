@@ -91,7 +91,8 @@ export function AccountScreen({
   const { notifications, unread, reload: reloadInbox } = useNotifications();
   const [inboxBusy, setInboxBusy] = useState(false);
 
-  const locked = account.role === "provider" || account.role === "admin" || account.role === "service_admin";
+  const staff = account.role === "admin" || account.role === "service_admin";
+  const locked = account.role === "provider" || staff;
 
   const refreshPerms = useCallback(async () => {
     const [g, n, c] = await Promise.all([locationState(), notificationState(), cameraState()]);
@@ -108,10 +109,11 @@ export function AccountScreen({
   }, [account.name, account.avatarUrl]);
 
   useEffect(() => {
+    if (staff) return;
     void fetchMyPhotos()
       .then(setPhotos)
       .catch(() => setPhotos([]));
-  }, []);
+  }, [staff]);
 
   useEffect(() => {
     void refreshPerms();
@@ -234,7 +236,7 @@ export function AccountScreen({
       </header>
 
       <main className="mx-auto max-w-lg space-y-4 px-5 pt-5 pb-[calc(var(--tabbar)+2.75rem)]">
-        {onEditDiscovery && (
+        {onEditDiscovery && !staff && (
           <button
             type="button"
             onClick={onEditDiscovery}
@@ -247,7 +249,7 @@ export function AccountScreen({
             <span className="text-xs text-[var(--clay)]">Düzenle</span>
           </button>
         )}
-        <WalletPanel />
+        {staff ? null : <WalletPanel />}
 
         <section className="rounded-3xl bg-[var(--card)] p-5 ring-1 ring-[var(--line)]">
           <div className="flex items-start justify-between gap-3">
@@ -342,16 +344,22 @@ export function AccountScreen({
                 <p className="text-xs text-[var(--muted)]">{formatPhone(account.phone)}</p>
               </div>
             </div>
-            <PhotoAdd label="İş karesi" busy={photoBusy} onPick={(file) => void addPhoto(file)} />
+            {staff ? null : (
+              <PhotoAdd label="İş karesi" busy={photoBusy} onPick={(file) => void addPhoto(file)} />
+            )}
           </div>
-          <p className="mt-3 text-xs text-[var(--muted)]">
-            Yüzün haritada ve listede görünür. İş karelerin hizmet veren kartında yorumların yanında.
-            Silmek için ×.
-          </p>
-          {photos.length ? (
-            <PhotoStrip photos={photos} onRemove={(id) => void removePhoto(id)} removingId={removingId} />
-          ) : (
-            <p className="mt-3 text-sm text-[var(--muted)]">Henüz fotoğraf yok.</p>
+          {staff ? null : (
+            <>
+              <p className="mt-3 text-xs text-[var(--muted)]">
+                Yüzün haritada ve listede görünür. İş karelerin hizmet veren kartında yorumların yanında.
+                Silmek için ×.
+              </p>
+              {photos.length ? (
+                <PhotoStrip photos={photos} onRemove={(id) => void removePhoto(id)} removingId={removingId} />
+              ) : (
+                <p className="mt-3 text-sm text-[var(--muted)]">Henüz fotoğraf yok.</p>
+              )}
+            </>
           )}
           {photoErr && <p className="mt-2 text-xs text-[var(--clay)]">{photoErr}</p>}
         </section>
@@ -434,7 +442,9 @@ export function AccountScreen({
             kalkar. Bu geri alınmaz.
           </p>
           {locked ? (
-            <p className="mt-3 text-sm text-[var(--muted)]">Pilot hizmet veren hesabı silinmez.</p>
+            <p className="mt-3 text-sm text-[var(--muted)]">
+              {staff ? "Yönetim hesabı buradan silinmez." : "Pilot hizmet veren hesabı silinmez."}
+            </p>
           ) : confirmDelete ? (
             <div className="mt-4 space-y-2">
               <button

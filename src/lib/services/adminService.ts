@@ -1,7 +1,9 @@
 import { DEMO_DELAY_RATE, DEMO_UNANSWERED_RATE } from "@/lib/admin/thresholds";
 import type { AuthUser } from "@/lib/auth/types";
 import { assertStaffAdmin } from "@/lib/auth/staff";
-import { dateAtNoonIstanbul, istanbulMonthRange, istanbulYearMonth, isYearMonth } from "@/lib/capacity/istanbul";
+import { assertSuperAdmin } from "@/lib/auth/superAdmin";
+import { istanbulMonthRange, istanbulYearMonth, isYearMonth } from "@/lib/capacity/istanbul";
+import { pickupInstantIso } from "@/lib/scheduling/windows";
 import {
   getAdminProviderRow,
   getCapturedPaymentSums,
@@ -15,8 +17,11 @@ import {
   listAdminAuditForTarget,
   listAdminProviderRows,
   listCompletedDeliveries,
+  listOpenDisputesForAdmin,
+  listPendingOverrides,
   setProviderSuspended,
   type AdminAuditRow,
+  type CompletedDeliveryRow,
 } from "@/lib/db/admin";
 import { ApiError } from "@/lib/errors";
 
@@ -29,6 +34,8 @@ export type AdminProviderListItem = {
   suspendedAt: string | null;
   suspendedReason: string | null;
   attention: boolean;
+  /** Rozetin gerekçesi, ör. ["cevapsız %20", "gecikme %33"]. */
+  attentionReasons: string[];
 };
 
 export type ProviderMonthlyProfile = {
@@ -37,7 +44,8 @@ export type ProviderMonthlyProfile = {
   month: string;
   orderCount: number;
   completed: number;
-  cancelled: number;
+  customerCancelled: number;
+  providerRejected: number;
   unanswered: number;
   delayed: number;
   delayedExpress: number;
@@ -51,7 +59,8 @@ export type ProviderMonthlyProfile = {
 export type PilotKpiSummary = {
   month: string;
   repeatOrderRate: number;
-  cancelRate: number;
+  customerCancelRate: number;
+  providerRejectRate: number;
   unansweredRate: number;
   avgDeliveryDeltaHours: number;
   totalOrders: number;
@@ -79,23 +88,42 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-function avgDeliveryHours(
-  rows: { promised_delivery_date: string; updated_at: string }[],
-): number {
+/** Gün sonu: randevu kaydı olmayan eski siparişlerde söz, o günün bitişi sayılır. */
+const FALLBACK_WINDOW_END = "23:59";
+
+/** Teslim sapması (saat): + geç, − erken. Söz = ilk söz verilen gün + teslim penceresi sonu. */
+export function deliveryDeviationHours(row: CompletedDeliveryRow): number {
+  const promised = pickupInstantIso(
+    row.promised_delivery_date,
+    row.delivery_window_end ?? FALLBACK_WINDOW_END,
+  ).getTime();
+  return (Date.parse(row.completed_at) - promised) / 3_600_000;
+}
+
+function avgDeliveryHours(rows: CompletedDeliveryRow[]): number {
   if (rows.length === 0) return 0;
-  const sum = rows.reduce((acc, row) => {
-    const promised = dateAtNoonIstanbul(row.promised_delivery_date).getTime();
-    const actual = Date.parse(row.updated_at);
-    return acc + (actual - promised) / 3_600_000;
-  }, 0);
+  const sum = rows.reduce((acc, row) => acc + deliveryDeviationHours(row), 0);
   return round1(sum / rows.length);
 }
 
-function attentionFor(orderCount: number, unanswered: number, completed: number, delayed: number) {
-  if (orderCount <= 0) return false;
+/** "%17" — Türkçe yüzde yazımı. */
+export function formatPercentTr(rate: number): string {
+  return `%${Math.round(rate * 100)}`;
+}
+
+export function attentionReasonsFor(
+  orderCount: number,
+  unanswered: number,
+  completed: number,
+  delayed: number,
+): string[] {
+  if (orderCount <= 0) return [];
+  const reasons: string[] = [];
   const unansweredRate = ratio(unanswered, orderCount);
+  if (unansweredRate >= DEMO_UNANSWERED_RATE) reasons.push(`cevapsız ${formatPercentTr(unansweredRate)}`);
   const delayRate = ratio(delayed, completed);
-  return unansweredRate >= DEMO_UNANSWERED_RATE || (completed > 0 && delayRate >= DEMO_DELAY_RATE);
+  if (completed > 0 && delayRate >= DEMO_DELAY_RATE) reasons.push(`gecikme ${formatPercentTr(delayRate)}`);
+  return reasons;
 }
 
 export function listAdminProviders(actor: AuthUser, month?: string | null): AdminProviderListItem[] {
@@ -103,6 +131,7 @@ export function listAdminProviders(actor: AuthUser, month?: string | null): Admi
   const range = istanbulMonthRange(parseMonth(month));
   return listAdminProviderRows().map((row) => {
     const counts = getProviderMonthCounts(row.user_id, range.startIso, range.endIso);
+    const reasons = attentionReasonsFor(counts.order_count, counts.unanswered, counts.completed, counts.delayed);
     return {
       id: row.user_id,
       name: row.full_name,
@@ -111,7 +140,8 @@ export function listAdminProviders(actor: AuthUser, month?: string | null): Admi
       suspended: Boolean(row.suspended),
       suspendedAt: row.suspended_at,
       suspendedReason: row.suspended_reason,
-      attention: attentionFor(counts.order_count, counts.unanswered, counts.completed, counts.delayed),
+      attention: reasons.length > 0,
+      attentionReasons: reasons,
     };
   });
 }
@@ -135,7 +165,8 @@ export function getProviderMonthlyProfile(
     month: parsed,
     orderCount: counts.order_count,
     completed: counts.completed,
-    cancelled: counts.cancelled,
+    customerCancelled: counts.customer_cancelled,
+    providerRejected: counts.provider_rejected,
     unanswered: counts.unanswered,
     delayed: counts.delayed,
     delayedExpress: counts.delayed_express,
@@ -158,7 +189,8 @@ export function getPilotKpi(actor: AuthUser, month?: string | null): PilotKpiSum
   return {
     month: parsed,
     repeatOrderRate: round4(ratio(repeat.repeaters, repeat.customers)),
-    cancelRate: round4(ratio(counts.cancelled, counts.order_count)),
+    customerCancelRate: round4(ratio(counts.customer_cancelled, counts.order_count)),
+    providerRejectRate: round4(ratio(counts.provider_rejected, counts.order_count)),
     unansweredRate: round4(ratio(counts.unanswered, counts.order_count)),
     avgDeliveryDeltaHours: avgDeliveryHours(deliveries),
     totalOrders: counts.order_count,
@@ -213,5 +245,63 @@ function toPublicAudit(row: AdminAuditRow) {
     targetId: row.target_id,
     reason: row.reason,
     createdAt: row.created_at,
+  };
+}
+
+export type AdminOverrideItem = {
+  id: string;
+  orderId: string;
+  publicCode: string | null;
+  providerName: string | null;
+  customerName: string | null;
+  photoUrl: string;
+  note: string;
+  createdAt: string;
+  disputeWindowEnd: string | null;
+  hasOpenDispute: boolean;
+};
+
+export type AdminDisputeItem = {
+  id: string;
+  orderId: string;
+  publicCode: string | null;
+  orderStatus: string;
+  openerRole: string;
+  reason: string;
+  createdAt: string;
+  providerName: string | null;
+  customerName: string | null;
+};
+
+/** Süper admin karar kuyruğu: bekleyen kodsuz teslim talepleri ve açık itirazlar. */
+export function getAdminDecisionQueue(actor: AuthUser): {
+  overrides: AdminOverrideItem[];
+  disputes: AdminDisputeItem[];
+} {
+  assertSuperAdmin(actor);
+  return {
+    overrides: listPendingOverrides().map((row) => ({
+      id: row.id,
+      orderId: row.order_id,
+      publicCode: row.public_code,
+      providerName: row.provider_name,
+      customerName: row.customer_name,
+      photoUrl: `/api/photos/${row.photo_id}`,
+      note: row.note,
+      createdAt: row.created_at,
+      disputeWindowEnd: row.dispute_window_end,
+      hasOpenDispute: Boolean(row.open_dispute),
+    })),
+    disputes: listOpenDisputesForAdmin().map((row) => ({
+      id: row.id,
+      orderId: row.order_id,
+      publicCode: row.public_code,
+      orderStatus: row.order_status,
+      openerRole: row.opener_role,
+      reason: row.reason,
+      createdAt: row.created_at,
+      providerName: row.provider_name,
+      customerName: row.customer_name,
+    })),
   };
 }

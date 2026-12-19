@@ -208,7 +208,7 @@ export function ProviderOrderCard({
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <p className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass(st)}`}>
-          {statusLabel(st)}
+          {statusLabel(st, "provider")}
         </p>
         {order.express && (
           <p className="inline-flex rounded-full bg-[var(--clay)] px-2 py-0.5 text-[11px] font-medium text-white">

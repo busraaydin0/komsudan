@@ -70,13 +70,13 @@ export const STATUS_META: Record<OrderStatusId, StatusMeta> = {
   },
   accepted: {
     label: "Kabul edildi",
-    trackLabel: "Hizmet veren kabul etti",
+    trackLabel: "Kabul edildi · alım bekleniyor",
     tone: "active",
     badgeClass: "bg-[color-mix(in_srgb,var(--teal)_14%,transparent)] text-[var(--teal)]",
   },
   dropped_off: {
-    label: "Kapıda bırakıldı",
-    trackLabel: "Teslim alındı",
+    label: "Çamaşırın alındı",
+    trackLabel: "Çamaşırın alındı",
     tone: "active",
     badgeClass: "bg-[color-mix(in_srgb,var(--teal)_14%,transparent)] text-[var(--teal)]",
   },
@@ -138,7 +138,15 @@ export function statusMeta(status: OrderStatusId): StatusMeta {
   return STATUS_META[status];
 }
 
-export function statusLabel(status: OrderStatusId): string {
+export type StatusViewer = "customer" | "provider";
+
+/** Hizmet veren gözünden farklı okunan durumlar (müşteri metni varsayılan). */
+const PROVIDER_LABELS: Partial<Record<OrderStatusId, string>> = {
+  dropped_off: "Teslim alındı",
+};
+
+export function statusLabel(status: OrderStatusId, viewer: StatusViewer = "customer"): string {
+  if (viewer === "provider") return PROVIDER_LABELS[status] ?? STATUS_META[status].label;
   return STATUS_META[status].label;
 }
 
@@ -266,16 +274,14 @@ export function canReview(status: OrderStatusId) {
 }
 
 export function trackSteps(packageId: OrderPackageId): OrderStatusId[] {
-  const base: OrderStatusId[] = ["pending", "accepted", "washing", "ready", "completed"];
   if (packageId === "tam") {
-    return ["pending", "accepted", "washing", "ironing", "ready", "completed"];
+    return ["pending", "accepted", "dropped_off", "washing", "ironing", "ready", "completed"];
   }
-  return base;
+  return ["pending", "accepted", "dropped_off", "washing", "ready", "completed"];
 }
 
-/** Takip çubuğunda hangi adım vurgulanır (dropped_off → accepted adımı). */
+/** Takip çubuğunda hangi adım vurgulanır. */
 export function trackHighlightStatus(status: OrderStatusId): OrderStatusId {
-  if (status === "dropped_off") return "accepted";
   if (status === "admin_pending") return "ready";
   if (TERMINAL_NEGATIVE.includes(status)) return "cancelled";
   return status;
