@@ -6,6 +6,11 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-19 – Harita sapı aşağı kayınca sheet iner
+- Paket/ödeme ekranında sap yalnız liste için çalışıyordu; aşağı çekince panel yerinde kalıyordu.
+- Sap parmağı takip eder: aşağı orta/alçak, yukarı açık. Kısa dokunuş aç/kapa.
+- Test: `sheetSnap.test.ts`.
+
 ## 2026-12-18 – Güncel arayüz main’e alınıyor
 - Taze klon `main` açtığı için PR #12 squash edilmeden birleştirilir. Sonrası: `git clone` → `.env` → `npm ci` → `npm run demo:reset` → `npm run dev`.
 - `stash@{0}` içindeki alınmamış animasyon parçaları bu makinede yok.
