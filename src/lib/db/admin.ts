@@ -70,10 +70,14 @@ export function getAdminProviderRow(providerId: string): AdminProviderRow | unde
     .get(providerId) as AdminProviderRow | undefined;
 }
 
-export function listSuspendedProviderIds(): string[] {
+/** Katalogdan gizlenen: askıda, duraklatılmış veya doğrulaması reddedilmiş. */
+export function listHiddenProviderIds(): string[] {
   return (
     db()
-      .prepare(`SELECT user_id FROM provider_profiles WHERE suspended = 1`)
+      .prepare(
+        `SELECT user_id FROM provider_profiles
+         WHERE suspended = 1 OR status = 'paused' OR verification_status = 'rejected'`,
+      )
       .all() as { user_id: string }[]
   ).map((row) => row.user_id);
 }

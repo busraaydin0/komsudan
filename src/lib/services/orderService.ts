@@ -74,6 +74,7 @@ import {
 import { getProvider } from "@/lib/services/catalogService";
 import { addPhoto, photosForOrder } from "@/lib/services/photoService";
 import { reviewForOrder } from "@/lib/services/reviewService";
+import { assertProviderOrderable } from "@/lib/services/providerService";
 import { logger } from "@/lib/logger";
 import { ApiError } from "@/lib/errors";
 import {
@@ -213,6 +214,7 @@ export function createOrder(input: CreateOrderInput, userId: string): Order {
   if (profile?.suspended) {
     throw new ApiError(409, "Bu hizmet veren askıda; yeni sipariş alınamaz.", "PROVIDER_SUSPENDED");
   }
+  assertProviderOrderable(provider.id);
   assertFulfillmentReady();
   return createLaundryOrder(input, userId, provider);
 }

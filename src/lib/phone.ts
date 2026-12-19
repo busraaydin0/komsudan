@@ -13,3 +13,10 @@ export function normalizePhone(raw: string) {
   }
   return d;
 }
+
+/** Log için: 5321100001 → 532***0001 */
+export function maskPhone(phone: string) {
+  const d = phone.replace(/\D/g, "");
+  if (d.length < 7) return "***";
+  return `${d.slice(0, 3)}***${d.slice(-4)}`;
+}

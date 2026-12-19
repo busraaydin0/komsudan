@@ -8,12 +8,21 @@ export type AccessPayload = {
   role: string;
 };
 
+/** Eski .env.example değeri; herkese açık olduğu için üretimde kabul edilmez. */
+const EXAMPLE_SECRETS = new Set(["change-me-to-a-long-random-string-at-least-32-chars"]);
+
 export function requireJwtSecret() {
   const raw = process.env.JWT_SECRET?.trim() ?? "";
   if (raw.length < 32) {
     throw new Error(
       "JWT_SECRET yok veya 32 karakterden kısa. Rastgele üretilmez — .env dosyasına en az 32 karakter yazın (bkz. .env.example).",
     );
+  }
+  if (
+    process.env.NODE_ENV === "production" &&
+    (EXAMPLE_SECRETS.has(raw) || raw.toLowerCase().startsWith("change-me"))
+  ) {
+    throw new Error("JWT_SECRET örnek değerde kalmış. Üretimde `openssl rand -hex 32` ile yeni bir anahtar yazın.");
   }
   return raw;
 }

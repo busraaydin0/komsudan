@@ -164,6 +164,18 @@ describe("K-013 rol ve admin:create", () => {
     expect(getUserByPhone(DEMO_SERVICE_ADMIN_PHONE)?.passkey_id).toBe("demo-staff-passkey");
   });
 
+  it("KOMSU_NO_DEMO_SEED=1 (admin:create) development'ta da demo seed'i kapatır", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("KOMSU_NO_DEMO_SEED", "1");
+    expect(demoSeedEnabled()).toBe(false);
+    db().prepare("DELETE FROM users WHERE phone = ?").run(DEMO_SERVICE_ADMIN_PHONE);
+    seedCatalog(db());
+    expect(getUserByPhone(DEMO_SERVICE_ADMIN_PHONE)).toBeUndefined();
+    expect(db().prepare(`SELECT 1 FROM orders WHERE id = 'demo-admin-elif-1'`).get()).toBeUndefined();
+    vi.unstubAllEnvs();
+    seedStaffUsers(db());
+  });
+
   it("admin:create doğru rolü yazar, cüzdan ve audit bırakır", () => {
     const created = createOrSetStaffAdmin("0555 000 91 26", "super_admin");
     expect(created.role).toBe("admin");

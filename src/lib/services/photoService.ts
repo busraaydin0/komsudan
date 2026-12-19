@@ -6,6 +6,8 @@ import { canAddPhotos, isOrderStatus } from "@/lib/status";
 import { db, uploadsDir } from "@/lib/db/client";
 import { ApiError } from "@/lib/errors";
 import { setUserAvatar } from "@/lib/db/auth";
+import type { AuthUser } from "@/lib/auth/types";
+import { canSeeOrder, type OrderPartyRow } from "@/lib/orders/orderAuth";
 import { countOrderPhotos, insertOrderPhoto, listOrderPhotoRows } from "@/lib/db/orderPhotos";
 
 export const PHOTO_MAX = 4;
@@ -14,6 +16,7 @@ export const PHOTO_BYTES = 2.5 * 1024 * 1024;
 
 type OrderPhotoRow = {
   id: string;
+  order_id: string;
   provider_id: string;
   mime: string;
   ext: string;
@@ -52,10 +55,35 @@ function sniff(buf: Buffer): { mime: string; ext: string } | null {
   return null;
 }
 
-function writeFile(buf: Buffer) {
+/** Tür (magic byte) ve boyut kontrolü; yazmadan önce, ör. yorum kaydından önce çağrılabilir. */
+export function assertPhotoBuffer(buf: Buffer) {
   const kind = sniff(buf);
-  if (!kind) throw new ApiError(400, "Yalnızca JPEG, PNG veya WebP.");
-  if (buf.length > PHOTO_BYTES) throw new ApiError(400, "Fotoğraf 2,5 MB’ı geçemesin.");
+  if (!kind) throw new ApiError(400, "Yalnızca JPEG, PNG veya WebP.", "VALIDATION_ERROR");
+  if (buf.length > PHOTO_BYTES) throw new ApiError(400, "Fotoğraf 2,5 MB’ı geçemesin.", "VALIDATION_ERROR");
+  return kind;
+}
+
+const MULTIPART_SLACK = 64 * 1024;
+
+/** Gövde belleğe alınmadan önce: Content-Length sınırı aşıyorsa 413. */
+export function assertUploadSize(req: Request, files = 1) {
+  const len = Number(req.headers.get("content-length"));
+  if (Number.isFinite(len) && len > PHOTO_BYTES * files * 1.1 + MULTIPART_SLACK) {
+    throw new ApiError(413, "Fotoğraf 2,5 MB’ı geçemesin.", "PAYLOAD_TOO_LARGE");
+  }
+}
+
+/** multipart olmayan veya bozuk gövdede TypeError yerine 400. */
+export async function readFormData(req: Request): Promise<FormData> {
+  try {
+    return await req.formData();
+  } catch {
+    throw new ApiError(400, "Form verisi okunamadı.", "VALIDATION_ERROR");
+  }
+}
+
+function writeFile(buf: Buffer) {
+  const kind = assertPhotoBuffer(buf);
   const id = randomUUID().slice(0, 12);
   fs.writeFileSync(path.join(/*turbopackIgnore: true*/ uploadsDir(), `${id}.${kind.ext}`), buf);
   return { id, ...kind, now: new Date().toISOString() };
@@ -67,9 +95,10 @@ function unlinkPhotoFile(id: string, ext: string) {
 }
 
 export async function parsePhotoUpload(req: Request) {
+  assertUploadSize(req);
   const ct = req.headers.get("content-type") ?? "";
   if (ct.includes("multipart/form-data")) {
-    const form = await req.formData();
+    const form = await readFormData(req);
     const f = form.get("file");
     if (!(f instanceof File) || f.size === 0) throw new ApiError(400, "Fotoğraf seç.", "VALIDATION_ERROR");
     const kindRaw = String(form.get("kind") ?? "").trim();
@@ -104,26 +133,15 @@ export function photosForReview(reviewId: string): WorkPhoto[] {
   return rows.map((r) => toPhoto(r.id, r.created_at));
 }
 
+/** Herkese açık profil: yalnız portföy. Sipariş fotoğrafları (kapı, daire no, hasar) burada yer almaz. */
 export function workPhotosForProvider(providerId: string, limit = 12): WorkPhoto[] {
-  const portfolio = db()
+  const rows = db()
     .prepare(
       `SELECT * FROM gallery_photos WHERE provider_id = ? AND kind = 'portfolio'
-       ORDER BY created_at DESC`,
+       ORDER BY created_at DESC LIMIT ?`,
     )
-    .all(providerId) as GalleryRow[];
-  const fromOrders = db()
-    .prepare(
-      `SELECT * FROM order_photos WHERE provider_id = ? ORDER BY created_at DESC LIMIT ?`,
-    )
-    .all(providerId, limit) as OrderPhotoRow[];
-  const seen = new Set<string>();
-  const out: WorkPhoto[] = [];
-  for (const row of [...portfolio, ...fromOrders.map((r) => ({ ...r, kind: "order" }))]) {
-    if (seen.has(row.id) || out.length >= limit) continue;
-    seen.add(row.id);
-    out.push(toPhoto(row.id, row.created_at));
-  }
-  return out;
+    .all(providerId, limit) as GalleryRow[];
+  return rows.map((r) => toPhoto(r.id, r.created_at));
 }
 
 export function addPhoto(orderId: string, buf: Buffer, kind: OrderPhotoKind = "dropoff"): WorkPhoto {
@@ -184,16 +202,19 @@ export function portfolioForUser(userId: string, limit = 16): WorkPhoto[] {
   return rows.map((r) => toPhoto(r.id, r.created_at));
 }
 
-export function deletePortfolioForUser(userId: string) {
+/** Portföy + avatar satırlarını siler (transaction içinde çağrılır); dosyaları silen fonksiyonu döner. */
+export function removeGalleryRowsForUser(userId: string): () => void {
   const rows = db()
     .prepare(
       `SELECT id, ext FROM gallery_photos WHERE provider_id = ? AND kind IN ('portfolio', 'avatar')`,
     )
     .all(userId) as { id: string; ext: string }[];
-  for (const row of rows) unlinkPhotoFile(row.id, row.ext);
   db()
     .prepare(`DELETE FROM gallery_photos WHERE provider_id = ? AND kind IN ('portfolio', 'avatar')`)
     .run(userId);
+  return () => {
+    for (const row of rows) unlinkPhotoFile(row.id, row.ext);
+  };
 }
 
 export function deletePortfolioPhoto(userId: string, photoId: string) {
@@ -244,7 +265,14 @@ export function addReviewPhoto(reviewId: string, buf: Buffer): WorkPhoto {
   return toPhoto(file.id, file.now);
 }
 
-export function readPhoto(id: string): { buf: Buffer; mime: string } | undefined {
+/**
+ * Sipariş fotoğrafı (order_photos veya gallery kind='order') yalnız siparişi görebilene döner,
+ * diğerlerine yokmuş gibi (undefined → 404). Portföy, avatar ve yorum fotoğrafları herkese açık.
+ */
+export function readPhoto(
+  id: string,
+  viewer: AuthUser | null,
+): { buf: Buffer; mime: string; isPrivate: boolean } | undefined {
   const order = db().prepare("SELECT * FROM order_photos WHERE id = ?").get(id) as
     | OrderPhotoRow
     | undefined;
@@ -253,7 +281,17 @@ export function readPhoto(id: string): { buf: Buffer; mime: string } | undefined
     : (db().prepare("SELECT * FROM gallery_photos WHERE id = ?").get(id) as GalleryRow | undefined);
   const row = order ?? gallery;
   if (!row) return undefined;
+  const orderId = order ? order.order_id : gallery?.kind === "order" ? gallery.order_id : null;
+  const isPrivate = Boolean(order) || gallery?.kind === "order";
+  if (isPrivate) {
+    const party = orderId
+      ? (db().prepare("SELECT user_id, provider_id FROM orders WHERE id = ?").get(orderId) as
+          | OrderPartyRow
+          | undefined)
+      : undefined;
+    if (!viewer || !party || !canSeeOrder(viewer, party)) return undefined;
+  }
   const file = path.join(/*turbopackIgnore: true*/ uploadsDir(), `${row.id}.${row.ext}`);
   if (!fs.existsSync(/*turbopackIgnore: true*/ file)) return undefined;
-  return { buf: fs.readFileSync(/*turbopackIgnore: true*/ file), mime: row.mime };
+  return { buf: fs.readFileSync(/*turbopackIgnore: true*/ file), mime: row.mime, isPrivate };
 }

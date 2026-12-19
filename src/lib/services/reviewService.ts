@@ -120,7 +120,9 @@ export function createReview(user: AuthUser, orderId: string, input: ReviewWrite
   if (getReviewByOrderId(orderId)) throw new ApiError(409, "Bu siparişe yorum zaten var.");
 
   const rating = Math.round(input.rating);
-  if (rating < 1 || rating > 5) throw new ApiError(400, "Puan 1–5 olmalı.");
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    throw new ApiError(400, "Puan 1–5 olmalı.", "VALIDATION_ERROR");
+  }
 
   const body = input.body.trim().slice(0, 400);
   if (body.length < 8) throw new ApiError(400, "Yorum en az birkaç cümle olsun.");

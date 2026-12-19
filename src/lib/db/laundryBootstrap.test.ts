@@ -25,6 +25,7 @@ describe("çamaşır DB ayağa kalkışı", () => {
       "0004_wallet_tiers.sql",
       "0005_service_admin.sql",
       "0006_express_quota.sql",
+      "0007_user_deleted_at.sql",
     ]);
 
     const providers = d.prepare("SELECT id FROM providers ORDER BY id").all() as { id: string }[];

@@ -21,6 +21,8 @@ export default defineConfig({
           ? "development"
           : "test",
       JWT_SECRET: process.env.JWT_SECRET || "test-jwt-secret-must-be-at-least-32-chars",
+      // admin:create gerçek DB'ye yazar: demo admin / demo sipariş seed'i asla çalışmasın.
+      ...(adminCreate ? { KOMSU_NO_DEMO_SEED: "1" } : {}),
     },
   },
   resolve: {

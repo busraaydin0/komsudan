@@ -19,6 +19,7 @@ export type UserRow = {
   home_lng: number | null;
   home_neighborhood: string | null;
   super_admin?: number;
+  deleted_at?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -42,7 +43,7 @@ export type RefreshRow = {
 };
 
 const USER_COLS =
-  "id, phone, name, full_name, role, identity_verified, passkey_id, avatar_url, preferred_category_ids, preferred_intent, onboarding_completed_at, home_lat, home_lng, home_neighborhood, super_admin, created_at, updated_at";
+  "id, phone, name, full_name, role, identity_verified, passkey_id, avatar_url, preferred_category_ids, preferred_intent, onboarding_completed_at, home_lat, home_lng, home_neighborhood, super_admin, deleted_at, created_at, updated_at";
 const USER_SELECT = USER_COLS;
 const USER_SELECT_U = USER_COLS.split(", ")
   .map((c) => `u.${c}`)
@@ -74,11 +75,17 @@ export function insertUser(phone: string, role: UserRole = "customer"): UserRow 
   return getUserById(id)!;
 }
 
+/** İsim değişirse "kimlik doğrulandı" rozeti düşer; aynı isim tekrar yazılırsa korunur. */
 export function updateUserName(id: string, name: string) {
   const now = new Date().toISOString();
   db()
-    .prepare("UPDATE users SET name = ?, full_name = ?, updated_at = ? WHERE id = ?")
-    .run(name, name, now, id);
+    .prepare(
+      `UPDATE users SET
+         identity_verified = CASE WHEN full_name = @name AND name = @name THEN identity_verified ELSE 0 END,
+         name = @name, full_name = @name, updated_at = @now
+       WHERE id = @id`,
+    )
+    .run({ id, name, now });
   return getUserById(id)!;
 }
 
@@ -154,10 +161,6 @@ export function updateUserPreferences(
       id,
     );
   return getUserById(id)!;
-}
-
-export function attachOrphanOrders(userId: string) {
-  db().prepare("UPDATE orders SET user_id = ? WHERE user_id IS NULL").run(userId);
 }
 
 export function countOtpSince(phone: string, sinceIso: string) {
@@ -281,10 +284,33 @@ export function anonymizeReviewsForUser(userId: string) {
     .run(userId);
 }
 
-export function unlinkUserOrders(userId: string) {
-  db().prepare("UPDATE orders SET user_id = NULL WHERE user_id = ?").run(userId);
+/** Hesap silme: satır kalır (FK'ler), kişisel alanlar boşalır, telefon serbest kalır. */
+export function anonymizeUserRow(userId: string) {
+  const now = new Date().toISOString();
+  db()
+    .prepare(
+      `UPDATE users SET
+         phone = 'deleted:' || id,
+         name = '', full_name = '',
+         passkey_id = NULL, avatar_url = NULL, identity_verified = 0,
+         preferred_category_ids = NULL, preferred_intent = NULL, onboarding_completed_at = NULL,
+         home_lat = NULL, home_lng = NULL, home_neighborhood = NULL,
+         deleted_at = @now, updated_at = @now
+       WHERE id = @id`,
+    )
+    .run({ id: userId, now });
 }
 
-export function deleteUserRow(userId: string) {
-  db().prepare("DELETE FROM users WHERE id = ?").run(userId);
+/** Açık sipariş (müşteri olarak) ve rezerv/bekleyen bakiye sayısı. */
+export function countDeletionBlockers(userId: string) {
+  const open = db()
+    .prepare(
+      `SELECT COUNT(*) AS n FROM orders
+       WHERE user_id = ? AND status NOT IN ('completed', 'cancelled', 'rejected')`,
+    )
+    .get(userId) as { n: number };
+  const wallet = db()
+    .prepare("SELECT COALESCE(reserved, 0) AS reserved, COALESCE(pending, 0) AS pending FROM wallets WHERE user_id = ?")
+    .get(userId) as { reserved: number; pending: number } | undefined;
+  return { openOrders: open.n, reserved: wallet?.reserved ?? 0, pending: wallet?.pending ?? 0 };
 }
