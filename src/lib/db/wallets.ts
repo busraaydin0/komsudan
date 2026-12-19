@@ -27,6 +27,7 @@ export type PendingEarningRow = {
   available_at: string;
   released_at: string | null;
   created_at: string;
+  held?: number;
 };
 
 function asWallet(row: WalletRow | undefined): WalletRow | undefined {
@@ -161,21 +162,20 @@ export function getPendingEarningForOrder(orderId: string): PendingEarningRow | 
     .get(orderId) as PendingEarningRow | undefined;
 }
 
-export function listOpenPendingEarnings(userId: string): PendingEarningRow[] {
+/** İtiraz blokesi: 1 → vadesi gelse de bakiyeye geçmez. Değişen satır sayısı döner. */
+export function setPendingEarningHeld(orderId: string, held: boolean): number {
   return db()
     .prepare(
-      `SELECT * FROM wallet_pending_earnings
-       WHERE user_id = ? AND released_at IS NULL
-       ORDER BY available_at ASC`,
+      `UPDATE wallet_pending_earnings SET held = ? WHERE order_id = ? AND released_at IS NULL`,
     )
-    .all(userId) as PendingEarningRow[];
+    .run(held ? 1 : 0, orderId).changes;
 }
 
 export function nextPendingAvailableAt(userId: string): string | null {
   const row = db()
     .prepare(
       `SELECT available_at AS at FROM wallet_pending_earnings
-       WHERE user_id = ? AND released_at IS NULL
+       WHERE user_id = ? AND released_at IS NULL AND COALESCE(held, 0) = 0
        ORDER BY available_at ASC LIMIT 1`,
     )
     .get(userId) as { at: string } | undefined;
@@ -187,7 +187,7 @@ export function releaseMaturedEarnings(userId: string, nowIso: string): LedgerRo
   const due = db()
     .prepare(
       `SELECT * FROM wallet_pending_earnings
-       WHERE user_id = ? AND released_at IS NULL AND available_at <= ?
+       WHERE user_id = ? AND released_at IS NULL AND COALESCE(held, 0) = 0 AND available_at <= ?
        ORDER BY available_at ASC`,
     )
     .all(userId, nowIso) as PendingEarningRow[];

@@ -146,8 +146,9 @@ export function getProviderMonthCounts(
          COALESCE(SUM(CASE WHEN status = 'rejected' AND cancel_reason = 'expired' THEN 1 ELSE 0 END), 0) AS unanswered,
          COALESCE(SUM(
            CASE WHEN status = 'completed'
-                 AND promised_delivery_date IS NOT NULL
-                 AND date(updated_at, '+3 hours') > promised_delivery_date
+                 AND COALESCE(original_promised_date, promised_delivery_date) IS NOT NULL
+                 AND date(COALESCE(completed_at, updated_at), '+3 hours')
+                     > COALESCE(original_promised_date, promised_delivery_date)
                 THEN 1 ELSE 0 END
          ), 0) AS delayed,
          COALESCE(SUM(
@@ -178,8 +179,9 @@ export function getMonthCountsAll(startIso: string, endIso: string): ProviderMon
          COALESCE(SUM(CASE WHEN status = 'rejected' AND cancel_reason = 'expired' THEN 1 ELSE 0 END), 0) AS unanswered,
          COALESCE(SUM(
            CASE WHEN status = 'completed'
-                 AND promised_delivery_date IS NOT NULL
-                 AND date(updated_at, '+3 hours') > promised_delivery_date
+                 AND COALESCE(original_promised_date, promised_delivery_date) IS NOT NULL
+                 AND date(COALESCE(completed_at, updated_at), '+3 hours')
+                     > COALESCE(original_promised_date, promised_delivery_date)
                 THEN 1 ELSE 0 END
          ), 0) AS delayed,
          COALESCE(SUM(
@@ -291,7 +293,9 @@ export function listCompletedDeliveries(
   if (providerId) {
     return db()
       .prepare(
-        `SELECT provider_id, promised_delivery_date, updated_at
+        `SELECT provider_id,
+                COALESCE(original_promised_date, promised_delivery_date) AS promised_delivery_date,
+                COALESCE(completed_at, updated_at) AS updated_at
          FROM orders
          WHERE status = 'completed'
            AND promised_delivery_date IS NOT NULL
@@ -302,7 +306,9 @@ export function listCompletedDeliveries(
   }
   return db()
     .prepare(
-      `SELECT provider_id, promised_delivery_date, updated_at
+      `SELECT provider_id,
+                COALESCE(original_promised_date, promised_delivery_date) AS promised_delivery_date,
+                COALESCE(completed_at, updated_at) AS updated_at
        FROM orders
        WHERE status = 'completed'
          AND promised_delivery_date IS NOT NULL

@@ -41,6 +41,10 @@ export type OrderRow = {
   dispute_window_end: string | null;
   completed_at: string | null;
   express_refund: number;
+  /** Kabulde ilk söz verilen teslim günü; erteleme üst sınırı ve KPI bunu baz alır. */
+  original_promised_date: string | null;
+  /** İptal/red gerekçesi (serbest metin). */
+  cancel_note: string | null;
 };
 
 export type InsertOrderInput = {
@@ -238,7 +242,8 @@ export function updateOrderPickupConfirm(input: {
   db()
     .prepare(
       `UPDATE orders SET confirmed_size = ?, color_groups = ?, machine_units = ?, total = ?, commission = ?,
-        price_change = ?, pickup_confirmed_at = ?, updated_at = ? WHERE id = ?`,
+        price_change = ?, pickup_confirmed_at = ?, pickup_summary_approved_at = NULL, updated_at = ?
+       WHERE id = ?`,
     )
     .run(
       input.confirmedSize,
@@ -257,8 +262,25 @@ export function updateOrderPriceChange(id: string, priceChange: PriceChangeStatu
   db().prepare(`UPDATE orders SET price_change = ?, updated_at = ? WHERE id = ?`).run(priceChange, at, id);
 }
 
-export function updateOrderCancelReason(id: string, reason: string, at: string) {
+export function updateOrderCancelReason(id: string, reason: string, at: string, note?: string | null) {
+  if (note != null) {
+    db()
+      .prepare(`UPDATE orders SET cancel_reason = ?, cancel_note = ?, updated_at = ? WHERE id = ?`)
+      .run(reason, note.slice(0, 300), at, id);
+    return;
+  }
   db().prepare(`UPDATE orders SET cancel_reason = ?, updated_at = ? WHERE id = ?`).run(reason, at, id);
+}
+
+/** Admin bekletmesini kaldırır; durumu değiştirmez (durum geçişi ayrıca yazılır). */
+export function clearOrderAdminHold(id: string, at: string) {
+  db().prepare(`UPDATE orders SET admin_hold = 0, updated_at = ? WHERE id = ?`).run(at, id);
+}
+
+export function setOriginalPromisedDate(id: string, date: string) {
+  db()
+    .prepare(`UPDATE orders SET original_promised_date = ? WHERE id = ? AND original_promised_date IS NULL`)
+    .run(date, id);
 }
 
 export function markOrderCompletedAt(id: string, at: string) {
@@ -286,12 +308,23 @@ export function updateOrderCapacityCommit(input: {
   promisedDeliveryDate: string;
   allocationsJson: string;
   updatedAt: string;
+  /** true: ilk söz verilen günü de yaz (kabul ve onaylı kapsam değişikliği). */
+  setOriginal?: boolean;
 }) {
   db()
     .prepare(
-      `UPDATE orders SET promised_delivery_date = ?, capacity_allocations = ?, updated_at = ? WHERE id = ?`,
+      `UPDATE orders SET promised_delivery_date = ?, capacity_allocations = ?, updated_at = ?,
+         original_promised_date = CASE WHEN ? = 1 THEN ? ELSE original_promised_date END
+       WHERE id = ?`,
     )
-    .run(input.promisedDeliveryDate, input.allocationsJson, input.updatedAt, input.id);
+    .run(
+      input.promisedDeliveryDate,
+      input.allocationsJson,
+      input.updatedAt,
+      input.setOriginal ? 1 : 0,
+      input.promisedDeliveryDate,
+      input.id,
+    );
 }
 
 export function updateOrderDelay(input: {

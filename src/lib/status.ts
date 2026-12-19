@@ -32,16 +32,18 @@ export const ORDER_STATUSES: OrderStatusId[] = [
 
 export const ALLOWED_TRANSITIONS: Record<OrderStatusId, OrderStatusId[]> = {
   pending: ["accepted", "rejected", "cancelled"],
-  accepted: ["dropped_off", "washing", "cancelled"],
-  dropped_off: ["washing", "cancelled"],
+  // accepted → rejected: veren, çamaşırı kapıdan almadan gerekçeli reddeder (BR-019 çıkış yolu).
+  accepted: ["dropped_off", "cancelled", "rejected"],
+  dropped_off: ["washing"],
   washing: ["ironing", "ready"],
   ironing: ["ready"],
   ready: ["completed", "admin_pending"],
-  admin_pending: ["completed", "disputed"],
+  admin_pending: ["completed", "disputed", "ready"],
   completed: [],
   rejected: [],
   cancelled: [],
-  disputed: [],
+  // Admin kararı: verene öde (completed) ya da kodlu teslime dön (ready); itiraz geri çekilirse admin_pending.
+  disputed: ["completed", "ready", "admin_pending"],
 };
 
 const TERMINAL_NEGATIVE: OrderStatusId[] = ["rejected", "cancelled", "disputed"];
@@ -223,8 +225,34 @@ export function nextOperationalStatus(
   return null;
 }
 
-export function canCancel(status: OrderStatusId) {
-  return status === "pending";
+/** Ücretsiz iptal bağlamı: sipariş DTO'su (`Order`) da bu alanları taşır. */
+export type CancelContext = {
+  pickupConfirmedAt?: string | null;
+  delayCount?: number | null;
+};
+
+/**
+ * Müşterinin ücretsiz iptali (BR-019). Sunucu ve arayüz aynı kuralı kullanır:
+ * - `pending`
+ * - `accepted` ve kapı doğrulaması henüz yok (veren gelmedi / çamaşır alınmadı)
+ * - `accepted` ve teslim tarihi ertelendi (çamaşır henüz kapıdan alınmadı)
+ */
+export function canCancel(status: OrderStatusId, ctx?: CancelContext) {
+  if (status === "pending") return true;
+  if (status !== "accepted") return false;
+  if (!ctx?.pickupConfirmedAt) return true;
+  return (ctx.delayCount ?? 0) > 0;
+}
+
+/** Ertelenmiş siparişte iptal düğmesi "Ücretsiz iptal (tarih değişti)" olur. */
+export function isDelayFreeCancel(status: OrderStatusId, ctx?: CancelContext) {
+  return status === "accepted" && (ctx?.delayCount ?? 0) > 0;
+}
+
+/** Veren reddi: bekleyen talep ya da kabul edilmiş ama kapıda doğrulanmamış sipariş. */
+export function canProviderReject(status: OrderStatusId, ctx?: CancelContext) {
+  if (status === "pending") return true;
+  return status === "accepted" && !ctx?.pickupConfirmedAt;
 }
 
 export function canAddPhotos(status: OrderStatusId) {

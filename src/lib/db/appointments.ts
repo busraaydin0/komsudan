@@ -42,3 +42,10 @@ export function insertAppointment(input: {
     .run(id, input.orderId, input.kind, input.date, input.windowStart, input.windowEnd, input.at);
   return getAppointment(input.orderId, input.kind)!;
 }
+
+/** Randevuyu en az verilen güne taşır (erteleme); pencere saati korunur. */
+export function moveAppointmentDate(orderId: string, kind: AppointmentKind, date: string) {
+  db()
+    .prepare(`UPDATE appointments SET date = ? WHERE order_id = ? AND kind = ? AND date < ?`)
+    .run(date, orderId, kind, date);
+}
