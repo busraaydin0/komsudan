@@ -62,6 +62,14 @@ export const DEMO_CUSTOMER_ID = "demo-musteri";
 
 function putUser() {
   const now = new Date().toISOString();
+  // Demo hizmet veren (Elif) jüri turunda cihaz kilidi adımında takılmasın.
+  db()
+    .prepare(
+      `UPDATE users SET passkey_id = COALESCE(passkey_id, 'demo-provider-passkey'),
+         onboarding_completed_at = COALESCE(onboarding_completed_at, ?)
+       WHERE id = 'elif'`,
+    )
+    .run(now);
   db()
     .prepare(
       `INSERT INTO users (
