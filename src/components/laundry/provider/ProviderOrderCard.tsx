@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { LAUNDRY_PACKAGES } from "@/lib/laundry/packages";
 import {
+  fetchOrderDetail,
   fetchOrderMessages,
   patchOrder,
   postDeliveryOverride,
@@ -19,143 +20,290 @@ import {
   statusLabel,
   type OrderStatusId,
 } from "@/lib/status";
-import type { Order, Provider } from "@/lib/types";
+import {
+  doorStage,
+  formatDayTr,
+  formatMachines,
+  formatWindowTr,
+  hasPhotoKind,
+  lastPhotoId,
+  paymentLabel,
+  providerNextStep,
+  respondCountdown,
+} from "@/lib/laundry/providerOrderView";
+import type { Order } from "@/lib/types";
 import { PhotoAdd, PhotoStrip } from "@/components/Photos";
 
+type ActBusy = "accept" | "reject" | "advance" | "deliver" | "pickup" | "override" | null;
+type PhotoBusy = "work" | "dropoff" | "delivery" | null;
+
+/** Liste hafif gelir (foto/randevu/ek yok); kart ayrıntıyı kendisi tamamlar. */
+function mergeDetail(order: Order, detail: Order | null): Order {
+  if (!detail) return order;
+  return {
+    ...detail,
+    ...order,
+    photos: detail.photos,
+    pickup: detail.pickup,
+    delivery: detail.delivery,
+    addons: detail.addons,
+    review: detail.review,
+    customerName: detail.customerName,
+    customerNeighborhood: detail.customerNeighborhood,
+  };
+}
+
 export function ProviderOrderCard({
-  order,
-  providers,
+  order: listOrder,
   onChanged,
   delay,
   onOpenMessages,
   actorId,
 }: {
   order: Order;
-  providers: Provider[];
-  onChanged: () => void;
+  onChanged: () => void | Promise<void>;
   delay: number;
   onOpenMessages?: (orderId: string) => void;
   actorId?: string | null;
 }) {
   const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<ActBusy>(null);
+  const [photoBusy, setPhotoBusy] = useState<PhotoBusy>(null);
   const [code, setCode] = useState("");
   const [overrideNote, setOverrideNote] = useState("");
   const [deliveryPhotoId, setDeliveryPhotoId] = useState<string | null>(null);
+  const [confirmReject, setConfirmReject] = useState(false);
   const [unread, setUnread] = useState(0);
-  const p = providers.find((x) => x.id === order.providerId);
-  const pack =
-    p?.packages.find((x) => x.id === order.packageId) ??
-    LAUNDRY_PACKAGES.find((x) => x.id === order.packageId);
+  const [detail, setDetail] = useState<Order | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  const order = mergeDetail(listOrder, detail);
   const st = order.status as OrderStatusId;
+  const pack = LAUNDRY_PACKAGES.find((x) => x.id === order.packageId);
+  const shownSize = order.confirmedSize ?? order.size;
   const [pickupSize, setPickupSize] = useState<LaundrySize>(order.size);
   const [colorGroups, setColorGroups] = useState(1);
-  const needsPickup = st === "accepted" && !order.pickupConfirmedAt;
-  const needsPickupCode = Boolean(
-    st === "accepted" &&
-      order.pickupConfirmedAt &&
-      order.pickupSummaryApprovedAt &&
-      order.priceChange !== "pending",
-  );
-  const waitingSummary = Boolean(
-    st === "accepted" &&
-      order.pickupConfirmedAt &&
-      !order.pickupSummaryApprovedAt &&
-      order.priceChange !== "pending",
-  );
+  const stage = doorStage(order);
+  const needsPickup = stage === "pickup";
+  const needsPickupCode = stage === "pickup_code";
   const advanceLabel = providerAdvanceLabel(st, order.packageId, {
     needsPickupCode,
     pickupConfirmed: Boolean(order.pickupConfirmedAt),
     priceChangePending: order.priceChange === "pending",
   });
   const isProvider = Boolean(actorId) && actorId === order.providerId;
+  const hasDropoffPhoto = hasPhotoKind(order.photos, "dropoff");
+  const hasDeliveryPhoto = hasPhotoKind(order.photos, "delivery");
+  const overridePhotoId = deliveryPhotoId ?? lastPhotoId(order.photos, "delivery");
+  const nextStep = isProvider ? providerNextStep(order) : null;
+  const countdown = st === "pending" ? respondCountdown(order.respondBy, now) : null;
+  const pay = paymentLabel(order.paymentStatus);
+  const heldAmount = order.payment?.amount;
+
+  const loadDetail = useCallback(async () => {
+    try {
+      setDetail(await fetchOrderDetail(listOrder.id));
+    } catch {
+      /* liste verisiyle devam */
+    }
+  }, [listOrder.id]);
+
+  useEffect(() => {
+    void loadDetail();
+  }, [loadDetail, listOrder.updatedAt, listOrder.status]);
+
+  useEffect(() => {
+    if (st !== "pending" || !order.respondBy) return;
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, [st, order.respondBy]);
 
   useEffect(() => {
     let alive = true;
-    void fetchOrderMessages(order.id)
-      .then((data) => {
-        if (alive) setUnread(data.unreadCount ?? 0);
-      })
-      .catch(() => undefined);
-    const t = setInterval(() => {
-      void fetchOrderMessages(order.id)
+    const pull = () =>
+      void fetchOrderMessages(listOrder.id)
         .then((data) => {
           if (alive) setUnread(data.unreadCount ?? 0);
         })
         .catch(() => undefined);
-    }, 15_000);
+    pull();
+    const t = setInterval(pull, 15_000);
     return () => {
       alive = false;
       clearInterval(t);
     };
-  }, [order.id]);
+  }, [listOrder.id]);
+
+  async function refresh() {
+    await Promise.all([loadDetail(), onChanged()]);
+  }
 
   async function act(action: "accept" | "reject" | "advance" | "deliver") {
     if (busy) return;
-    setBusy(true);
+    setBusy(action);
     setErr("");
     try {
-      const pin =
-        action === "deliver" || (action === "advance" && needsPickupCode) ? code : undefined;
+      const pin = action === "deliver" || (action === "advance" && needsPickupCode) ? code : undefined;
       await patchOrder(order.id, action, pin);
       setCode("");
-      await onChanged();
+      setConfirmReject(false);
+      await refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "İşlem alınamadı.");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
+
+  async function upload(file: File, kind: Exclude<PhotoBusy, null>) {
+    if (photoBusy) return;
+    setPhotoBusy(kind);
+    setErr("");
+    try {
+      const photo = await uploadOrderPhoto(order.id, file, kind === "work" ? undefined : kind);
+      if (kind === "delivery") setDeliveryPhotoId(photo.id);
+      await refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Fotoğraf yüklenemedi.");
+    } finally {
+      setPhotoBusy(null);
+    }
+  }
+
+  async function confirmPickup() {
+    setBusy("pickup");
+    setErr("");
+    try {
+      await postPickupConfirm(order.id, { confirmedSize: pickupSize, addons: order.addons, colorGroups });
+      await refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Doğrulama kaydedilemedi.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function requestOverride() {
+    if (!overridePhotoId) return;
+    setBusy("override");
+    setErr("");
+    try {
+      await postDeliveryOverride(order.id, { photoId: overridePhotoId, note: overrideNote.trim() });
+      setOverrideNote("");
+      await refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Talep açılamadı.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const deliveryDate = order.delivery?.date;
+  const promised = order.promisedDeliveryDate;
 
   return (
     <li
       className="k-rise rounded-3xl bg-[var(--card)] p-4 ring-1 ring-[var(--line)] transition-shadow duration-200 hover:shadow-[0_10px_28px_rgba(28,23,18,0.08)]"
       style={{ animationDelay: `${delay}ms` }}
     >
-      <p
-        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass(st)}`}
-      >
-        {statusLabel(st)}
-      </p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <p className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${statusBadgeClass(st)}`}>
+          {statusLabel(st)}
+        </p>
+        {order.express && (
+          <p className="inline-flex rounded-full bg-[var(--clay)] px-2 py-0.5 text-[11px] font-medium text-white">
+            ACİL · 24 sa
+          </p>
+        )}
+        {countdown && <p className="text-[11px] font-medium text-[var(--clay)] tabular-nums">{countdown}</p>}
+      </div>
       <p className="mt-2 font-medium">
         {order.publicCode ? `${order.publicCode} · ` : ""}
-        {p?.name} · {order.size} · {order.machineUnits} birim · {pack?.title}
+        {SIZE_LABELS[shownSize]?.title ?? shownSize} · ≈{formatMachines(order.machineUnits)} makine
+        {pack ? ` · ${pack.title}` : ""}
       </p>
-      <p className="mt-1 text-sm text-[var(--muted)]">
-        {new Date(order.createdAt).toLocaleDateString("tr-TR", { day: "numeric", month: "short" })}
-        {" · "}
-        Kapı teslim · {order.slot}
-      </p>
+      <div className="mt-1 space-y-0.5 text-sm text-[var(--muted)]">
+        <p>Alım: {order.pickup ? formatWindowTr(order.pickup) : order.slot}</p>
+        {(order.delivery || promised) && (
+          <p>
+            Teslim:{" "}
+            {order.delivery ? formatWindowTr(order.delivery) : formatDayTr(promised!)}
+            {promised && deliveryDate && promised !== deliveryDate ? ` (söz verilen: ${formatDayTr(promised)})` : ""}
+          </p>
+        )}
+        {isProvider && st !== "pending" && st !== "rejected" && (
+          <p>
+            {order.customerName
+              ? `Müşteri: ${order.customerName}${order.customerNeighborhood ? ` · ${order.customerNeighborhood}` : ""}`
+              : null}
+            {order.customerName ? " · " : ""}
+            Adres: Mesajlardan
+          </p>
+        )}
+      </div>
       {order.note && <p className="mt-1 text-sm">Not: {order.note}</p>}
-      {order.photos.length > 0 && <PhotoStrip photos={order.photos} size="sm" />}
+      {order.photos.length > 0 && !needsPickup && <PhotoStrip photos={order.photos} size="sm" />}
       <p className="mt-2 text-sm tabular-nums">
-        {tl(order.total)} · eline {tl(order.total - order.commission)}
-        {order.paymentStatus === "captured" ? " · tahsil edildi" : ""}
-        {order.paymentStatus === "authorized" ? " · tutanakta" : ""}
+        {order.priceChange === "pending" && heldAmount && heldAmount !== order.total ? (
+          <span className="mr-1 text-[var(--muted)] line-through">{tl(heldAmount)}</span>
+        ) : null}
+        {tl(order.total)} · Net kazancın {tl(order.total - order.commission)}
+        {pay ? ` · ${pay}` : ""}
       </p>
+      {nextStep && (
+        <p className="mt-2 text-xs text-[var(--teal)]">
+          <span className="font-medium">Sıradaki adım:</span> {nextStep}
+        </p>
+      )}
       {err && <p className="k-rise mt-2 text-sm text-[var(--clay)]">{err}</p>}
+      {isProvider && stage === "price_pending" && (
+        <p className="mt-2 rounded-2xl bg-[var(--sand)] px-3 py-2 text-xs leading-snug">
+          Müşteri yeni boyu ({SIZE_LABELS[shownSize]?.title ?? shownSize}, {tl(order.total)}) onaylıyor. Onaylarsa alım
+          kodu açılır, reddederse sipariş iptal olur.
+        </p>
+      )}
       <div className="mt-3 flex flex-wrap gap-2">
         {isProvider && st === "pending" && (
           <>
             <button
               type="button"
-              disabled={busy}
+              disabled={busy !== null}
               onClick={() => void act("accept")}
-              className="k-press k-cta rounded-full bg-[var(--teal)] px-3 py-1.5 text-xs text-white"
+              className="k-press k-cta rounded-full bg-[var(--teal)] px-3 py-1.5 text-xs text-white disabled:opacity-50"
             >
-              {busy ? "…" : "Kabul"}
+              {busy === "accept" ? "…" : "Kabul et"}
             </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void act("reject")}
-              className="k-press rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)]"
-            >
-              Red
-            </button>
+            {confirmReject ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => void act("reject")}
+                  className="k-press rounded-full bg-[var(--clay)] px-3 py-1.5 text-xs text-white disabled:opacity-50"
+                >
+                  {busy === "reject" ? "…" : "Emin misin? Müşteriye bildirilir."}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmReject(false)}
+                  className="k-press rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)]"
+                >
+                  Vazgeç
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => setConfirmReject(true)}
+                className="k-press rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)]"
+              >
+                Reddet
+              </button>
+            )}
           </>
         )}
-        {isProvider && waitingSummary && (
+        {isProvider && stage === "summary_pending" && (
           <p className="w-full text-xs text-[var(--muted)]">Müşteri kapı özetini onaylayınca alım kodu açılır.</p>
         )}
         {isProvider && needsPickupCode && (
@@ -173,17 +321,31 @@ export function ProviderOrderCard({
         {isProvider && advanceLabel && st !== "pending" && st !== "ready" && st !== "admin_pending" && (
           <button
             type="button"
-            disabled={busy || (needsPickupCode && code.length !== 4)}
+            disabled={busy !== null || (needsPickupCode && code.length !== 4)}
             onClick={() => void act("advance")}
             className="k-press k-cta rounded-full bg-[var(--ink)] px-3 py-1.5 text-xs text-[var(--paper)] disabled:opacity-50"
           >
-            {busy ? "…" : advanceLabel}
+            {busy === "advance" ? "…" : advanceLabel}
           </button>
         )}
         {isProvider && needsPickup && (
-          <div className="mt-3 w-full rounded-2xl bg-[var(--paper)] p-3 ring-1 ring-[var(--line)]">
+          <div className="mt-1 w-full rounded-2xl bg-[var(--paper)] p-3 ring-1 ring-[var(--line)]">
             <p className="text-xs font-medium text-[var(--teal)]">Kapıda doğrula</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <PhotoAdd
+                label={photoBusy === "dropoff" ? "Yükleniyor…" : hasDropoffPhoto ? "Bir kare daha" : "Kapı fotoğrafı"}
+                busy={photoBusy !== null}
+                onPick={(file) => void upload(file, "dropoff")}
+              />
+              {hasDropoffPhoto ? (
+                <span className="text-xs text-[var(--teal)]">✓ Kapı fotoğrafı yüklendi</span>
+              ) : (
+                <span className="text-xs text-[var(--muted)]">Önce fotoğraf çek</span>
+              )}
+            </div>
+            <PhotoStrip photos={order.photos.filter((p) => p.kind === "dropoff")} size="sm" />
+            <p className="mt-3 text-xs text-[var(--muted)]">Gerçek boy</p>
+            <div className="mt-1 flex flex-wrap gap-1.5">
               {LAUNDRY_SIZES.map((s) => (
                 <button
                   key={s}
@@ -198,7 +360,7 @@ export function ProviderOrderCard({
               ))}
             </div>
             <label className="mt-2 block text-xs text-[var(--muted)]">
-              Renk grubu (kayıt)
+              Renk grubu sayısı
               <select
                 className="mt-1 w-full rounded-lg bg-[var(--card)] px-2 py-1 text-sm ring-1 ring-[var(--line)]"
                 value={colorGroups}
@@ -213,28 +375,11 @@ export function ProviderOrderCard({
             </label>
             <button
               type="button"
-              disabled={busy}
-              className="k-press k-cta mt-2 w-full rounded-full bg-[var(--clay)] py-2 text-xs text-white"
-              onClick={() => {
-                void (async () => {
-                  setBusy(true);
-                  setErr("");
-                  try {
-                    await postPickupConfirm(order.id, {
-                      confirmedSize: pickupSize,
-                      addons: order.addons,
-                      colorGroups,
-                    });
-                    await onChanged();
-                  } catch (e) {
-                    setErr(e instanceof Error ? e.message : "Doğrulama kaydedilemedi.");
-                  } finally {
-                    setBusy(false);
-                  }
-                })();
-              }}
+              disabled={busy !== null || !hasDropoffPhoto || !detail}
+              className="k-press k-cta mt-3 w-full rounded-full bg-[var(--clay)] py-2 text-xs text-white disabled:opacity-50"
+              onClick={() => void confirmPickup()}
             >
-              Foto + boy kaydet
+              {busy === "pickup" ? "Kaydediliyor…" : "Boyu kaydet ve müşteriye gönder"}
             </button>
           </div>
         )}
@@ -246,24 +391,11 @@ export function ProviderOrderCard({
           Mesajlar
           <MessageBadge count={unread} />
         </button>
-        {isProvider && canAddPhotos(order.status) && (
+        {isProvider && canAddPhotos(order.status) && !needsPickup && st !== "ready" && (
           <PhotoAdd
-            label="İş fotoğrafı"
-            busy={busy}
-            onPick={(file) => {
-              void (async () => {
-                setBusy(true);
-                setErr("");
-                try {
-                  await uploadOrderPhoto(order.id, file);
-                  await onChanged();
-                } catch (e) {
-                  setErr(e instanceof Error ? e.message : "Fotoğraf yüklenemedi.");
-                } finally {
-                  setBusy(false);
-                }
-              })();
-            }}
+            label={photoBusy === "work" ? "Yükleniyor…" : "İş fotoğrafı"}
+            busy={photoBusy !== null}
+            onPick={(file) => void upload(file, "work")}
           />
         )}
       </div>
@@ -278,25 +410,14 @@ export function ProviderOrderCard({
           <p className="text-xs text-[var(--muted)]">
             Önce teslim fotoğrafı yükle. Müşterinin 4 haneli teslim kodunu gir; kapıya/komşuya bırakma yok.
           </p>
-          <PhotoAdd
-            label="Teslim fotoğrafı"
-            busy={busy}
-            onPick={(file) => {
-              void (async () => {
-                setBusy(true);
-                setErr("");
-                try {
-                  const photo = await uploadOrderPhoto(order.id, file, "delivery");
-                  setDeliveryPhotoId(photo.id);
-                  await onChanged();
-                } catch (e) {
-                  setErr(e instanceof Error ? e.message : "Fotoğraf yüklenemedi.");
-                } finally {
-                  setBusy(false);
-                }
-              })();
-            }}
-          />
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <PhotoAdd
+              label={photoBusy === "delivery" ? "Yükleniyor…" : "Teslim fotoğrafı"}
+              busy={photoBusy !== null}
+              onPick={(file) => void upload(file, "delivery")}
+            />
+            {hasDeliveryPhoto && <span className="text-xs text-[var(--teal)]">✓ Teslim fotoğrafı yüklendi</span>}
+          </div>
           <div className="mt-2 flex gap-2">
             <input
               inputMode="numeric"
@@ -310,10 +431,10 @@ export function ProviderOrderCard({
             />
             <button
               type="submit"
-              disabled={busy || code.length !== 4}
+              disabled={busy !== null || code.length !== 4 || !hasDeliveryPhoto}
               className="k-press k-cta rounded-full bg-[var(--teal)] px-3 py-1.5 text-xs text-white disabled:opacity-50"
             >
-              {busy ? "…" : "Doğrula · tahsil et"}
+              {busy === "deliver" ? "…" : "Doğrula · tahsil et"}
             </button>
           </div>
           <div className="mt-3 border-t border-[var(--line)] pt-3">
@@ -327,28 +448,11 @@ export function ProviderOrderCard({
             />
             <button
               type="button"
-              disabled={busy || !deliveryPhotoId || overrideNote.trim().length < 3}
+              disabled={busy !== null || !hasDeliveryPhoto || !overridePhotoId || overrideNote.trim().length < 3}
               className="k-press mt-2 w-full rounded-full py-2 text-xs ring-1 ring-[var(--clay)] disabled:opacity-50"
-              onClick={() => {
-                void (async () => {
-                  setBusy(true);
-                  setErr("");
-                  try {
-                    await postDeliveryOverride(order.id, {
-                      photoId: deliveryPhotoId!,
-                      note: overrideNote.trim(),
-                    });
-                    setOverrideNote("");
-                    await onChanged();
-                  } catch (e) {
-                    setErr(e instanceof Error ? e.message : "Talep açılamadı.");
-                  } finally {
-                    setBusy(false);
-                  }
-                })();
-              }}
+              onClick={() => void requestOverride()}
             >
-              Kodsuz teslim bildir (admin onayı)
+              {busy === "override" ? "…" : "Kodsuz teslim bildir (admin onayı)"}
             </button>
           </div>
         </form>

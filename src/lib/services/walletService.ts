@@ -16,8 +16,8 @@ import {
   holdFromBalance,
   insertLedger,
   insertPendingEarning,
+  listOpenPendingEarnings,
   listRecentLedger,
-  nextPendingAvailableAt,
   releaseMaturedEarnings as releaseMaturedRows,
   releaseToBalance,
   remainingReservedForOrder,
@@ -39,6 +39,10 @@ export type WalletPublic = {
   pending: number;
   total: number;
   nextReleaseAt: string | null;
+  /** Sıradaki açılışta kullanılabilire geçecek tutar (aynı ana düşen kayıtların toplamı). */
+  nextReleaseAmount: number;
+  /** Bekleyen → kullanılabilir süresi (ms); demo ayarında kısalır. */
+  pendingWaitMs: number;
   canPay: 0 | 1;
   canWithdraw: 0 | 1;
   methods: typeof TOPUP_METHODS;
@@ -66,12 +70,19 @@ function snapshot(userId: string, amount: number): WalletPublic {
   const pending = live.pending ?? 0;
   const balance = live.balance ?? 0;
   const gate = canPay(balance, amount);
+  const open = listOpenPendingEarnings(userId);
+  const nextReleaseAt = open[0]?.available_at ?? null;
+  const nextReleaseAmount = open
+    .filter((r) => r.available_at === nextReleaseAt)
+    .reduce((sum, r) => sum + r.amount, 0);
   return {
     balance,
     reserved,
     pending,
     total: balance + reserved + pending,
-    nextReleaseAt: nextPendingAvailableAt(userId),
+    nextReleaseAt,
+    nextReleaseAmount,
+    pendingWaitMs: pendingEarningWaitMs(),
     canPay: gate,
     canWithdraw: gate,
     methods: TOPUP_METHODS,

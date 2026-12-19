@@ -1,4 +1,4 @@
-import { isoDateInIstanbul, isoWeekdayFromIsoDate, addCalendarDaysIso } from "@/lib/capacity/istanbul";
+import { isoDateInIstanbul, isoWeekdayFromIsoDate, addCalendarDaysIso, slotDayFromIsoWeekday } from "@/lib/capacity/istanbul";
 import { loadToneFromFreeRatio } from "@/lib/capacity/loadTone";
 import { loadDayUsage, settingsFromRow } from "@/lib/services/capacityService";
 import { getCapacitySettings } from "@/lib/db/providerCapacity";
@@ -99,7 +99,7 @@ export function buildProviderCalendarDays(
   for (let i = 0; i < 7; i++) {
     const date = addCalendarDaysIso(today, i);
     const dow = isoWeekdayFromIsoDate(date);
-    const daySlots = slots.filter((s) => s.day_of_week === dow);
+    const daySlots = slots.filter((s) => s.day_of_week === slotDayFromIsoWeekday(dow));
     const working = workingDays.length === 0 ? daySlots.length > 0 : workingDays.includes(dow);
     if (!working || daySlots.length === 0) {
       days.push({ date, status: "closed", reason: CALENDAR_COPY.closed, windows: [] });

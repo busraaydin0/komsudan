@@ -171,15 +171,14 @@ export function setPendingEarningHeld(orderId: string, held: boolean): number {
     .run(held ? 1 : 0, orderId).changes;
 }
 
-export function nextPendingAvailableAt(userId: string): string | null {
-  const row = db()
+export function listOpenPendingEarnings(userId: string): PendingEarningRow[] {
+  return db()
     .prepare(
-      `SELECT available_at AS at FROM wallet_pending_earnings
+      `SELECT * FROM wallet_pending_earnings
        WHERE user_id = ? AND released_at IS NULL AND COALESCE(held, 0) = 0
-       ORDER BY available_at ASC LIMIT 1`,
+       ORDER BY available_at ASC`,
     )
-    .get(userId) as { at: string } | undefined;
-  return row?.at ?? null;
+    .all(userId) as PendingEarningRow[];
 }
 
 /** Vadesi gelen bekleyenleri pending → balance. Ledger satırlarını döner. */

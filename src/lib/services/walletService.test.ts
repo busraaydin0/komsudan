@@ -232,3 +232,23 @@ describe("demo bekleyen süre", () => {
     expect(w.balance).toBe(90);
   });
 });
+
+describe("sıradaki açılış (04-O12)", () => {
+  it("nextReleaseAmount yalnız en yakın kaydın tutarı; açılınca sıradakine geçer", async () => {
+    const userId = await userFrom("5550000893");
+    stubOrder("k-next-1");
+    stubOrder("k-next-2");
+    const first = "2026-10-29T12:00:00.000Z";
+    const second = "2026-10-29T13:00:00.000Z";
+    creditOnCapture(userId, "k-next-1", 140, first);
+    creditOnCapture(userId, "k-next-2", 90, second);
+    const now = getWallet(userId, 0, second);
+    expect(now.pending).toBe(230);
+    expect(now.nextReleaseAmount).toBe(140);
+    expect(now.nextReleaseAt).toBe(new Date(Date.parse(first) + pendingEarningWaitMs()).toISOString());
+    expect(now.pendingWaitMs).toBe(pendingEarningWaitMs());
+    const after = getWallet(userId, 0, laterThan(first));
+    expect(after.balance).toBe(140);
+    expect(after.nextReleaseAmount).toBe(90);
+  });
+});

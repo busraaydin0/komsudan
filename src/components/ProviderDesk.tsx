@@ -1,11 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  useCatalog,
-  useOrders,
-  useSession,
-} from "@/lib/api";
+import { useMyProvider, useOrders, useSession } from "@/lib/api";
 import type { Order } from "@/lib/types";
 import { LaundryProfile } from "@/components/LaundryProfile";
 import { ProviderPayoutPanel } from "@/components/ProviderPayoutPanel";
@@ -21,7 +17,8 @@ export function ProviderDesk({
   onOpenMessages?: (orderId: string) => void;
 }) {
   const { account } = useSession();
-  const { providers, reload: reloadCatalog } = useCatalog();
+  const { me, state: meState, reload: reloadMe } = useMyProvider();
+  const [refreshKey, setRefreshKey] = useState(0);
   const { orders, ready, reload, err: ordersErr } = useOrders();
   const actorId = account?.id;
   const deskOrders = useMemo(
@@ -55,9 +52,17 @@ export function ProviderDesk({
     return [...map.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));
   }, [deskOrders]);
 
-  function reloadAll() {
-    void Promise.all([reload(), reloadCatalog()]);
+  async function reloadAll() {
+    setRefreshKey((k) => k + 1);
+    await Promise.all([reload(), reloadMe()]);
   }
+
+  const waitingCustomer = open.filter(
+    (o) => o.status === "accepted" && o.pickupConfirmedAt && !o.pickupSummaryApprovedAt,
+  ).length;
+  const pendingCount = open.filter((o) => o.status === "pending").length;
+  const readyCount = open.filter((o) => o.status === "ready").length;
+  const noCard = meState === "missing" || (meState === "ready" && !me?.card);
 
   return (
     <div className="min-h-full bg-[var(--paper)]">
@@ -78,17 +83,38 @@ export function ProviderDesk({
       </header>
 
       <main className="mx-auto max-w-lg px-5 pb-[calc(var(--tabbar)+1.5rem)]">
-        <div className="mt-6 grid grid-cols-2 gap-2">
-          <div
-            className="k-rise rounded-2xl bg-[var(--card)] p-4 ring-1 ring-[var(--line)]"
-            style={{ animationDelay: "40ms" }}
-          >
-            <p className="text-xs text-[var(--muted)]">Açık iş</p>
-            <p className="font-[family-name:var(--font-display)] text-2xl tabular-nums">{open.length}</p>
-          </div>
-        </div>
+        {me?.suspended && (
+          <p className="k-rise mt-6 rounded-2xl bg-[var(--clay)] px-4 py-3 text-sm text-white">
+            Hesabın askıda: {me.suspendedReason?.trim() || "Yönetim inceliyor"}. Yeni sipariş alamazsın; açık işlerin
+            devam eder.
+          </p>
+        )}
+        {noCard && (
+          <p className="k-rise mt-6 rounded-2xl bg-[var(--sand)] px-4 py-3 text-sm">
+            Hizmet kartın görünmüyor. Keşifte “Hizmet vermek istiyorum”u işaretleyip çamaşır paketini kaydet; kart ve
+            gelen işler bu sekmede açılır.
+          </p>
+        )}
 
-        <ProviderPayoutPanel />
+        <div className="mt-6 grid grid-cols-3 gap-2">
+          {[
+            { label: "Açık iş", value: open.length },
+            { label: "Cevap bekleyen", value: pendingCount },
+            { label: "Teslime hazır", value: readyCount },
+          ].map((tile, i) => (
+            <div
+              key={tile.label}
+              className="k-rise rounded-2xl bg-[var(--card)] p-3 ring-1 ring-[var(--line)]"
+              style={{ animationDelay: `${40 + i * 30}ms` }}
+            >
+              <p className="text-xs text-[var(--muted)]">{tile.label}</p>
+              <p className="font-[family-name:var(--font-display)] text-2xl tabular-nums">{tile.value}</p>
+            </div>
+          ))}
+        </div>
+        {waitingCustomer > 0 && (
+          <p className="mt-2 text-xs text-[var(--muted)]">{waitingCustomer} siparişte müşteri onayı bekleniyor.</p>
+        )}
 
         <h2 className="k-rise mt-8 font-[family-name:var(--font-display)] text-xl">Gelen siparişler</h2>
         {ordersErr ? <p className="mt-2 text-sm text-[var(--clay)]">{ordersErr}</p> : null}
@@ -100,10 +126,11 @@ export function ProviderDesk({
           </ul>
         ) : deskOrders.length === 0 ? (
           <p className="k-rise mt-3 text-sm text-[var(--muted)]">
-            Henüz sipariş yok. Haritadan bir katlayan seçip sipariş bırak.
+            Henüz gelen sipariş yok. Kapasiten ve profilin kayıtlıysa müşteriler seni haritada görür.
           </p>
         ) : (
           <div className="mt-3 space-y-5">
+            {open.length === 0 && <p className="text-sm text-[var(--muted)]">Şu an açık iş yok.</p>}
             {open.length > 0 && (
               <div>
                 <p className="text-xs font-medium tracking-wide text-[var(--teal)] uppercase">Açık</p>
@@ -112,7 +139,6 @@ export function ProviderDesk({
                     <ProviderOrderCard
                       key={o.id}
                       order={o}
-                      providers={providers}
                       onChanged={reloadAll}
                       delay={i * 40}
                       onOpenMessages={onOpenMessages}
@@ -147,8 +173,7 @@ export function ProviderDesk({
                               <ProviderOrderCard
                                 key={o.id}
                                 order={o}
-                                providers={providers}
-                                onChanged={reloadAll}
+                                          onChanged={reloadAll}
                                 delay={i * 30}
                                 onOpenMessages={onOpenMessages}
                                 actorId={actorId}
@@ -165,15 +190,11 @@ export function ProviderDesk({
           </div>
         )}
 
-        <LaundryProfile me={providers.find((p) => p.id === account?.id)} onChanged={reloadAll} />
-        <ProviderCapacityPanel onSaved={reloadAll} />
-
-        {!providers.some((p) => p.id === account?.id) && (
-          <p className="k-rise mt-6 text-sm text-[var(--muted)]">
-            Hizmet kartın burada görünmüyor. Keşifte “Hizmet vermek istiyorum”u işaretleyip çamaşır paketini kaydet; kart
-            ve gelen işler bu sekmede açılır.
-          </p>
-        )}
+        <h2 className="k-rise mt-8 font-[family-name:var(--font-display)] text-xl">Kapasite</h2>
+        <ProviderCapacityPanel onSaved={() => void reloadAll()} />
+        <LaundryProfile me={me?.card ?? undefined} onChanged={() => void reloadAll()} />
+        <h2 className="k-rise mt-8 font-[family-name:var(--font-display)] text-xl">Kazanç</h2>
+        <ProviderPayoutPanel refreshKey={refreshKey} />
 
       </main>
     </div>

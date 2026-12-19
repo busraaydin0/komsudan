@@ -146,7 +146,10 @@ export function statusBadgeClass(status: OrderStatusId): string {
   return STATUS_META[status].badgeClass;
 }
 
-/** Provider masası: bir sonraki advance düğmesi metni (null = düğme yok). */
+/**
+ * Provider masası: bir sonraki advance düğmesi metni (null = düğme yok).
+ * `accepted` için tek geçerli eylem alım kodu: özet onayı/fiyat onayı beklenirken düğme yok (04-Y1).
+ */
 export function providerAdvanceLabel(
   status: OrderStatusId,
   packageId: PackageId,
@@ -157,7 +160,6 @@ export function providerAdvanceLabel(
   },
 ): string | null {
   if (ctx.needsPickupCode) return "Alım kodu ile teslim al";
-  if (status === "accepted" && ctx.pickupConfirmed && !ctx.priceChangePending) return "Kapıda bırakıldı";
   if (status === "dropped_off") return "Yıkamaya geç";
   if (status === "washing") return packageId === "tam" ? "Ütüye geç" : "Hazır";
   if (status === "ironing") return "Hazır";
