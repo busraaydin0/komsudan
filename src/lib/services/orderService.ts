@@ -108,6 +108,18 @@ function assertDeliveryPhoto(orderId: string) {
   }
 }
 
+/** Veren görünümü: kabulden sonra müşterinin adı ve mahallesi (adres değil). */
+function customerForProvider(row: OrderRow, viewer: AuthUser | undefined, lean: boolean) {
+  if (lean || !viewer || viewer.id !== row.provider_id || !row.user_id) return {};
+  if (row.status === "pending" || row.status === "rejected") return {};
+  const u = getUserById(row.user_id);
+  if (!u) return {};
+  return {
+    customerName: (u.full_name || u.name || "").trim() || null,
+    customerNeighborhood: u.home_neighborhood?.trim() || null,
+  };
+}
+
 function toOrder(
   row: OrderRow,
   viewer?: AuthUser,
@@ -159,6 +171,7 @@ function toOrder(
     paidAt: payStatus === "captured" ? (pay?.updatedAt ?? row.paid_at) : row.paid_at,
     payment: pay,
     customerId: row.user_id,
+    ...customerForProvider(row, viewer, lean),
     deliveryMode: (row.delivery_mode as "door" | "point" | null) ?? deliveryMode(),
     priceChange: row.price_change ?? "none",
     colorGroups: row.color_groups,

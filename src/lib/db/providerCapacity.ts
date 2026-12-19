@@ -234,3 +234,10 @@ export function parseAllocations(raw: string | null): ScheduleAllocation[] {
     return [];
   }
 }
+
+/** Ayar değişince bugünden sonraki gün satırlarının üst sınırını güncel ayara çeker (01-Y3). */
+export function syncFutureCapacityDays(providerId: string, fromDate: string, maxUnits: number) {
+  db()
+    .prepare(`UPDATE provider_capacity_days SET max_units = ? WHERE provider_id = ? AND date >= ?`)
+    .run(maxUnits, providerId, fromDate);
+}

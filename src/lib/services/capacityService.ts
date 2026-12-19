@@ -43,7 +43,8 @@ export function loadDayUsage(providerId: string, fromIso: string, days: number, 
     const hit = map.get(cursor);
     out.push({
       date: cursor,
-      maxUnits: hit?.maxUnits ?? settings.halfUnitsPerDay,
+      // Plan ve rezerv aynı sınırı kullanır: gün satırındaki eski max_units değil, güncel ayar (01-Y3).
+      maxUnits: settings.halfUnitsPerDay,
       usedUnits: hit?.usedUnits ?? 0,
       usedExpressUnits: hit?.usedExpressUnits ?? 0,
     });
@@ -174,7 +175,8 @@ function loadDayUsageFromRows(
     const hit = map.get(cursor);
     out.push({
       date: cursor,
-      maxUnits: hit?.maxUnits ?? settings.halfUnitsPerDay,
+      // Plan ve rezerv aynı sınırı kullanır: gün satırındaki eski max_units değil, güncel ayar (01-Y3).
+      maxUnits: settings.halfUnitsPerDay,
       usedUnits: hit?.usedUnits ?? 0,
       usedExpressUnits: hit?.usedExpressUnits ?? 0,
     });

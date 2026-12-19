@@ -8,5 +8,3 @@ export const CALENDAR_COPY = {
   leadToday: "Bugün için uygun pencere kalmadı",
   pickupFirst: "Önce alım penceresi seç",
 } as const;
-
-export type CalendarCopyKey = keyof typeof CALENDAR_COPY;

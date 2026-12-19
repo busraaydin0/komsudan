@@ -157,6 +157,9 @@ export type Order = {
   paidAt: string | null;
   payment?: AppPayment;
   customerId?: string | null;
+  /** Yalnız veren görünümünde, kabulden sonra. */
+  customerName?: string | null;
+  customerNeighborhood?: string | null;
   deliveryMode?: "door" | "point";
   priceChange: PriceChangeStatus;
   colorGroups: number | null;
@@ -203,6 +206,8 @@ export type WalletSnapshot = {
   pending?: number;
   total?: number;
   nextReleaseAt?: string | null;
+  nextReleaseAmount?: number;
+  pendingWaitMs?: number;
   canPay: 0 | 1;
   canWithdraw?: 0 | 1;
   methods: { id: string; label: string; hint: string }[];

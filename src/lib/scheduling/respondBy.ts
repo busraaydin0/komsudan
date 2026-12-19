@@ -1,4 +1,4 @@
-import { isoDateInIstanbul, isoWeekdayFromIsoDate } from "@/lib/capacity/istanbul";
+import { isoDateInIstanbul, isoWeekdayFromIsoDate, slotDayFromIsoWeekday } from "@/lib/capacity/istanbul";
 import type { SlotRow } from "@/lib/db/providers";
 import { hmmToMinutes } from "@/lib/timeWindow";
 
@@ -18,7 +18,7 @@ function minutesNowIstanbul(now: Date): number {
 }
 
 function activeSlotsForDow(slots: SlotRow[], dow: number) {
-  return slots.filter((s) => s.is_active && s.day_of_week === dow);
+  return slots.filter((s) => s.is_active && s.day_of_week === slotDayFromIsoWeekday(dow));
 }
 
 function isOpenAt(now: Date, slots: SlotRow[]) {

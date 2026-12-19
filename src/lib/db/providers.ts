@@ -314,3 +314,24 @@ export function insertSlot(input: {
   insertSlotRow(row);
   return row;
 }
+
+/** Katalog kartındaki acil bayrağı (yoksa null). */
+export function getCatalogExpress(id: string): boolean | null {
+  const row = db().prepare("SELECT payload FROM providers WHERE id = ?").get(id) as { payload: string } | undefined;
+  if (!row) return null;
+  const payload = JSON.parse(row.payload) as { express?: unknown };
+  return payload.express === true;
+}
+
+/** Alım saatlerini topluca değiştirir: eski satırlar pasif, yeniler aktif. */
+export function replaceSlots(
+  providerId: string,
+  slots: { dayOfWeek: number; startTime: string; endTime: string }[],
+): SlotRow[] {
+  return db().transaction(() => {
+    db().prepare("UPDATE availability_slots SET is_active = 0 WHERE provider_id = ?").run(providerId);
+    return slots.map((s) =>
+      insertSlot({ providerId, dayOfWeek: s.dayOfWeek, startTime: s.startTime, endTime: s.endTime, deliveryMode: "door" }),
+    );
+  })();
+}

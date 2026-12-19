@@ -171,17 +171,6 @@ export function listOpenPendingEarnings(userId: string): PendingEarningRow[] {
     .all(userId) as PendingEarningRow[];
 }
 
-export function nextPendingAvailableAt(userId: string): string | null {
-  const row = db()
-    .prepare(
-      `SELECT available_at AS at FROM wallet_pending_earnings
-       WHERE user_id = ? AND released_at IS NULL
-       ORDER BY available_at ASC LIMIT 1`,
-    )
-    .get(userId) as { at: string } | undefined;
-  return row?.at ?? null;
-}
-
 /** Vadesi gelen bekleyenleri pending → balance. Ledger satırlarını döner. */
 export function releaseMaturedEarnings(userId: string, nowIso: string): LedgerRow[] {
   const due = db()
