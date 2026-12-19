@@ -16,7 +16,7 @@ import {
 import { photosForReview } from "@/lib/services/photoService";
 import { ApiError } from "@/lib/errors";
 import type { AuthUser } from "@/lib/auth/types";
-import { assertCustomerAction } from "@/lib/orders/orderAuth";
+import { assertCustomerConsent, assertOrderVisible } from "@/lib/orders/orderAuth";
 
 export type ProviderRating = { rating: number; reviews: number };
 
@@ -112,8 +112,9 @@ export function reviewForOrder(orderId: string): Review | null {
 
 export function createReview(user: AuthUser, orderId: string, input: ReviewWriteInput): Review {
   const order = getOrderRow(orderId);
+  assertOrderVisible(user, order);
   if (!order) throw new ApiError(404, "Sipariş yok.");
-  assertCustomerAction(user, order);
+  assertCustomerConsent(user, order);
   if (!isOrderStatus(order.status) || !canReview(order.status)) {
     throw new ApiError(409, "Yorum ancak teslimden sonra.");
   }

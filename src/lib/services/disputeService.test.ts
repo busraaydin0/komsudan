@@ -11,7 +11,7 @@ async function customer(phone: string) {
   return session.user;
 }
 
-function seedOrder(id: string, userId: string, providerId = "elif") {
+function seedOrder(id: string, userId: string, providerId = "elif", status: "ready" | "completed" = "ready") {
   const now = new Date().toISOString();
   insertOrderRow({
     id,
@@ -23,7 +23,7 @@ function seedOrder(id: string, userId: string, providerId = "elif") {
     note: "",
     total: 240,
     commission: 24,
-    status: "completed",
+    status,
     created_at: now,
     updated_at: now,
     user_id: userId,
@@ -42,7 +42,7 @@ function seedOrder(id: string, userId: string, providerId = "elif") {
 }
 
 describe("itiraz kaydı", () => {
-  it("müşteri açar, ikinci açık itiraz olmaz, sipariş durumu değişmez", async () => {
+  it("müşteri açar, ikinci açık itiraz olmaz; veren kapatamaz, açan geri çeker", async () => {
     const user = await customer("5550000201");
     seedOrder("ord-dsp-1", user.id);
     const opened = openDispute(user, "ord-dsp-1", "Teslim eksik geldi, üç gömlek yok.");
@@ -58,15 +58,26 @@ describe("itiraz kaydı", () => {
     expect(listed).toHaveLength(1);
     expect(listMyDisputes(provider!).some((d) => d.id === opened.id)).toBe(true);
 
-    const closed = resolveDispute(provider!, opened.id);
+    // Y5: şikâyet edilen veren itirazı kapatamaz.
+    expect(() => resolveDispute(provider!, opened.id)).toThrow(expect.objectContaining({ status: 403 }));
+
+    const closed = resolveDispute(user, opened.id);
     expect(closed.status).toBe("resolved");
     expect(closed.resolvedAt).toBeTruthy();
-    expect(getOrderRow("ord-dsp-1")?.status).toBe("completed");
+    expect(getOrderRow("ord-dsp-1")?.status).toBe("ready");
 
     expect(() => openDispute(provider!, "ord-dsp-1", "Sağlayıcı itiraz açamasın.")).toThrow(ApiError);
     const again = openDispute(user, "ord-dsp-1", "Müşteri ikinci kez, ilki kapandı.");
     expect(again.openerRole).toBe("customer");
     expect(again.status).toBe("open");
+  });
+
+  it("bekleyen kazancı olmayan tamamlanmış siparişe itiraz 409", async () => {
+    const user = await customer("5550000204");
+    seedOrder("ord-dsp-3", user.id, "elif", "completed");
+    expect(() => openDispute(user, "ord-dsp-3", "Teslim eksik geldi, üç gömlek yok.")).toThrow(
+      expect.objectContaining({ status: 409, message: "Bu aşamada itiraz açılamaz." }),
+    );
   });
 
   it("yabancı siparişe itiraz açamaz", async () => {
