@@ -42,7 +42,12 @@ import {
   assertProviderAction,
   isAdminActor,
 } from "@/lib/orders/orderAuth";
-import { assertCalendarWindow } from "@/lib/services/calendarService";
+import {
+  assertCalendarWindow,
+  buildDeliveryWindows,
+  computeDeliveryDay,
+  DELIVERY_HORIZON_DAYS,
+} from "@/lib/services/calendarService";
 import { laundryDeliveryStrategy } from "@/lib/fulfillment";
 import {
   canAddPhotos,
@@ -191,6 +196,7 @@ function toOrder(
     promisedDeliveryDate: row.promised_delivery_date ?? null,
     originalPromisedDate: row.original_promised_date ?? row.promised_delivery_date ?? null,
     delayCount: row.delay_count ?? 0,
+    expressRefund: row.express_refund ?? 0,
     cancelNote: row.cancel_note ?? null,
     canCustomerCancel: canCancel(status, cancelCtx),
     delayFreeCancel: isDelayFreeCancel(status, cancelCtx),
@@ -254,25 +260,66 @@ function validateDrop(provider: NonNullable<ReturnType<typeof getProvider>>, inp
   }
 }
 
+/**
+ * Alım penceresi takvimde seçilebilir olmalı; teslim gününü sistem hesaplar (BR-017).
+ * Teslim pencereleri kapasiteden bağımsızdır; acilde bitiş ≤ alım başlangıcı + 24 sa.
+ * Dönen değer: sistemin hesapladığı teslim günü.
+ */
 function validateWindows(
   providerId: string,
   input: CreateOrderInput,
-  minDeliveryDate: string,
+  addons: OrderAddonLine[],
   express = false,
-) {
+): string {
   const now = new Date();
   try {
     assertCalendarWindow(providerId, input.pickup, now, express);
-    assertCalendarWindow(providerId, input.delivery, now, false);
   } catch {
     throw new ApiError(400, "Seçilen pencere müsait değil.", "VALIDATION_ERROR");
-  }
-  if (input.delivery.date < minDeliveryDate) {
-    throw new ApiError(400, "Teslim penceresi işlem süresinden önce olamaz.", "VALIDATION_ERROR");
   }
   if (input.delivery.date < input.pickup.date) {
     throw new ApiError(400, "Teslim alımdan önce teslim olamaz.", "VALIDATION_ERROR");
   }
+  const day = computeDeliveryDay(
+    providerId,
+    {
+      pickupDate: input.pickup.date,
+      windowStart: input.pickup.windowStart,
+      windowEnd: input.pickup.windowEnd,
+      packageId: input.packageId ?? "tam",
+      size: input.size,
+      addons,
+      express,
+    },
+    now,
+  );
+  if (!day.ok) {
+    throw new ApiError(400, day.reason, express ? "EXPRESS_NO_DELIVERY_WINDOW" : "NO_DELIVERY_WINDOW");
+  }
+  const same = (w: { date: string; start: string; end: string }) =>
+    w.date === input.delivery.date &&
+    w.start === input.delivery.windowStart &&
+    w.end === input.delivery.windowEnd;
+  if (express) {
+    if (!day.windows.some(same)) {
+      throw new ApiError(
+        400,
+        "Acil teslim penceresi alımdan sonraki 24 saat içinde bitmeli.",
+        "EXPRESS_NO_DELIVERY_WINDOW",
+      );
+    }
+    return day.deliveryDate;
+  }
+  if (input.delivery.date < day.deliveryDate) {
+    throw new ApiError(400, "Teslim penceresi işlem süresinden önce olamaz.", "VALIDATION_ERROR");
+  }
+  const open = buildDeliveryWindows(providerId, day.deliveryDate, DELIVERY_HORIZON_DAYS, now)
+    .flatMap((d) => d.windows)
+    .some(same);
+  if (!open) {
+    throw new ApiError(400, "Seçilen teslim penceresi müsait değil.", "VALIDATION_ERROR");
+  }
+  return day.deliveryDate;
 }
 
 function insertPendingOrder(args: {
@@ -429,7 +476,7 @@ function createLaundryOrder(input: CreateOrderInput, userId: string, provider: N
   if (!plan) {
     throw new ApiError(409, "Bu tarihlerde kapasite uygun değil.", "CAPACITY");
   }
-  validateWindows(provider.id, input, plan.deliveryDate, express);
+  const deliveryDate = validateWindows(provider.id, input, addons, express);
   const quote = quotePreview;
   assertCanServeOrder(provider.id, quote.machineUnits);
   const slot = windowLabel(input.pickup.date, input.pickup.windowStart, input.pickup.windowEnd);
@@ -453,7 +500,7 @@ function createLaundryOrder(input: CreateOrderInput, userId: string, provider: N
     note: (input.note ?? "").trim().slice(0, 500),
     quote,
     userId,
-    estimatedDeliveryDate: plan.deliveryDate,
+    estimatedDeliveryDate: deliveryDate,
     respondBy,
   });
   const order = getOrder(id)!;
@@ -643,9 +690,15 @@ export function applyOrderAction(
     return applyStatus(id, user, "accepted", undefined, undefined, {
       inTx: (now) => {
         const { schedule, allocations } = reserveOrderCapacity(row.provider_id, line);
+        // Söz verilen gün: plan günü, müşteri daha geç teslim penceresi seçtiyse o gün.
+        const deliveryAppt = getAppointment(row.id, "delivery");
+        const promised =
+          deliveryAppt?.date && deliveryAppt.date > schedule.deliveryDate
+            ? deliveryAppt.date
+            : schedule.deliveryDate;
         updateOrderCapacityCommit({
           id,
-          promisedDeliveryDate: schedule.deliveryDate,
+          promisedDeliveryDate: promised,
           allocationsJson: JSON.stringify(allocations),
           updatedAt: now,
           setOriginal: true,
