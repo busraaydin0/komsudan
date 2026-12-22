@@ -25,11 +25,13 @@ import {
   doorStage,
   formatDayTr,
   formatMachines,
+  formatSlotTr,
   formatWindowTr,
   hasPhotoKind,
   lastPhotoId,
   paymentLabel,
   providerNextStep,
+  remainingDelayDays,
   respondCountdown,
 } from "@/lib/laundry/providerOrderView";
 import { isoDateInIstanbul } from "@/lib/capacity/istanbul";
@@ -96,6 +98,7 @@ export function ProviderOrderCard({
   const [delayOpen, setDelayOpen] = useState(false);
   const [delayHours, setDelayHours] = useState<number>(24);
   const [delayReason, setDelayReason] = useState("");
+  const [delayDone, setDelayDone] = useState("");
   const [unread, setUnread] = useState(0);
   const [detail, setDetail] = useState<Order | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -124,7 +127,11 @@ export function ProviderOrderCard({
   // O15: kapı kontrolü pencere başlamadan kapalı (sunucu da reddeder); kodsuz teslim teslim gününden önce yok.
   const doorLocked = Boolean(order.pickupOpensAt) && now < Date.parse(order.pickupOpensAt!);
   const codelessLocked = Boolean(order.delivery?.date) && isoDateInIstanbul(new Date(now)) < order.delivery!.date;
-  const canDelay = isProvider && DELAYABLE.has(st) && !order.express && !order.adminHold;
+  const delayDaysLeft = remainingDelayDays(
+    order.originalPromisedDate,
+    order.promisedDeliveryDate ?? order.estimatedDeliveryDate,
+  );
+  const canDelay = isProvider && DELAYABLE.has(st) && !order.express && !order.adminHold && delayDaysLeft > 0;
   const needsRejectReason = st === "accepted";
   const heldAmount = order.payment?.amount;
 
@@ -217,9 +224,10 @@ export function ProviderOrderCard({
     setBusy("delay");
     setErr("");
     try {
-      await postOrderDelay(order.id, delayHours, delayReason);
+      await postOrderDelay(order.id, Math.min(delayHours, delayDaysLeft * 24), delayReason);
       setDelayOpen(false);
       setDelayReason("");
+      setDelayDone("Teslim ertelendi; müşteriye bildirildi.");
       await refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Erteleme kaydedilemedi.");
@@ -268,7 +276,7 @@ export function ProviderOrderCard({
         {pack ? ` · ${pack.title}` : ""}
       </p>
       <div className="mt-1 space-y-0.5 text-sm text-[var(--muted)]">
-        <p>Alım: {order.pickup ? formatWindowTr(order.pickup) : order.slot}</p>
+        <p>Alım: {order.pickup ? formatWindowTr(order.pickup) : formatSlotTr(order.slot)}</p>
         {(order.delivery || promised) && (
           <p>
             Teslim:{" "}
@@ -299,7 +307,8 @@ export function ProviderOrderCard({
         {order.priceChange === "pending" && heldAmount && heldAmount !== order.total ? (
           <span className="mr-1 text-[var(--muted)] line-through">{tl(heldAmount)}</span>
         ) : null}
-        {tl(order.total)} · Net kazancın {tl(order.total - order.commission)}
+        {tl(order.total)}
+        {st === "cancelled" || st === "rejected" ? "" : ` · Net kazancın ${tl(order.total - order.commission)}`}
         {pay ? ` · ${pay}` : ""}
       </p>
       {nextStep && (
@@ -554,7 +563,11 @@ export function ProviderOrderCard({
       {canDelay && !delayOpen && (
         <button
           type="button"
-          onClick={() => setDelayOpen(true)}
+          onClick={() => {
+            setDelayDone("");
+            setDelayHours((h) => Math.min(h, delayDaysLeft * 24));
+            setDelayOpen(true);
+          }}
           className="k-press mt-3 text-xs text-[var(--muted)] underline underline-offset-2"
         >
           Teslimi ertele
@@ -566,10 +579,11 @@ export function ProviderOrderCard({
           <p className="mt-1 text-[11px] text-[var(--muted)]">
             Toplam erteleme ilk söz verilen günden
             {order.originalPromisedDate ?? promised ? ` (${formatDayTr((order.originalPromisedDate ?? promised)!)})` : ""} en
-            fazla 72 saat. Müşteriye bildirilir; çamaşır alınmadıysa ücretsiz iptal hakkı doğar.
+            fazla 72 saat; kalan hakkın {delayDaysLeft} gün. Müşteriye bildirilir; çamaşır alınmadıysa ücretsiz iptal
+            hakkı doğar.
           </p>
           <div className="mt-2 flex gap-1.5" role="group" aria-label="Erteleme süresi">
-            {DELAY_OPTIONS.map((h) => (
+            {DELAY_OPTIONS.filter((h) => h <= delayDaysLeft * 24).map((h) => (
               <button
                 key={h}
                 type="button"
@@ -610,6 +624,10 @@ export function ProviderOrderCard({
           </div>
         </div>
       )}
+      {delayDone && !delayOpen ? <p className="k-rise mt-2 text-xs text-[var(--teal)]">{delayDone}</p> : null}
+      {isProvider && DELAYABLE.has(st) && !order.express && !order.adminHold && order.delayCount > 0 && delayDaysLeft === 0 ? (
+        <p className="mt-3 text-[11px] text-[var(--muted)]">Erteleme hakkı doldu (ilk sözden en fazla 3 gün).</p>
+      ) : null}
       {st === "admin_pending" && order.adminHold && (
         <p className="mt-3 text-xs text-[var(--clay)]">Kodsuz teslim inceleniyor; müşteri itiraz süresi açık.</p>
       )}

@@ -47,6 +47,8 @@ export type OrderRow = {
   cancel_note: string | null;
   /** Müşterinin kapı adresi (bina / daire / kapı notu); 0011. */
   door_address: string | null;
+  /** Son erteleme gerekçesi (0013). */
+  delay_reason?: string | null;
 };
 
 export type InsertOrderInput = {
@@ -337,7 +339,11 @@ export function updateOrderDelay(input: {
   delayCount: number;
   updatedAt: string;
   cancelFreeHours?: number;
+  reason?: string;
 }) {
+  if (input.reason != null) {
+    db().prepare(`UPDATE orders SET delay_reason = ? WHERE id = ?`).run(input.reason, input.id);
+  }
   if (input.cancelFreeHours != null) {
     db()
       .prepare(

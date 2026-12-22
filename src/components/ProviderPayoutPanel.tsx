@@ -88,8 +88,9 @@ export function ProviderPayoutPanel({ refreshKey = 0 }: { refreshKey?: number })
         </div>
       </dl>
       <p className="mt-2 text-xs text-[var(--muted)]">
-        Teslimde net kazanç bekleyene düşer; {waitLabel(wallet?.pendingWaitMs)} sonra kullanılabilir olur. Çekim
-        yalnız kullanılabilir tutardan.
+        Teslimde net kazanç bekleyene düşer; {waitLabel(wallet?.pendingWaitMs)} sonra kullanılabilir olur. Tek
+        cüzdan: kullanılabilir tutar, müşteri olarak yüklediğin bakiyeyi de içerir. Çekim yalnız kullanılabilir
+        tutardan.
       </p>
 
       <button

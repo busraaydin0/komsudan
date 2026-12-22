@@ -8,6 +8,7 @@ import {
   deleteMyAccount,
   deleteMyPhoto,
   fetchMyPhotos,
+  fetchDeletionBlock,
   fetchWallet,
   logoutSession,
   markAllNotificationsRead,
@@ -156,6 +157,8 @@ export function AccountScreen({
   const [deleteBalance, setDeleteBalance] = useState<number | null>(null);
   const [forfeit, setForfeit] = useState(false);
   const [withdrawForDelete, setWithdrawForDelete] = useState(false);
+  const [deleteWithdrawn, setDeleteWithdrawn] = useState(0);
+  const [deleteBlock, setDeleteBlock] = useState<string | null>(null);
   const { notifications, unread, reload: reloadInbox } = useNotifications();
   const [inboxBusy, setInboxBusy] = useState(false);
   const router = useRouter();
@@ -295,8 +298,11 @@ export function AccountScreen({
     setForfeit(false);
     setWithdrawForDelete(false);
     setConfirmDelete(true);
+    setDeleteBlock(null);
     try {
-      setDeleteBalance((await fetchWallet()).wallet.balance);
+      const [wallet, block] = await Promise.all([fetchWallet(), fetchDeletionBlock().catch(() => null)]);
+      setDeleteBlock(block);
+      setDeleteBalance(wallet.wallet.balance);
     } catch {
       setDeleteBalance(null);
     }
@@ -552,6 +558,10 @@ export function AccountScreen({
             <div className="space-y-3">
               {deleteBalance === null ? (
                 <div className="k-skel h-10 rounded-2xl" />
+              ) : deleteBlock ? (
+                <p role="alert" className="rounded-2xl bg-[var(--sand)] p-3 text-sm ring-1 ring-[var(--line)]">
+                  {deleteBlock}
+                </p>
               ) : hasBalance ? (
                 <div className="rounded-2xl bg-[var(--sand)] p-3 text-sm ring-1 ring-[var(--line)]">
                   <p className="font-medium">Cüzdanında {tl(deleteBalance)} kullanılabilir bakiye var.</p>
@@ -561,7 +571,10 @@ export function AccountScreen({
                   {withdrawForDelete ? (
                     <WithdrawForm
                       balance={deleteBalance}
-                      onDone={(data) => setDeleteBalance(data.wallet.balance)}
+                      onDone={(data) => {
+                        setDeleteWithdrawn(deleteBalance - data.wallet.balance);
+                        setDeleteBalance(data.wallet.balance);
+                      }}
                     />
                   ) : (
                     <button
@@ -583,6 +596,12 @@ export function AccountScreen({
                   </label>
                 </div>
               ) : null}
+              {deleteWithdrawn > 0 && !hasBalance ? (
+                <p className="text-sm text-[var(--teal)]" role="status">
+                  {tl(deleteWithdrawn)} hesabına gönderildi (simülasyon). Bakiyen sıfır; hesabını silebilirsin.
+                </p>
+              ) : null}
+              {deleteBlock ? null : (
               <button
                 type="button"
                 disabled={deleteBusy || deleteBalance === null || (hasBalance && !forfeit)}
@@ -591,6 +610,7 @@ export function AccountScreen({
               >
                 {deleteBusy ? "Siliniyor…" : "Evet, hesabımı kalıcı olarak sil"}
               </button>
+              )}
               <button
                 type="button"
                 disabled={deleteBusy}

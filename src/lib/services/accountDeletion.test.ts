@@ -5,7 +5,7 @@ import { insertOrderRow } from "@/lib/db/orders";
 import { ensureProviderPriceGrid } from "@/lib/db/providerPrices";
 import { ApiError } from "@/lib/errors";
 import type { OrderStatusId } from "@/lib/status";
-import { deleteAccount, loadUser, requestOtp, updateProfile, verifyIdentity, verifyOtp } from "./authService";
+import { deleteAccount, deletionBlockReason, loadUser, requestOtp, updateProfile, verifyIdentity, verifyOtp } from "./authService";
 import { listOrdersFor } from "./orderService";
 import { getWallet, topupWallet } from "./walletService";
 import { ensureLaundryOffer } from "./providerService";
@@ -85,6 +85,8 @@ describe("hesap silme = anonimleştirme", () => {
     seedOrder("ord-del-open", u.id, "washing");
     expectBusy(() => deleteAccount(u));
     expect(loadUser(u.id)).not.toBeNull();
+    // Y-N15: silme ekranı açılırken engel önceden söylenir.
+    expect(deletionBlockReason(u)).toMatch(/Açık siparişin/);
   });
 
   it("rezerv veya bekleyen bakiye varken 409 ACCOUNT_BUSY", async () => {
@@ -112,12 +114,15 @@ describe("hesap silme: bakiye ve hizmet veren (Y8/Y9)", () => {
       expect((e as Error).message).toContain("₺250");
     }
     expect(loadUser(u.id)).not.toBeNull();
+    // Kullanılabilir bakiye engel değil (ekranda çek / vazgeç var).
+    expect(deletionBlockReason(u)).toBeNull();
     deleteAccount(u, { forfeitBalance: true });
     expect(loadUser(u.id)).toBeNull();
   });
 
   it("davetli pilot veren silinemez; uygulamada kaydolan veren silinir ve haritadan düşer", async () => {
     expect(() => deleteAccount(loadUser("elif")!)).toThrow(expect.objectContaining({ code: "ACCOUNT_LOCKED" }));
+    expect(deletionBlockReason(loadUser("elif")!)).toMatch(/pilot/);
 
     const u = await login("5550007107");
     ensureLaundryOffer(verifyIdentity(u, "Deniz Kaya"), {

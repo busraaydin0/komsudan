@@ -522,9 +522,10 @@ export async function postPasskey(credentialId: string, assert = false) {
 export async function postDeviceSms(code?: string) {
   return unwrapEnvelope(
     await readJson<{
-      data?: { sms?: string; demoCode?: string; account?: Account };
+      data?: { sms?: string; demoCode?: string; account?: Account; resendInSec?: number };
       sms?: string;
       demoCode?: string;
+      resendInSec?: number;
       account?: Account;
     }>(
       await fetch("/api/auth/device-sms", {
@@ -538,6 +539,14 @@ export async function postDeviceSms(code?: string) {
 
 export async function logoutSession() {
   await readJson<{ ok: boolean }>(await fetch("/api/auth/session", { method: "DELETE" }));
+}
+
+/** Y-N15: hesap silme engeli (pilot veren, açık iş, bekleyen tutar); yoksa null. */
+export async function fetchDeletionBlock(): Promise<string | null> {
+  const data = unwrapEnvelope(
+    await readJson<{ data?: { deletionBlock?: string | null }; deletionBlock?: string | null }>(await fetch("/api/me")),
+  );
+  return data.deletionBlock ?? null;
 }
 
 export async function deleteMyAccount(opts: { forfeitBalance?: boolean } = {}) {

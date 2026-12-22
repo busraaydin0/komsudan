@@ -5,6 +5,7 @@ import { fetchWallet, postWalletTopup } from "@/lib/api";
 import { tl } from "@/lib/pricing";
 import type { WalletActivity, WalletSnapshot } from "@/lib/types";
 import { TOPUP_METHODS, TOPUP_PRESETS } from "@/lib/walletMethods";
+import { WithdrawForm } from "@/components/WithdrawForm";
 
 /**
  * O1: liste "kullanılabilir bakiye"ye etkisine göre okunur. Rezervden tahsil ve bekleyen kazanç
@@ -39,6 +40,7 @@ export function WalletPanel() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
 
   const load = useCallback(async () => {
     const data = await fetchWallet();
@@ -154,6 +156,35 @@ export function WalletPanel() {
       >
         {busy ? "Yükleniyor…" : "Bakiyeyi yükle"}
       </button>
+
+      {/* Y-N9: müşteri de hesabını silmeden kullanılabilir bakiyesini çekebilir. */}
+      {wallet && wallet.balance > 0 ? (
+        <>
+          <button
+            type="button"
+            aria-expanded={withdrawOpen}
+            onClick={() => setWithdrawOpen((v) => !v)}
+            className="k-press mt-3 flex w-full items-center justify-between rounded-2xl px-3 py-2.5 text-sm ring-1 ring-[var(--line)]"
+          >
+            Bakiyeyi çek
+            <span className="text-xs text-[var(--muted)]">{withdrawOpen ? "Kapat" : "Aç"}</span>
+          </button>
+          {withdrawOpen ? (
+            <WithdrawForm
+              balance={wallet.balance}
+              onDone={(data) => {
+                const sent = wallet.balance - data.wallet.balance;
+                setWallet(data.wallet);
+                setActivity(data.activity);
+                if (data.wallet.balance <= 0) {
+                  setWithdrawOpen(false);
+                  setOk(`${tl(sent)} hesabına gönderildi (simülasyon; gerçek para aktarılmaz).`);
+                }
+              }}
+            />
+          ) : null}
+        </>
+      ) : null}
 
       {activity.length > 0 ? (
         <>

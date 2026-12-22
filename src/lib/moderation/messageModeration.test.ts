@@ -82,7 +82,7 @@ describe("mesaj moderasyonu", () => {
     expect(verdict("instagramdan ekle beni")).toBe("block");
     expect(verdict("wtsp den bak")).toBe("warn");
     expect(verdict("WhatsApp kullanmıyorum, burada konuşalım")).toBe("warn");
-    expect(verdict("IBAN atayım")).toBe("warn");
+    expect(verdict("IBAN atayım")).toBe("block");
   });
 
   it("ayırıcılı telefon ve gizlenmiş e-posta block", () => {
@@ -100,5 +100,56 @@ describe("mesaj moderasyonu", () => {
     expect(verdict("Kapı no 12, 3. kat")).toBe("allow");
     expect(verdict("Saat ikide gelir misin, at gibi koştum")).toBe("allow");
     expect(verdict("Bir iki gün sürebilir, ararsan haber veririm")).toBe("allow");
+  });
+
+  it("uygulama dışı ödeme teklifi block (O14)", () => {
+    for (const s of [
+      "elden nakit öderim",
+      "Parayı elden veririm",
+      "Siparişi uygulama dışında nakit yapalım mı?",
+      "Uygulamanın dışından halledelim",
+      "Sana 50 lira fazladan vereyim",
+      "fazladan vereyim, hızlı olsun",
+      "20 tl bahşiş",
+      "iban yolla",
+      "IBAN'ını gönderir misin",
+      "havale yaparım",
+      "nakit vereyim",
+    ]) {
+      expect(moderateMessage(s), s).toEqual({ decision: "block", reason: "off_platform" });
+      expect(blockedCopy(moderateMessage(s).reason)).toMatch(/ödeme/);
+    }
+  });
+
+  it("iletişim bilgisi isteme ve yazıyla 05 önekli numara block (O14)", () => {
+    for (const s of ["numaranı ver", "Telefonunu yazar mısın", "numaran ne", "Telefonum sıfır beş yüz otuz iki", "0 beş üç iki"]) {
+      expect(moderateMessage(s), s).toEqual({ decision: "block", reason: "contact" });
+    }
+  });
+
+  it("yaygın hakaretler block (O14)", () => {
+    for (const s of ["salak", "Sen salaksın", "mal mısın", "MAL MISIN SEN", "malın teki", "aptal", "geri zekalı", "dangalak"]) {
+      expect(hasProfanity(s), s).toBe(true);
+    }
+  });
+
+  it("O14 yanlış pozitif yok: malzeme, kalem, elden teslim, kapı numarası", () => {
+    for (const s of [
+      "Malzeme listesi hazır, kalem de getir",
+      "Mal teslim alındı, teşekkürler",
+      "Normal yıkama yeter",
+      "Çamaşırı elden teslim alırım, kapıda olurum",
+      "Kapı numaranı yazar mısın?",
+      "Daire numaranı ver lütfen",
+      "Ekstra ücret var mı?",
+      "Uygulamadan ödedim, bakiyem yeterli",
+      "Sepetin üstüne atarım",
+      "Fazladan bir yorgan da vereyim mi?",
+      "Selam İsmail Bey, salı günü uygun",
+      "Nakit yok, bakiye yükledim",
+      "beş gün sonra, sıfır sorun",
+    ]) {
+      expect(verdict(s), s).toBe("allow");
+    }
   });
 });

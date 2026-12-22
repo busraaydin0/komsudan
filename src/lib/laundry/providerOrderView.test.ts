@@ -4,6 +4,8 @@ import {
   doorStage,
   formatDayTr,
   formatMachines,
+  formatSlotTr,
+  remainingDelayDays,
   formatWindowTr,
   hasPhotoKind,
   lastPhotoId,
@@ -103,5 +105,23 @@ describe("kapı aşaması ve sıradaki adım (04-O4)", () => {
     expect(providerNextStep({ ...base, status: "dropped_off" })).toBe("Yıkamaya başlayınca bas");
     expect(providerNextStep({ ...base, status: "ready" })).toBe("Teslimde fotoğraf + kod");
     expect(providerNextStep({ ...base, status: "completed" })).toBeNull();
+  });
+});
+
+describe("formatSlotTr (Y-N13)", () => {
+  it("ISO tarihli slotu Türkçe güne çevirir, eski metni korur", () => {
+    expect(formatSlotTr("2026-12-22 15:00–18:00")).toBe(`${formatDayTr("2026-12-22")} 15:00–18:00`);
+    expect(formatSlotTr("2026-12-22 15:00–18:00")).not.toContain("2026");
+    expect(formatSlotTr("Bugün 18:00–19:00")).toBe("Bugün 18:00–19:00");
+  });
+});
+
+describe("remainingDelayDays (Y-N7)", () => {
+  it("ilk sözden itibaren 3 günlük hakkı düşer", () => {
+    expect(remainingDelayDays(null, "2026-12-25")).toBe(3);
+    expect(remainingDelayDays("2026-12-25", "2026-12-26")).toBe(2);
+    expect(remainingDelayDays("2026-12-25", "2026-12-28")).toBe(0);
+    expect(remainingDelayDays("2026-12-30", "2027-01-01")).toBe(1);
+    expect(remainingDelayDays(null, null)).toBe(0);
   });
 });

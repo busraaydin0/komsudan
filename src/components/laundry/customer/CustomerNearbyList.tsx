@@ -5,7 +5,8 @@ import { providerLoadDisplay } from "@/lib/capacity/display";
 import { dryingListLabel } from "@/lib/drying";
 import { formatKm } from "@/lib/geo";
 import { listPriceTag } from "@/lib/laundry/customerUi";
-import { NEARBY_SORTS, sortNearby, type NearbySort } from "@/lib/laundry/nearbySort";
+import { comparisonPackage, NEARBY_SORTS, sortNearby, type NearbySort } from "@/lib/laundry/nearbySort";
+import { PACKAGE_SHORT_LABELS } from "@/lib/laundry/packages";
 import { trustLabel } from "@/lib/laundry/pilot";
 import { Avatar } from "@/components/Avatar";
 import type { Provider } from "@/lib/types";
@@ -41,6 +42,11 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
 }) {
   const [sort, setSort] = useState<NearbySort>("near");
   const sorted = useMemo(() => sortNearby(ranked, sort), [ranked, sort]);
+  // O9: fiyat sıralamasında kartlar aynı paketin fiyatını ve teslim gününü gösterir.
+  const pricePkg = useMemo(
+    () => (sort === "priceLow" || sort === "priceHigh" ? comparisonPackage(ranked) : null),
+    [ranked, sort],
+  );
 
   function pickSort(id: NearbySort) {
     setSort(id);
@@ -85,6 +91,12 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
           </button>
         ))}
       </div>
+      {pricePkg ? (
+        <p className="-mt-1 mb-3 text-[11px] text-[var(--muted)]">
+          Fiyatlar aynı pakette karşılaştırılıyor: orta boy · {PACKAGE_SHORT_LABELS[pricePkg]}. Bu paketi sunmayanlar
+          sonda.
+        </p>
+      ) : null}
       {activeFilters.length > 0 && onClearFilters ? (
         <div className="mb-3 flex flex-wrap items-center gap-1.5 text-xs" aria-label="Açık filtreler">
           <span className="text-[var(--muted)]">Filtre:</span>
@@ -135,7 +147,7 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
       ) : (
         <ul className="space-y-2">
           {sorted.map(({ p, km }, i) => {
-            const loadMeta = providerLoadDisplay(p);
+            const loadMeta = providerLoadDisplay(p, pricePkg ?? undefined);
             const tone = loadMeta.tone;
             const load = loadMeta.loadLabel;
             const tag =
@@ -190,7 +202,7 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
                         <span className="text-xs font-medium text-[var(--teal)]">Yeni komşu</span>
                       )}
                     </span>
-                    <span className="block max-w-[9rem] text-xs text-[var(--muted)]">{listPriceTag(p)}</span>
+                    <span className="block max-w-[9rem] text-xs text-[var(--muted)]">{listPriceTag(p, pricePkg ?? undefined)}</span>
                   </span>
                 </button>
               </li>

@@ -47,6 +47,8 @@ export function WithdrawForm({
         : null;
   const destFilled = method === "iban" ? Boolean(iban.trim() && holder.trim()) : Boolean(papara.trim());
   const ready = !amountError && !destError && destFilled;
+  /** Y-N9: yazılan tutar hatalıysa buton o tutarı gösterir ve kapalı kalır; sessizce "tümünü çek"e dönmez. */
+  const customBad = Boolean(custom.trim()) && Boolean(amountError);
 
   async function submit() {
     setErr("");
@@ -159,11 +161,17 @@ export function WithdrawForm({
       {ok ? <p className="mt-2 text-sm text-[var(--teal)]">{ok}</p> : null}
       <button
         type="button"
-        disabled={busy || balance <= 0}
+        disabled={busy || balance <= 0 || customBad}
         onClick={() => void submit()}
         className="k-press mt-3 w-full rounded-2xl bg-[var(--ink)] py-3 text-sm text-[var(--paper)] disabled:opacity-50"
       >
-        {busy ? "Gönderiliyor…" : balance <= 0 ? "Çekilebilir bakiye yok" : `Çek · ${tl(amountError ? balance : amount)}`}
+        {busy
+          ? "Gönderiliyor…"
+          : balance <= 0
+            ? "Çekilebilir bakiye yok"
+            : customBad
+              ? "Tutarı düzelt"
+              : `Çek · ${tl(amount)}`}
       </button>
     </div>
   );

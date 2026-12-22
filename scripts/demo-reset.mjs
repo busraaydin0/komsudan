@@ -20,14 +20,19 @@ fs.mkdirSync(backups, { recursive: true });
 
 const yesWipe = process.argv.includes("--yes-wipe");
 
-/** Demo/seed hesapları 53211… ile başlar; dışındaki her satır gerçek (veya silinmiş) kullanıcıdır. */
+/** Demo/seed hesapları 53211… ile başlar; dışındaki silinmemiş her satır gerçek kullanıcıdır. */
 function countRealUsers() {
   if (!fs.existsSync(dbPath)) return 0;
   const conn = new Database(dbPath, { readonly: true, fileMustExist: true });
   try {
     const hasUsers = conn.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
     if (!hasUsers) return 0;
-    return conn.prepare("SELECT COUNT(*) AS n FROM users WHERE phone NOT LIKE '53211%'").get().n;
+    // Silinmiş (anonimleştirilmiş, deleted_at dolu) hesaplar korunacak gerçek kullanıcı sayılmaz.
+    const hasDeletedAt = conn
+      .prepare("SELECT 1 FROM pragma_table_info('users') WHERE name = 'deleted_at'")
+      .get();
+    const live = hasDeletedAt ? " AND deleted_at IS NULL" : "";
+    return conn.prepare(`SELECT COUNT(*) AS n FROM users WHERE phone NOT LIKE '53211%'${live}`).get().n;
   } finally {
     conn.close();
   }

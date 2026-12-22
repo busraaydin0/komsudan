@@ -67,6 +67,7 @@ function foldWord(w: string): string {
 export function hasSpelledNumber(body: string): boolean {
   let digits = 0;
   let words = 0;
+  let head = "";
   for (const raw of body.split(/[\s,.;:/-]+/)) {
     const w = foldWord(raw);
     if (!w) continue;
@@ -79,9 +80,13 @@ export function hasSpelledNumber(body: string): boolean {
     } else {
       digits = 0;
       words = 0;
+      head = "";
       continue;
     }
+    if (head.length < 12) head += `${w} `;
     if (digits >= 7 && words >= 1) return true;
+    // O14: "sıfır beş yüz otuz iki…" — TR cep öneki (05…) yazıyla başlıyorsa kısa parça da numaradır.
+    if (words >= 3 && /^(?:sifir|0) (?:bes|5)/.test(head)) return true;
   }
   return false;
 }

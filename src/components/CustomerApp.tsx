@@ -33,7 +33,7 @@ import { CustomerNearbyList } from "@/components/laundry/customer/CustomerNearby
 import { CustomerProviderSheet } from "@/components/laundry/customer/CustomerProviderSheet";
 import { CustomerCheckoutSheet } from "@/components/laundry/customer/CustomerCheckoutSheet";
 import { CustomerOrderTrack } from "@/components/laundry/customer/CustomerOrderTrack";
-import { deliveryWindowStillOpen } from "@/components/AppointmentCalendar";
+import { deliveryWindowStillOpen, pickupWindowStillOpen } from "@/components/AppointmentCalendar";
 import type { LngLat, MapMode, AppointmentWindow, Order, PackageId } from "@/lib/types";
 
 const MapCanvas = dynamic(() => import("./MapCanvas").then((m) => m.MapCanvas), {
@@ -110,6 +110,10 @@ export function CustomerApp({
   }, [hello]);
   const [sheet, setSheet] = useState<Sheet>("list");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
   const [pkg, setPkg] = useState<PackageId>("tam");
   const [size, setSize] = useState<LaundrySize>("orta");
   const [addons, setAddons] = useState<OrderAddonLine[]>([]);
@@ -131,6 +135,8 @@ export function CustomerApp({
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
   /** Yeni verilen / bildirimden açılan sipariş: poll'da varsayılana yenilmez (03-K3). */
   const pendingFocus = useRef<string | null>(null);
+  /** O7: "Başka hizmet veren seç" → önceki alım/teslim penceresi, yeni verende de açıksa korunur. */
+  const carryWindows = useRef<{ pickup: AppointmentWindow; delivery: AppointmentWindow | null } | null>(null);
 
   const home = useMemo(
     () => (homeLat != null && homeLng != null ? { lat: homeLat, lng: homeLng } : null),
@@ -283,6 +289,24 @@ export function CustomerApp({
       setPickup(null);
       setDelivery(null);
       setScheduleStep("pickup");
+      const carry = carryWindows.current;
+      if (carry && carry.pickup.date >= isoDateInIstanbul(new Date())) {
+        const providerId = selected.id;
+        const nextPkg = selected.packages.some((x) => x.id === pkg) ? pkg : (selected.packages[0]?.id ?? "tam");
+        void (async () => {
+          const pickupOk = await pickupWindowStillOpen(providerId, carry.pickup, { units, express: false });
+          if (!pickupOk || selectedIdRef.current !== providerId) return;
+          setPickup(carry.pickup);
+          setScheduleStep("delivery");
+          if (!carry.delivery) return;
+          const deliveryOk = await deliveryWindowStillOpen(
+            providerId,
+            { pickup: carry.pickup, packageId: nextPkg, size, addons, express: false },
+            carry.delivery,
+          );
+          if (deliveryOk && selectedIdRef.current === providerId) setDelivery(carry.delivery);
+        })();
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
@@ -359,7 +383,8 @@ export function CustomerApp({
   }
 
   function pickOther(order: Order) {
-    // O7: paket/boy/ekler korunur; reddeden hizmet veren listede çıkmaz.
+    // O7: paket/boy/ekler ve (yeni verende hâlâ açıksa) alım/teslim penceresi korunur; reddeden listede çıkmaz.
+    carryWindows.current = order.pickup ? { pickup: order.pickup, delivery: order.delivery ?? null } : null;
     setPkg(order.packageId);
     setSize(order.confirmedSize ?? order.size);
     setAddons(order.addons);
@@ -407,6 +432,7 @@ export function CustomerApp({
       // Y2: checkout'taki acil anahtarı harita filtresini de açıyordu; sipariş sonrası liste filtresiz döner.
       setExpressWanted(false);
       setAvoidProviderId(null);
+      carryWindows.current = null;
       setSheet("track");
       onPlacedOrder?.();
     } catch (e) {
@@ -742,6 +768,7 @@ export function CustomerApp({
                   </div>
                 )}
                 <CustomerOrderTrack
+                key={active.id}
                 order={active}
                 provider={providers.find((p) => p.id === active.providerId)}
                 viewerId={viewerId}

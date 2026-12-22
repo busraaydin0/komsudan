@@ -255,6 +255,51 @@ export function notifyDisputeOpened(row: OrderRow) {
   });
 }
 
+/**
+ * Y-N1: itiraz kapandı. Kritik tür (tercihle kapatılamaz); iki tarafa da sonuç gider.
+ * `withdrawn`: açan geri çekti; `provider`/`customer`: süper admin kararı.
+ */
+export function notifyDisputeResolved(
+  row: OrderRow,
+  result: "withdrawn" | "provider" | "customer",
+  scope: "override" | "completed" | "ready",
+) {
+  const ref = orderRef(row);
+  if (result === "withdrawn") {
+    pushTo(row.provider_id, {
+      orderId: row.id,
+      type: "dispute_resolved",
+      title: "İtiraz geri çekildi",
+      body: `${ref}: müşteri itirazını geri çekti.`,
+    });
+    return;
+  }
+  const customerBody =
+    scope === "override"
+      ? result === "provider"
+        ? `${ref}: yönetim hizmet verenin kodsuz teslimini onayladı; sipariş tamamlandı.`
+        : `${ref}: yönetim itirazını haklı buldu; kodsuz teslim iptal edildi, teslim kodunla yapılacak.`
+      : scope === "completed"
+        ? `${ref}: yönetim itirazını inceledi ve kapattı; bekletilen ödeme serbest bırakıldı.`
+        : `${ref}: yönetim itirazını inceledi ve kapattı.`;
+  const providerBody =
+    scope === "override"
+      ? result === "provider"
+        ? `${ref}: yönetim kodsuz teslimini onayladı; kazancın bakiyene işlenecek.`
+        : `${ref}: yönetim müşteriyi haklı buldu; teslimi müşterinin kodunu girerek tamamla.`
+      : scope === "completed"
+        ? `${ref}: yönetim itirazı kapattı; bekletilen kazancın serbest bırakıldı.`
+        : `${ref}: yönetim itirazı kapattı.`;
+  pushTo(row.user_id, { orderId: row.id, type: "dispute_resolved", title: "İtiraz sonuçlandı", body: customerBody });
+  pushTo(row.provider_id, { orderId: row.id, type: "dispute_resolved", title: "İtiraz sonuçlandı", body: providerBody });
+}
+
+/** Serbest metni tek noktayla bitirir ("geliyor." + "." → "geliyor."). */
+function sentence(text: string): string {
+  const t = text.trim();
+  return /[.!?…]$/.test(t) ? t : `${t}.`;
+}
+
 export function notifyOrderDelayed(row: OrderRow, nextDate: string, reason: string) {
   const label = formatDeliveryDayTr(nextDate);
   // BR-019: çamaşır henüz kapıdan alınmadıysa (accepted) ücretsiz iptal açık; sonrası için vaat etme.
@@ -262,8 +307,8 @@ export function notifyOrderDelayed(row: OrderRow, nextDate: string, reason: stri
   pushTo(row.user_id, {
     orderId: row.id,
     type: "order_delayed",
-    title: "Teslim tarihi güncellendi",
-    body: `${orderRef(row)} · yeni teslim: ${label}. Gerekçe: ${reason.slice(0, 120)}.${freeCancel}`,
+    title: "Teslim ertelendi",
+    body: `${orderRef(row)} · yeni teslim: ${label}. Gerekçe: ${sentence(reason.slice(0, 120))}${freeCancel}`,
   });
 }
 

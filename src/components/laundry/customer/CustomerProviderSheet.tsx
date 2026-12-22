@@ -30,7 +30,7 @@ export function CustomerProviderSheet({
   onNext: () => void;
   onBlocked?: () => void;
 }) {
-  const loadMeta = providerLoadDisplay(p);
+  const loadMeta = providerLoadDisplay(p, pkg);
   const tone = loadMeta.tone;
   const canNext = catalogOfferCount(p) > 0;
   return (

@@ -10,3 +10,10 @@ export const LAUNDRY_PACKAGES: ServicePackage[] = [
   { id: "katlama", title: "Yıkama + katlama", blurb: "Düzenli katlanmış teslim", pricePerPiece: 156 },
   { id: "tam", title: "Yıkama + ütü + katlama", blurb: "Tam paket", pricePerPiece: 216 },
 ];
+
+/** Kartta / etikette kısa paket adı ("₺108 / orta boy · sadece yıkama"). */
+export const PACKAGE_SHORT_LABELS: Record<LaundryPackageId, string> = {
+  yikama: "sadece yıkama",
+  katlama: "yıkama + katlama",
+  tam: "tam paket",
+};

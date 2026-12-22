@@ -39,7 +39,9 @@ export async function enablePasskey(credentialId: string): Promise<Account> {
 
 export async function requestDeviceLockSms() {
   const user = await requireAuth();
-  return authService.requestDeviceLockSms(user);
+  const res = authService.requestDeviceLockSms(user);
+  if (res.confirmed) return { account: toAccount(res.user) };
+  return { sms: res.sms, resendInSec: res.resendInSec, ...(res.demoCode ? { demoCode: res.demoCode } : {}) };
 }
 
 export async function enableSmsDeviceLock(code: string): Promise<Account> {

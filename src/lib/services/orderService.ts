@@ -1,3 +1,4 @@
+import { capitalizeNameTr } from "@/lib/validation/personName";
 import { randomUUID } from "node:crypto";
 import { assertNotBlocked } from "@/lib/services/blockService";
 import { generatePublicCode } from "@/lib/handoff/codegen";
@@ -131,7 +132,7 @@ function customerForProvider(row: OrderRow, viewer: AuthUser | undefined, lean: 
   const u = getUserById(row.user_id);
   if (!u) return {};
   return {
-    customerName: (u.full_name || u.name || "").trim() || null,
+    customerName: capitalizeNameTr(u.full_name || u.name || "") || null,
     customerNeighborhood: u.home_neighborhood?.trim() || null,
     // Adres yalnız iş sürerken: kapanmış siparişte veren adresi görmez.
     doorAddress: ADDRESS_VISIBLE.has(row.status) ? row.door_address?.trim() || null : null,
@@ -206,14 +207,23 @@ function toOrder(
     promisedDeliveryDate: row.promised_delivery_date ?? null,
     originalPromisedDate: row.original_promised_date ?? row.promised_delivery_date ?? null,
     delayCount: row.delay_count ?? 0,
+    delayReason: row.delay_reason ?? null,
     expressRefund: row.express_refund ?? 0,
     cancelNote: row.cancel_note ?? null,
     canCustomerCancel: canCancel(status, cancelCtx),
     delayFreeCancel: isDelayFreeCancel(status, cancelCtx),
     canProviderReject: canProviderReject(status, cancelCtx),
     dispute: lean ? null : disputeStateForOrder(row),
-    deliveryOverrideStatus: lean ? null : (getDeliveryOverrideByOrder(row.id)?.status ?? null),
+    ...overrideView(lean ? undefined : getDeliveryOverrideByOrder(row.id)),
     updatedAt: row.updated_at,
+  };
+}
+
+/** Kodsuz teslim talebi: durum + verenin gerekçesi (müşteri kartında itiraz kararı için görünür; Y-N6). */
+function overrideView(ov: { status: "pending" | "approved" | "rejected"; note: string } | undefined) {
+  return {
+    deliveryOverrideStatus: ov?.status ?? null,
+    deliveryOverrideNote: ov?.note?.trim() || null,
   };
 }
 

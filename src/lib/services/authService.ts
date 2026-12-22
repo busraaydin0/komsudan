@@ -24,7 +24,9 @@ import {
   insertRefresh,
   insertSession,
   insertUser,
+  latestConsumedOtpAt,
   latestOtp,
+  latestOtpCreatedAt,
   markIdentityVerified,
   anonymizeReviewsForUser,
   revokeRefresh,
@@ -248,18 +250,45 @@ export function enablePasskey(user: AuthUser, credentialId: string): AuthUser {
   return toAuthUser(setPasskey(user.id, id));
 }
 
+/** Girişte SMS kodu bu kadar yakın zamanda doğrulandıysa cihaz onayı için ikinci kod istenmez (O-N2). */
+export const DEVICE_SMS_REUSE_MS = 10 * 60_000;
+
+/** Aynı numaraya yeni kod için kalan bekleme (sn); 0 → hemen gönderilebilir. */
+export function otpCooldownSec(phone: string, nowMs = Date.now()): number {
+  const last = latestOtpCreatedAt(phone);
+  if (!last) return 0;
+  const left = Date.parse(last) + 60_000 - nowMs;
+  return left > 0 ? Math.ceil(left / 1000) : 0;
+}
+
+export type DeviceLockSmsResult =
+  | { confirmed: true; user: AuthUser }
+  | { confirmed: false; sms: string; demoCode?: string; resendInSec: number };
+
 /**
- * Yüz/parmak izi olmayan cihaz için yedek (O18): kayıtlı numaraya yeni SMS kodu gider.
- * Pilotta gerçek SMS sağlayıcısı yoksa kod yalnız OTP echo açıkken gösterilir.
+ * Yüz/parmak izi olmayan cihaz için yedek (O18).
+ * O-N2: girişteki SMS kodu son 10 dakikada bu numarada doğrulandıysa telefon sahipliği zaten kanıtlı;
+ * ikinci kod gönderilmez, cihaz doğrudan "SMS ile onaylı" olur (giriş kodunun dakika limitine takılmaz).
+ * Aksi halde kayıtlı numaraya yeni kod gider; bekleme süresi saniyeyle söylenir.
  */
-export function requestDeviceLockSms(user: AuthUser) {
+export function requestDeviceLockSms(user: AuthUser, nowMs = Date.now()): DeviceLockSmsResult {
   if (!user.identityVerified) throw new ApiError(403, "Önce kimliği doğrula.", "FORBIDDEN");
+  const verifiedAt = latestConsumedOtpAt(user.phone);
+  if (verifiedAt && nowMs - Date.parse(verifiedAt) < DEVICE_SMS_REUSE_MS) {
+    return { confirmed: true, user: toAuthUser(setPasskey(user.id, `sms-confirmed:${user.id}`)) };
+  }
+  const wait = otpCooldownSec(user.phone, nowMs);
+  if (wait > 0) {
+    throw new ApiError(429, `Yeni kod için ${wait} sn bekle.`, "OTP_RATE_LIMIT");
+  }
   const sent = requestOtp(user.phone);
   return {
+    confirmed: false,
     sms: sent.demoCode
       ? `Komşudan cihaz onay kodu: ${sent.demoCode} (SMS simülasyonu, gerçek SMS yok.)`
       : `Kod ${maskPhone(user.phone)} numarana gönderildi.`,
     demoCode: sent.demoCode,
+    resendInSec: 60,
   };
 }
 
@@ -307,6 +336,20 @@ export function assertDeletable(user: AuthUser, opts: { forfeitBalance?: boolean
       `Cüzdanında ₺${b.balance} kullanılabilir bakiye var. Önce Cüzdan › Para çek ile çek; ya da silerken bu tutardan vazgeçtiğini onayla.`,
       "ACCOUNT_HAS_BALANCE",
     );
+  }
+}
+
+/**
+ * Y-N15: silme ekranı açılırken "sil" butonundan önce gösterilecek engel (pilot veren, açık iş, bekleyen tutar).
+ * Kullanılabilir bakiye engel sayılmaz; o ekranda çek / vazgeç seçeneği var.
+ */
+export function deletionBlockReason(user: AuthUser): string | null {
+  getWallet(user.id);
+  try {
+    assertDeletable(user, { forfeitBalance: true });
+    return null;
+  } catch (e) {
+    return e instanceof ApiError ? e.message : null;
   }
 }
 

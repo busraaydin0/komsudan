@@ -13,6 +13,7 @@ import {
 import { addonQty, setAddonQty } from "@/lib/laundry/addonLines";
 import {
   ADDRESS_MAX,
+  ADDRESS_MIN,
   ADDON_KIND_LABELS,
   ADDON_VARIANT_LABELS,
   addonUnitPrice,
@@ -265,6 +266,11 @@ export function CustomerCheckoutSheet({
         className="mt-1 w-full resize-none rounded-2xl bg-[var(--paper)] px-3 py-2 text-sm ring-1 ring-[var(--line)] outline-none transition-[box-shadow] duration-200 focus:ring-[var(--teal)]"
         rows={2}
       />
+      {address.trim().length > 0 && address.trim().length < ADDRESS_MIN ? (
+        <p className="mt-1 text-xs text-[var(--clay)]">
+          Adres çok kısa: en az {ADDRESS_MIN} karakter yaz (sokak, bina, daire).
+        </p>
+      ) : null}
       <textarea
         value={note}
         onChange={(e) => onNote(e.target.value)}

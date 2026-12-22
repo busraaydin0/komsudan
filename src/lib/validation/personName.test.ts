@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizePersonName, personNameError, publicPersonName } from "./personName";
+import { capitalizeNameTr, normalizePersonName, personNameError, publicPersonName } from "./personName";
 
 describe("ad soyad doğrulama", () => {
   it("Türkçe adları kabul eder", () => {
@@ -24,5 +24,11 @@ describe("ad soyad doğrulama", () => {
     expect(publicPersonName("Elif Y.")).toBe("Elif Y.");
     expect(publicPersonName("Deniz İnce")).toBe("Deniz İ.");
     expect(publicPersonName("Mehmet")).toBe("Mehmet");
+    // Y-N8: Türkçe baş harf (i → İ, ı → I), tamamı büyük ad düzelir.
+    expect(publicPersonName("ayşe yılmaz")).toBe("Ayşe Y.");
+    expect(publicPersonName("ismail ılgaz")).toBe("İsmail I.");
+    expect(capitalizeNameTr("AYŞE NUR KAYA")).toBe("Ayşe Nur Kaya");
+    expect(capitalizeNameTr("zeynep ince-öztürk")).toBe("Zeynep İnce-Öztürk");
+    expect(capitalizeNameTr("Elif McDonald")).toBe("Elif McDonald");
   });
 });

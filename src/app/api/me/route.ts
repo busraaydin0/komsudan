@@ -2,7 +2,7 @@ import { fail, ok } from "@/lib/http/response";
 import { parseBody, meDeleteSchema, mePatchSchema } from "@/lib/validation/auth.schema";
 import { requireAuth } from "@/lib/auth/middleware";
 import { publicUser } from "@/lib/auth/types";
-import { updateProfile } from "@/lib/services/authService";
+import { deletionBlockReason, updateProfile } from "@/lib/services/authService";
 import { deleteMyAccount } from "@/lib/auth/routeAccount";
 
 export const dynamic = "force-dynamic";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   try {
     const user = await requireAuth(req);
-    return ok({ user: publicUser(user) });
+    return ok({ user: publicUser(user), deletionBlock: deletionBlockReason(user) });
   } catch (e) {
     return fail(e);
   }

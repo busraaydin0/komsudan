@@ -220,6 +220,7 @@ function capacitySummaryFromSettings(
 
   // En erken teslim: ilk SEÇİLEBİLİR alım penceresinden plan + teslim penceresine yuvarlama (01-Y6).
   let earliestDelivery: string | null = null;
+  let earliestByPackage: Record<PackageId, string | null> = { yikama: null, katlama: null, tam: null };
   for (const day of usage7) {
     const normalFree = Math.max(0, day.maxUnits - quota - day.usedUnits);
     if (normalFree <= 0) continue;
@@ -228,18 +229,29 @@ function capacitySummaryFromSettings(
       (w) => pickupInstantIso(day.date, w.start).getTime() >= nowMs + lead,
     );
     if (!open) continue;
-    const probe = computeSchedule(
-      settings,
-      usage90,
-      { packageId: "katlama", machineUnits: 2, hasHeavyAddon: false, pickupDate: day.date },
-      now,
-    );
-    if (!probe) break;
-    const pick = pickDeliveryDay({
-      baseDate: probe.deliveryDate,
-      days: deliveryCalendarFromSlots(slots, settings.workingDays, probe.deliveryDate, 14, now),
-    });
-    earliestDelivery = pick?.date ?? null;
+    // O9/D4: paket başına (yıkama ve katlama aynı süre; tam paket ütü yüzünden daha uzun).
+    const probeFor = (packageId: "katlama" | "tam") => {
+      const probe = computeSchedule(
+        settings,
+        usage90,
+        { packageId, machineUnits: 2, hasHeavyAddon: false, pickupDate: day.date },
+        now,
+      );
+      if (!probe) return null;
+      return (
+        pickDeliveryDay({
+          baseDate: probe.deliveryDate,
+          days: deliveryCalendarFromSlots(slots, settings.workingDays, probe.deliveryDate, 14, now),
+        })?.date ?? null
+      );
+    };
+    earliestDelivery = probeFor("katlama");
+    const tam = probeFor("tam");
+    earliestByPackage = {
+      yikama: earliestDelivery,
+      katlama: earliestDelivery,
+      tam,
+    };
     break;
   }
   const freeRatios = week.map((w) => w.freeRatio);
@@ -252,6 +264,11 @@ function capacitySummaryFromSettings(
     maxUnitsPerOrder: settings.maxUnitsPerOrder,
     earliestDelivery,
     earliestDeliveryLabel: earliestDelivery ? formatDeliveryDayTr(earliestDelivery) : null,
+    earliestDeliveryByPackage: {
+      yikama: earliestByPackage.yikama ? formatDeliveryDayTr(earliestByPackage.yikama) : null,
+      katlama: earliestByPackage.katlama ? formatDeliveryDayTr(earliestByPackage.katlama) : null,
+      tam: earliestByPackage.tam ? formatDeliveryDayTr(earliestByPackage.tam) : null,
+    },
     weekLoad: week.map((w) => ({ date: w.date, freeRatio: w.freeRatio, usedRatio: w.usedRatio })),
     weekTone: weekTone(freeRatios),
     todayFreeUnits: Math.max(0, normalCap - todayUsed),
@@ -277,6 +294,7 @@ export function capacitySummariesForProviders(
     maxUnitsPerOrder: 0,
     earliestDelivery: null,
     earliestDeliveryLabel: null,
+    earliestDeliveryByPackage: { yikama: null, katlama: null, tam: null },
     weekLoad: [],
     weekTone: "full",
     todayFreeUnits: 0,

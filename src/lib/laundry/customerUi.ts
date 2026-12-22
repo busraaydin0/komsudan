@@ -9,6 +9,7 @@ import {
   SIZE_LABELS,
 } from "@/lib/laundryModel";
 import { listOrtaPrice, listOrtaPriceInfo } from "@/lib/laundry/priceGrid";
+import { PACKAGE_SHORT_LABELS } from "@/lib/laundry/packages";
 import { quoteLaundry, tl } from "@/lib/pricing";
 import type { CreateOrderInput, PackageId, Provider } from "@/lib/types";
 
@@ -55,13 +56,18 @@ export function listPricedTag(price: number): string {
   return `${tl(price)} / orta boy`;
 }
 
-const PACKAGE_SHORT = { yikama: "sadece yıkama", katlama: "yıkama + katlama", tam: "tam paket" } as const;
-
-/** O9: liste fiyatı hangi paketin? "₺108 / orta boy · Sadece yıkama". */
-export function listPriceTag(p: Provider): string {
+/**
+ * O9: liste fiyatı hangi paketin? "₺108 / orta boy · sadece yıkama".
+ * `pkg` verilirse (fiyat sıralamasında ortak paket) o paketin fiyatı; veren o paketi sunmuyorsa kendi liste fiyatı.
+ */
+export function listPriceTag(p: Provider, pkg?: PackageId): string {
+  const fixed = pkg ? p.laundryPrices?.sizes[pkg]?.orta : undefined;
+  if (pkg && fixed != null && p.packages.some((x) => x.id === pkg)) {
+    return `${listPricedTag(fixed)} · ${PACKAGE_SHORT_LABELS[pkg]}`;
+  }
   const info = listOrtaPriceInfo(p);
   if (!info) return listEmptyPriceLabel();
-  return `${listPricedTag(info.price)} · ${PACKAGE_SHORT[info.packageId]}`;
+  return `${listPricedTag(info.price)} · ${PACKAGE_SHORT_LABELS[info.packageId]}`;
 }
 
 export function continueCta(): string {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/errors";
 import { insertOrderItem } from "@/lib/db/orderItems";
 import { insertOrderRow } from "@/lib/db/orders";
+import { db } from "@/lib/db/client";
 import { latestNotificationOfType } from "@/lib/db/notifications";
 import { requestOtp, verifyOtp, loadUser } from "./authService";
 import {
@@ -129,6 +130,30 @@ describe("sipariş mesajı", () => {
     } catch (e) {
       expect((e as ApiError).code).toBe("MESSAGE_RATE_LIMITED");
     }
+  });
+
+  it("Y-N12: engellenen mesajlar dakika limitine sayılmaz", async () => {
+    const user = await customer("5550000407");
+    seedOrder("ord-msg-6", user.id);
+    for (let i = 0; i < MSG_PER_MINUTE; i++) {
+      expect(() => sendOrderMessage(user, "ord-msg-6", { body: `salak ${i}` })).toThrow(
+        expect.objectContaining({ code: "MESSAGE_BLOCKED" }),
+      );
+    }
+    expect(sendOrderMessage(user, "ord-msg-6", { body: "Pardon, yarın 10:00 uygun mu?" }).message.id).toBeTruthy();
+  });
+
+  it("Y-N12: iptal/red edilmiş siparişe yeni mesaj yok, konuşma kapalı görünür", async () => {
+    const user = await customer("5550000408");
+    seedOrder("ord-msg-7", user.id);
+    sendOrderMessage(user, "ord-msg-7", { body: "Kapıda olacağım." });
+    db().prepare(`UPDATE orders SET status = 'rejected' WHERE id = ?`).run("ord-msg-7");
+    expect(() => sendOrderMessage(user, "ord-msg-7", { body: "Neden reddettin?" })).toThrow(
+      expect.objectContaining({ code: "CONVERSATION_CLOSED" }),
+    );
+    const thread = listOrderMessages(user, "ord-msg-7");
+    expect(thread.conversation.status).toBe("closed");
+    expect(thread.messages).toHaveLength(1);
   });
 
   it("gelen kutusu yalnız sipariş taraflarını listeler", async () => {

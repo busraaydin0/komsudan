@@ -43,7 +43,7 @@ function dateTr(iso: string | null) {
   });
 }
 
-export function AdminDesk() {
+export function AdminDesk({ superAdmin = false }: { superAdmin?: boolean }) {
   const [month, setMonth] = useState(istanbulYearMonth);
   const [providers, setProviders] = useState<AdminProviderItem[]>([]);
   const [kpi, setKpi] = useState<AdminKpi | null>(null);
@@ -178,7 +178,7 @@ export function AdminDesk() {
           </div>
         )}
 
-        <DecisionQueue onChanged={reload} />
+        <DecisionQueue onChanged={reload} superAdmin={superAdmin} />
 
         <ProviderReportsPanel />
 
@@ -332,7 +332,7 @@ const OPENER_LABEL: Record<string, string> = {
   admin: "Yönetim",
 };
 
-function DecisionQueue({ onChanged }: { onChanged: () => Promise<void> }) {
+function DecisionQueue({ onChanged, superAdmin }: { onChanged: () => Promise<void>; superAdmin: boolean }) {
   const [queue, setQueue] = useState<AdminDecisionQueue | null | undefined>(undefined);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState("");
@@ -340,13 +340,18 @@ function DecisionQueue({ onChanged }: { onChanged: () => Promise<void> }) {
   const [confirm, confirmDialog] = useConfirm();
 
   const load = useCallback(async () => {
+    // Y-N11: hizmet admini kuyruğu hiç istemez (403 konsol hatası yok).
+    if (!superAdmin) {
+      setQueue(null);
+      return;
+    }
     try {
       setQueue(await fetchAdminDecisionQueue());
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Karar kuyruğu alınamadı.");
       setQueue({ overrides: [], disputes: [] });
     }
-  }, []);
+  }, [superAdmin]);
 
   useEffect(() => {
     void load();

@@ -60,6 +60,43 @@ export function hasContactHandle(body: string): boolean {
   return /[._\d]/.test(handle) || /:|=|@/.test(hit[0]) || matchKey(handle).length >= 8;
 }
 
+/**
+ * O14: uygulama dışı ödeme / iletişim teklifi (katlanmış metinde).
+ * "elden teslim" normaldir (yüz yüze el değiştirme); yalnız para kelimesiyle birlikte engellenir.
+ */
+const MONEY = String.raw`(?:nakit|para|parayi|lira|tl|odeme|odemeyi|ode\w*|ucret\w*|\d+\s*(?:lira|tl|₺))`;
+/** Tutar: "50 lira", "20 tl", "para" — "ekstra ücret var mı?" gibi soru geçsin diye "ücret" yok. */
+const AMOUNT = String.raw`(?:para|parayi|lira|\d+\s*(?:lira|tl|₺))`;
+const OFF_PLATFORM_PAYMENT: RegExp[] = [
+  // "elden nakit öderim", "parayı elden veririm", "ücreti elden alayım"
+  new RegExp(String.raw`\belden\b(?:\s+\S+)?\s+${MONEY}|${MONEY}(?:\s+\S+)?\s+\belden\b`),
+  // "nakit vereyim / öderim / olsun"
+  /\bnakit\s+(?:\S+\s+)?(?:ver\w*|ode\w*|al\w*|yap\w*|olsun|isterim|getir\w*)/,
+  // "uygulama dışında", "uygulamanın dışından", "platform dışı", "app dışında"
+  /\b(?:uygulama|uygulamanin|platform|platformun|app|komsudan)\s*(?:\S+\s+)?disin(?:da|dan)?\b|\b(?:uygulama|platform|app)\s*disi\b/,
+  // "50 lira fazladan vereyim", "fazladan vereyim", "üstüne 20 tl atarım"
+  /\b(?:fazladan|ekstradan|bahsis)\s+(?:ver\w*|ode\w*|gonder\w*)/,
+  new RegExp(String.raw`${AMOUNT}\s+(?:fazladan|ekstradan|ustune|bahsis)\b|\b(?:fazladan|ekstradan|ustune|bahsis)\s+${AMOUNT}`),
+  // "iban yolla", "ibanını at", "IBAN gönderir misin", "havale yaparım", "eft atayım"
+  /\biban\w*\s+(?:\S+\s+)?(?:yolla\w*|at\w*|gonder\w*|ver\w*|paylas\w*|yaz\w*|ilet\w*)/,
+  /\b(?:havale|eft)\s*(?:ile\s+)?(?:yap\w*|at\w*|gonder\w*|eder\w*|yolla\w*)/,
+];
+
+/** "numaranı ver", "telefonunu yazar mısın" — kapı/daire/sipariş numarası hariç. */
+const CONTACT_REQUEST =
+  /(?:^|[^a-z])(?<!kapi\s)(?<!daire\s)(?<!bina\s)(?<!blok\s)(?<!siparis\s)(?<!apartman\s)(?<!kat\s)(?:numarani|numarasini|numaranizi|telefonunu|telefonunuzu|cepini|cep\s+numarani|tel\s+no(?:nu)?)\s+(?:\S+\s+)?(?:ver\w*|yaz\w*|at\w*|yolla\w*|gonder\w*|alabilir\w*|soyle\w*|paylas\w*)|(?:^|[^a-z])(?<!kapi\s)(?<!daire\s)(?:numaran|telefonun|telefon\s+numaran)\s+(?:ne|kac)\b/;
+
+/** Uygulama dışında ödeme teklifi (elden nakit, IBAN, fazladan para, "uygulama dışında"). */
+export function offersOffPlatformPayment(body: string): boolean {
+  const f = fold(body);
+  return OFF_PLATFORM_PAYMENT.some((re) => re.test(f));
+}
+
+/** Kişisel iletişim bilgisi isteme ("numaranı ver"). */
+export function asksForContact(body: string): boolean {
+  return CONTACT_REQUEST.test(fold(body));
+}
+
 export type OffPlatformSignal = "invite" | "mention" | null;
 
 /** Dışarıya yönlendirme sinyali: davet (engellenir) veya yalnız anma (uyarı). */

@@ -207,33 +207,37 @@ function seedAdminDemoMonth(database: Database.Database) {
   const promised = `${month}-13`;
   const now = new Date().toISOString();
 
-  for (const [id, phone] of [
-    ["demo-admin-c1", "5321100081"],
-    ["demo-admin-c2", "5321100082"],
+  // Y-N10: demo müşterilerin adı var (yönetim itirazında "Müşteri" yerine ad görünür).
+  for (const [id, phone, fullName] of [
+    ["demo-admin-c1", "5321100081", "Can Demir"],
+    ["demo-admin-c2", "5321100082", "Selin Aksoy"],
   ] as const) {
     database
       .prepare(
         `INSERT INTO users (id, phone, name, full_name, role, identity_verified, passkey_id, created_at, updated_at)
-         VALUES (?, ?, '', '', 'customer', 1, NULL, ?, ?)
+         VALUES (?, ?, ?, ?, 'customer', 1, NULL, ?, ?)
          ON CONFLICT(id) DO NOTHING`,
       )
-      .run(id, phone, now, now);
+      .run(id, phone, fullName, fullName, now, now);
   }
 
   const insertOrder = database.prepare(
     `INSERT INTO orders (
        id, provider_id, package_id, express, drop_method, slot, note, total, commission,
        status, created_at, updated_at, payment_status, user_id, delivery_mode,
-       scheduled_window_start, size, machine_units, price_change, promised_delivery_date, cancel_reason
+       scheduled_window_start, size, machine_units, price_change, promised_delivery_date, cancel_reason,
+       public_code
      ) VALUES (
-       @id, @provider_id, 'katlama', 0, 'kapi', '10:00–12:00', '', @total, @commission,
+       @id, @provider_id, 'katlama', 0, 'kapi', @slot, '', @total, @commission,
        @status, @created_at, @updated_at, @payment_status, @user_id, 'door',
-       @created_at, 'kucuk', 1, 'none', @promised, @cancel_reason
+       @created_at, 'kucuk', 1, 'none', @promised, @cancel_reason, @public_code
      )`,
   );
 
   insertOrder.run({
     id: "demo-admin-elif-1",
+    slot: `${month}-12 10:00–12:00`,
+    public_code: "KL-DM2E",
     provider_id: "elif",
     total: 180,
     commission: 18,
@@ -247,6 +251,8 @@ function seedAdminDemoMonth(database: Database.Database) {
   });
   insertOrder.run({
     id: "demo-admin-elif-2",
+    slot: `${month}-12 10:00–12:00`,
+    public_code: "KL-DM3E",
     provider_id: "elif",
     total: 90,
     commission: 9,
@@ -260,6 +266,8 @@ function seedAdminDemoMonth(database: Database.Database) {
   });
   insertOrder.run({
     id: "demo-admin-elif-3",
+    slot: `${month}-12 10:00–12:00`,
+    public_code: "KL-DM4E",
     provider_id: "elif",
     total: 120,
     commission: 12,
@@ -273,6 +281,8 @@ function seedAdminDemoMonth(database: Database.Database) {
   });
   insertOrder.run({
     id: "demo-admin-ayse-1",
+    slot: `${month}-12 10:00–12:00`,
+    public_code: "KL-DM5A",
     provider_id: "ayse",
     total: 150,
     commission: 15,
@@ -295,7 +305,7 @@ function seedAdminDemoMonth(database: Database.Database) {
   database
     .prepare(
       `INSERT INTO reviews (id, order_id, provider_id, rating, body, author, created_at)
-       VALUES ('demo-rev-elif-1', 'demo-admin-elif-1', 'elif', 5, 'Demo ay puanı', 'Müşteri', ?)
+       VALUES ('demo-rev-elif-1', 'demo-admin-elif-1', 'elif', 5, 'Çamaşırlar mis gibi kokuyordu, söz verilen gün geldi.', 'Can D.', ?)
        ON CONFLICT(id) DO NOTHING`,
     )
     .run(at);
@@ -303,7 +313,7 @@ function seedAdminDemoMonth(database: Database.Database) {
   database
     .prepare(
       `INSERT INTO disputes (id, order_id, opened_by, opener_role, reason, status, created_at, resolved_at)
-       VALUES ('demo-disp-elif-1', 'demo-admin-elif-1', 'demo-admin-c1', 'customer', 'Demo şikayet', 'open', ?, NULL)
+       VALUES ('demo-disp-elif-1', 'demo-admin-elif-1', 'demo-admin-c1', 'customer', 'Bir gömlek eksik geldi; kontrol eder misiniz?', 'open', ?, NULL)
        ON CONFLICT(id) DO NOTHING`,
     )
     .run(at);

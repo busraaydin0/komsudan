@@ -4,13 +4,15 @@ import { deviceSmsSchema, parseBody } from "@/lib/validation/auth.schema";
 
 export const dynamic = "force-dynamic";
 
-/** Yüz/parmak izi olmayan cihaz: `{}` → kayıtlı numaraya kod; `{ code }` → cihazı SMS ile onayla. */
+/**
+ * Yüz/parmak izi olmayan cihaz: `{}` → girişte yeni doğrulandıysa `{ account }` (cihaz onaylandı),
+ * değilse kayıtlı numaraya kod (`{ sms, resendInSec }`); `{ code }` → cihazı SMS ile onayla.
+ */
 export async function POST(req: Request) {
   try {
     const body = await parseBody(req, deviceSmsSchema);
     if (body.code) return ok({ account: await enableSmsDeviceLock(body.code) });
-    const sent = await requestDeviceLockSms();
-    return ok({ sms: sent.sms, ...(sent.demoCode ? { demoCode: sent.demoCode } : {}) });
+    return ok(await requestDeviceLockSms());
   } catch (e) {
     return fail(e);
   }

@@ -183,9 +183,11 @@ export function providerAdvanceLabel(
 export function customerStatusHint(status: OrderStatusId): string {
   if (status === "pending") return PENDING_CUSTOMER_HINT;
   if (status === "accepted") return ACCEPTED_CUSTOMER_HINT;
-  if (status === "ready" || status === "admin_pending") {
-    return "Hizmet veren kodu girince iş biter ve para geçer.";
+  if (status === "ready") return "Hizmet veren kodu girince iş biter ve para geçer.";
+  if (status === "admin_pending") {
+    return "Kodsuz teslim bildirildi. İtiraz etmezsen süre dolunca teslim tamamlanır ve ödeme geçer.";
   }
+  if (status === "disputed") return "İtirazın yönetimde; karar çıkana kadar ödeme bekletilir.";
   if (status === "completed") return "Teslim bitti. İstersen yorum ve fotoğraf bırak.";
   return STATUS_META[status].trackLabel;
 }

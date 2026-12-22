@@ -16,6 +16,8 @@ export type AuthUser = {
   homeLat: number | null;
   homeLng: number | null;
   homeNeighborhood: string | null;
+  /** Kodsuz teslim / itiraz kararı yetkisi (Y-N11: istemci kuyruğu yalnız buna göre ister). */
+  superAdmin?: boolean;
 };
 
 function parseCategoryIds(raw: string | null | undefined): string[] {
@@ -54,6 +56,7 @@ export function toAuthUser(row: UserRow): AuthUser {
     homeLat: row.home_lat ?? null,
     homeLng: row.home_lng ?? null,
     homeNeighborhood: row.home_neighborhood ?? null,
+    superAdmin: Boolean(row.super_admin),
   };
 }
 
@@ -77,6 +80,7 @@ export function toAccount(user: AuthUser): Account {
     passkeyEnabled: user.passkeyEnabled,
     role: user.role,
     avatarUrl: user.avatarUrl,
+    ...(user.superAdmin ? { superAdmin: true } : {}),
     ...prefs(user),
   };
 }

@@ -162,11 +162,18 @@ export function markMessagesRead(conversationId: string, viewerId: string, at: s
     .run(at, conversationId, viewerId).changes;
 }
 
-export function countSenderSince(conversationId: string, senderId: string, sinceIso: string) {
+export function countSenderSince(
+  conversationId: string,
+  senderId: string,
+  sinceIso: string,
+  kind: "all" | "delivered" | "blocked" = "all",
+) {
+  const filter =
+    kind === "delivered" ? ` AND moderation_status != 'block'` : kind === "blocked" ? ` AND moderation_status = 'block'` : "";
   const row = db()
     .prepare(
       `SELECT COUNT(*) AS n FROM messages
-       WHERE conversation_id = ? AND sender_id = ? AND created_at >= ?`,
+       WHERE conversation_id = ? AND sender_id = ? AND created_at >= ?${filter}`,
     )
     .get(conversationId, senderId, sinceIso) as { n: number };
   return Number(row.n);

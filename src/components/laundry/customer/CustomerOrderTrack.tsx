@@ -61,7 +61,6 @@ export function CustomerOrderTrack({
   const [needsTopup, setNeedsTopup] = useState(false);
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [disputeReason, setDisputeReason] = useState("");
-  const [disputeDone, setDisputeDone] = useState("");
   const isCustomer = Boolean(viewerId) && viewerId === order.customerId;
   const closed = order.status === "cancelled" || order.status === "rejected";
   const shownSize = order.confirmedSize ?? order.size;
@@ -146,10 +145,13 @@ export function CustomerOrderTrack({
         ) : null}
         {order.delayCount > 0 && order.promisedDeliveryDate ? (
           <p className="text-xs text-[var(--clay)]">
-            Teslim ileri alındı: yeni tarih {shortDayTr(order.promisedDeliveryDate)}
+            Teslim ertelendi: yeni tarih {shortDayTr(order.promisedDeliveryDate)}
             {order.originalPromisedDate && order.originalPromisedDate !== order.promisedDeliveryDate
               ? ` (ilk söz: ${shortDayTr(order.originalPromisedDate)})`
               : ""}
+            {order.delayReason ? (
+              <span className="block text-[var(--muted)]">Gerekçe: {order.delayReason}</span>
+            ) : null}
           </p>
         ) : null}
         {order.expressRefund > 0 ? (
@@ -274,6 +276,9 @@ export function CustomerOrderTrack({
               ? `${new Date(order.disputeWindowEnd).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} tarihine kadar itiraz edebilirsin.`
               : "Yönetim inceliyor."}
           </p>
+          {order.deliveryOverrideNote ? (
+            <p className="mt-1 text-xs">Hizmet verenin notu: “{order.deliveryOverrideNote}”</p>
+          ) : null}
         </div>
       )}
       {isCustomer && order.dispute?.openId ? (
@@ -281,8 +286,7 @@ export function CustomerOrderTrack({
           İtirazın alındı; yönetim inceliyor. Sonuç bildirim olarak gelir.
         </p>
       ) : null}
-      {disputeDone ? <p className="mt-3 text-sm text-[var(--teal)]">{disputeDone}</p> : null}
-      {isCustomer && order.dispute?.canOpen && !order.dispute.openId && !disputeDone && (
+      {isCustomer && order.dispute?.canOpen && !order.dispute.openId && (
         <div className="mt-3">
           {!disputeOpen ? (
             <button
@@ -315,7 +319,6 @@ export function CustomerOrderTrack({
                       await postDispute(order.id, disputeReason.trim());
                       setDisputeOpen(false);
                       setDisputeReason("");
-                      setDisputeDone("İtirazın alındı. Yönetim inceleyip sonucu bildirecek.");
                     }, "İtiraz gönderilemedi.")
                   }
                   className="k-press flex-1 rounded-full bg-[var(--clay)] py-2 text-sm text-white disabled:opacity-40"

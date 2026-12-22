@@ -103,6 +103,8 @@ export type ProviderCapacitySummary = {
   maxUnitsPerOrder: number;
   earliestDelivery: string | null;
   earliestDeliveryLabel: string | null;
+  /** Paket başına en erken teslim etiketi (O9/D4: kartta gösterilen paketle aynı). */
+  earliestDeliveryByPackage?: Partial<Record<PackageId, string | null>>;
   weekLoad: { date: string; freeRatio: number; usedRatio: number }[];
   weekTone: "ok" | "low" | "full";
   todayFreeUnits: number;
@@ -176,6 +178,8 @@ export type Order = {
   /** Kabulde ilk söz verilen gün; erteleme üst sınırı (≤ +72 sa) ve KPI bunu baz alır. */
   originalPromisedDate: string | null;
   delayCount: number;
+  /** Son erteleme gerekçesi (veren yazdı; müşteri kartında da görünür). */
+  delayReason: string | null;
   /** Acil 24 sa aşıldıysa müşteriye iade edilen acil ücreti (₺). */
   expressRefund: number;
   /** İptal/red gerekçesi (serbest metin; `cancelReason` makine kodudur). */
@@ -190,6 +194,8 @@ export type Order = {
   dispute: OrderDisputeState | null;
   /** Kodsuz teslim talebi durumu (liste uçlarında null). */
   deliveryOverrideStatus: "pending" | "approved" | "rejected" | null;
+  /** Verenin kodsuz teslim gerekçesi (liste uçlarında null). */
+  deliveryOverrideNote: string | null;
   updatedAt?: string;
 };
 
@@ -273,6 +279,8 @@ export type Account = {
   homeLat: number | null;
   homeLng: number | null;
   homeNeighborhood: string | null;
+  /** Yalnız süper adminde true; karar kuyruğu bu hesaplarda istenir. */
+  superAdmin?: boolean;
 };
 
 export type OrderMessage = {

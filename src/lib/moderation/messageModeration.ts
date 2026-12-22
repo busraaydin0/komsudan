@@ -1,6 +1,6 @@
 import { hasPersonalInfo } from "./personalInfo";
 import { hasProfanity } from "./profanity";
-import { hasContactHandle, offPlatformSignal } from "./offPlatform";
+import { asksForContact, hasContactHandle, offersOffPlatformPayment, offPlatformSignal } from "./offPlatform";
 import { looksLikeSpam } from "./spam";
 
 export type ModerationDecision = "allow" | "warn" | "block";
@@ -14,7 +14,10 @@ export type ModerationResult = {
 
 export function moderateMessage(body: string): ModerationResult {
   if (hasProfanity(body)) return { decision: "block", reason: "profanity" };
-  if (hasPersonalInfo(body) || hasContactHandle(body)) return { decision: "block", reason: "contact" };
+  if (hasPersonalInfo(body) || hasContactHandle(body) || asksForContact(body)) {
+    return { decision: "block", reason: "contact" };
+  }
+  if (offersOffPlatformPayment(body)) return { decision: "block", reason: "off_platform" };
   if (looksLikeSpam(body)) return { decision: "block", reason: "spam" };
   const off = offPlatformSignal(body);
   if (off === "invite") return { decision: "block", reason: "off_platform" };
@@ -28,9 +31,9 @@ export function blockedCopy(reason: string | null): string {
     case "profanity":
       return "Bu mesaj gönderilemedi: hakaret veya küfür içeriyor. Lütfen saygılı yaz.";
     case "contact":
-      return "Bu mesaj gönderilemedi: telefon, e-posta, IBAN veya sosyal medya hesabı paylaşılamaz. Adres ve kapı tarifini yazabilirsin.";
+      return "Bu mesaj gönderilemedi: telefon, e-posta, IBAN veya sosyal medya hesabı paylaşılamaz ve istenemez. Adres ve kapı tarifini yazabilirsin.";
     case "off_platform":
-      return "Bu mesaj gönderilemedi: yazışma ve ödeme Komşudan içinde kalmalı; başka uygulamaya davet gönderilemez.";
+      return "Bu mesaj gönderilemedi: yazışma ve ödeme Komşudan içinde kalmalı; elden, IBAN'la veya fazladan ödeme ve başka uygulamaya davet teklif edilemez.";
     case "spam":
       return "Bu mesaj gönderilemedi: tekrar eden içerik.";
     default:

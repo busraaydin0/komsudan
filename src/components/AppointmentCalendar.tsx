@@ -56,6 +56,31 @@ export async function deliveryWindowStillOpen(
   }
 }
 
+/** O7: başka hizmet verene geçince önceki alım penceresi bu verende de seçilebilir mi? */
+export async function pickupWindowStillOpen(
+  providerId: string,
+  value: AppointmentWindow,
+  opts: { units: number; express: boolean },
+): Promise<boolean> {
+  try {
+    const qs = new URLSearchParams({ units: String(opts.units) });
+    if (opts.express) qs.set("express", "1");
+    const res = await fetch(`/api/providers/${encodeURIComponent(providerId)}/calendar?${qs.toString()}`);
+    const days = parseCalendarDays(await readJson(res));
+    return days.some((d) =>
+      d.windows.some(
+        (w) =>
+          !isCalendarChipDisabled(w) &&
+          w.date === value.date &&
+          w.start === value.windowStart &&
+          w.end === value.windowEnd,
+      ),
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** D5: mobilde tooltip yok; kapalı pencerelerin nedeni satır olarak yazılır. */
 function disabledReasonLines(windows: CalendarDayDto["windows"], fallback: string | null): string[] {
   const byReason = new Map<string, string[]>();

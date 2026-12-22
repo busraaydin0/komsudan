@@ -200,7 +200,7 @@ export function AppShell() {
       )}
       {tab === "yonetim" && staff && (
         <div className="absolute inset-0 z-10 overflow-y-auto">
-          <AdminDesk />
+          <AdminDesk superAdmin={Boolean(account?.superAdmin)} />
         </div>
       )}
       {tab === "hesap" && (

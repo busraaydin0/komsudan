@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Account } from "@/lib/types";
 import { logoutSession, patchAccount, postDeviceSms, postPasskey, requestOtp, verifyOtp } from "@/lib/api";
 import { formatPhone } from "@/lib/phone";
@@ -42,6 +42,14 @@ export function LoginGate({
   const [faceBusy, setFaceBusy] = useState(false);
   const [smsLock, setSmsLock] = useState<{ hint: string; demo?: string } | null>(null);
   const [smsCode, setSmsCode] = useState("");
+  /** Cihaz onay kodunu yeniden istemek için kalan saniye (O-N2). */
+  const [smsWait, setSmsWait] = useState(0);
+
+  useEffect(() => {
+    if (smsWait <= 0) return;
+    const t = setTimeout(() => setSmsWait((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [smsWait]);
 
   async function sendCode() {
     setErr("");
@@ -127,10 +135,24 @@ export function LoginGate({
     setBusy(true);
     try {
       const res = await postDeviceSms();
+      if (res.account) {
+        // Girişteki SMS kodu yeni doğrulandı: ikinci kod gerekmez, cihaz onaylandı.
+        setMe(res.account);
+        await afterLock();
+        return;
+      }
       setSmsLock({ hint: res.sms ?? "Kod telefonuna gönderildi.", demo: res.demoCode });
       setSmsCode("");
+      setSmsWait(res.resendInSec ?? 60);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Kod gönderilemedi.");
+      const msg = e instanceof Error ? e.message : "Kod gönderilemedi.";
+      const wait = Number(/(\d+) sn/.exec(msg)?.[1] ?? 0);
+      if (wait > 0) {
+        setSmsWait(wait);
+        setErr("");
+      } else {
+        setErr(msg);
+      }
     } finally {
       setBusy(false);
     }
@@ -283,7 +305,7 @@ export function LoginGate({
             <>
               <h1 className="font-[family-name:var(--font-display)] text-2xl">Kimlik</h1>
               <p className="mt-2 text-sm text-[var(--muted)]">
-                Teslim kodu ve kapı bırakma için adın doğrulanır. Pilot: e-Devlet / NFC simülasyonu.
+                Çamaşır yüz yüze ve kodla el değiştirdiği için adın doğrulanır. Pilot: e-Devlet / NFC simülasyonu.
                 TC kimlik numaranı saklamıyoruz.
               </p>
               <label className="mt-4 block text-xs text-[var(--muted)]">Ad soyad</label>
@@ -358,20 +380,35 @@ export function LoginGate({
                     >
                       {busy ? "Kontrol…" : "Cihazı SMS ile onayla"}
                     </button>
+                    <button
+                      type="button"
+                      disabled={busy || smsWait > 0}
+                      onClick={() => void askSmsLock()}
+                      className="mt-2 w-full text-xs text-[var(--clay)] disabled:text-[var(--muted)]"
+                    >
+                      {smsWait > 0 ? `Kodu yeniden gönder (${smsWait} sn)` : "Kodu yeniden gönder"}
+                    </button>
                   </>
                 ) : (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void askSmsLock()}
-                    className="w-full rounded-full py-2.5 text-sm ring-1 ring-[var(--line)]"
-                  >
-                    Bu cihazda yüz / parmak izi yok — SMS ile onayla
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      disabled={busy || smsWait > 0}
+                      onClick={() => void askSmsLock()}
+                      className="w-full rounded-full py-2.5 text-sm ring-1 ring-[var(--line)] disabled:opacity-60"
+                    >
+                      {busy ? "Kontrol…" : "Bu cihazda yüz / parmak izi yok — SMS ile onayla"}
+                    </button>
+                    {smsWait > 0 ? (
+                      <p className="mt-2 text-xs text-[var(--muted)]" role="status">
+                        Yeni kod için {smsWait} sn bekle.
+                      </p>
+                    ) : null}
+                  </>
                 )}
                 <p className="mt-2 text-xs text-[var(--muted)]">
                   Pilot yedeği: SMS onayı biyometrik kilit kadar güçlü değildir; cihaz kilidi yerine numarana gelen
-                  kodla bu cihazı tanırız.
+                  kodla bu cihazı tanırız. Giriş kodunu son 10 dakikada girdiysen ikinci kod istemeyiz.
                 </p>
               </div>
 

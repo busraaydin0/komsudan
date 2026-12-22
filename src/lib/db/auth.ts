@@ -198,6 +198,22 @@ export function latestOtp(phone: string): OtpRow | undefined {
     .get(phone) as OtpRow | undefined;
 }
 
+/** Numaraya gelen en son kullanılmış (doğrulanmış) kodun zamanı. */
+export function latestConsumedOtpAt(phone: string): string | null {
+  const row = db()
+    .prepare("SELECT MAX(consumed_at) AS at FROM otp_codes WHERE phone = ? AND consumed_at IS NOT NULL")
+    .get(phone) as { at: string | null } | undefined;
+  return row?.at ?? null;
+}
+
+/** Numaraya gönderilen en son kodun oluşturulma zamanı. */
+export function latestOtpCreatedAt(phone: string): string | null {
+  const row = db().prepare("SELECT MAX(created_at) AS at FROM otp_codes WHERE phone = ?").get(phone) as
+    | { at: string | null }
+    | undefined;
+  return row?.at ?? null;
+}
+
 export function consumeOtp(id: string) {
   db().prepare("UPDATE otp_codes SET consumed_at = ? WHERE id = ?").run(new Date().toISOString(), id);
 }

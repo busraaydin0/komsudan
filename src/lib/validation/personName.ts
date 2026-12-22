@@ -23,11 +23,32 @@ export function personNameError(raw: string): string | null {
 }
 
 /**
+ * Y-N8: Türkçe kurallarıyla baş harf büyütme ("ayşe yılmaz" → "Ayşe Yılmaz", "ismail" → "İsmail",
+ * "ılgaz" → "Ilgaz"). Tamamı büyük yazılmış kelime ("AYŞE") de düzelir; "McDonald" gibi karışık yazıma dokunmaz.
+ */
+export function capitalizeNameTr(raw: string): string {
+  return normalizePersonName(raw)
+    .split(" ")
+    .map((word) =>
+      word
+        .split("-")
+        .map((part) => {
+          if (!part) return part;
+          const allUpper = part === part.toLocaleUpperCase("tr-TR") && part !== part.toLocaleLowerCase("tr-TR");
+          const body = allUpper && part.length > 1 ? part.toLocaleLowerCase("tr-TR") : part;
+          return body.charAt(0).toLocaleUpperCase("tr-TR") + body.slice(1);
+        })
+        .join("-"),
+    )
+    .join(" ");
+}
+
+/**
  * Müşterinin gördüğü kısa ad: "Ayşegül Şebnem Kaya" → "Ayşegül Şebnem K.".
  * Tek kelimeyse olduğu gibi; zaten kısaltılmışsa ("Elif Y.") dokunmaz.
  */
 export function publicPersonName(raw: string): string {
-  const name = normalizePersonName(raw);
+  const name = capitalizeNameTr(raw);
   const words = name.split(" ").filter(Boolean);
   if (words.length < 2) return name || "Komşu";
   const last = words[words.length - 1];

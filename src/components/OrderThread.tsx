@@ -33,6 +33,7 @@ export function OrderThread({
 }) {
   const [messages, setMessages] = useState<OrderMessage[]>([]);
   const [unread, setUnread] = useState(0);
+  const [closed, setClosed] = useState(false);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -55,6 +56,7 @@ export function OrderThread({
       const data = await fetchOrderMessages(orderId);
       setMessages(data.messages ?? []);
       setUnread(data.unreadCount ?? 0);
+      setClosed(data.conversation?.status === "closed" || data.conversation?.status === "blocked");
     } catch {
       /* oturum yoksa sessiz */
     }
@@ -229,6 +231,11 @@ export function OrderThread({
       )}
       {warn && <p className="mt-2 text-xs text-[var(--muted)]">{warn}</p>}
       {err && <p className="mt-2 text-sm text-[var(--clay)]">{err}</p>}
+      {closed ? (
+        <p className={`mt-2 text-xs text-[var(--muted)] ${fill ? "shrink-0 pt-1" : ""}`}>
+          Bu sipariş kapandı; yeni mesaj gönderilemez. Sorun varsa Yardım › Destek’e yaz.
+        </p>
+      ) : (
       <form
         className={`mt-2 flex gap-2 ${fill ? "shrink-0 pt-1" : ""}`}
         onSubmit={(e) => {
@@ -250,6 +257,7 @@ export function OrderThread({
           {busy ? "…" : "Gönder"}
         </button>
       </form>
+      )}
       {confirmDialog}
     </div>
   );
