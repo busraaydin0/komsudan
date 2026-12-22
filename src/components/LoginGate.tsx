@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import type { Account } from "@/lib/types";
 import { patchAccount, postPasskey, requestOtp, verifyOtp } from "@/lib/api";
@@ -35,6 +36,7 @@ export function LoginGate({
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [me, setMe] = useState(account);
+  const [terms, setTerms] = useState(false);
 
   async function sendCode() {
     setErr("");
@@ -57,7 +59,7 @@ export function LoginGate({
     setErr("");
     setBusy(true);
     try {
-      const a = await verifyOtp(phone, code);
+      const a = await verifyOtp(phone, code, terms);
       setMe(a);
       const n = nextStep(a);
       if (n === "done") await onReady();
@@ -145,11 +147,29 @@ export function LoginGate({
                 placeholder="5XX XXX XX XX"
                 className="mt-1 w-full rounded-2xl bg-[var(--paper)] px-3 py-3 text-base ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
               />
+              <label className="mt-4 flex items-start gap-2.5 text-xs leading-relaxed text-[var(--muted)]">
+                <input
+                  type="checkbox"
+                  checked={terms}
+                  onChange={(e) => setTerms(e.target.checked)}
+                  className="mt-0.5 size-4 shrink-0 accent-[var(--teal)]"
+                />
+                <span>
+                  <Link href="/kvkk" target="_blank" rel="noopener" className="text-[var(--ink)] underline">
+                    KVKK Aydınlatma Metni
+                  </Link>
+                  ’ni okudum,{" "}
+                  <Link href="/kosullar" target="_blank" rel="noopener" className="text-[var(--ink)] underline">
+                    Kullanım Koşulları
+                  </Link>
+                  ’nı kabul ediyorum.
+                </span>
+              </label>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || !terms}
                 onClick={() => void sendCode()}
-                className="k-press k-cta mt-4 w-full rounded-full bg-[var(--clay)] py-3 text-sm font-medium text-white"
+                className="k-press k-cta mt-4 w-full rounded-full bg-[var(--clay)] py-3 text-sm font-medium text-white disabled:opacity-50"
               >
                 {busy ? "Gönderiliyor…" : "SMS kodu al"}
               </button>

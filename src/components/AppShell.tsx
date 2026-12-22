@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AccountScreen } from "@/components/AccountScreen";
 import { AppNotice } from "@/components/AppNotice";
 import { NoticeCenter } from "@/components/NoticeCenter";
+import { OfflineBanner } from "@/components/OfflineBanner";
 import { CustomerApp } from "@/components/CustomerApp";
 import { LoginGate } from "@/components/LoginGate";
 import { OnboardingFlow } from "@/components/OnboardingFlow";
@@ -137,6 +138,7 @@ export function AppShell() {
   return (
     <div className="relative h-dvh overflow-hidden bg-[var(--paper)]">
       {askPerms && <PermissionPrompt onDone={() => setAskPerms(false)} />}
+      <OfflineBanner onOnline={() => void reload()} />
       <NoticeCenter onOpen={openNotice} />
       <AppNotice onOpen={openNotice} />
       {!staff && (

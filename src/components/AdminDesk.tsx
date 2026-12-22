@@ -18,6 +18,7 @@ import { istanbulYearMonth } from "@/lib/capacity/istanbul";
 import { monthLabel } from "@/lib/laundry/orderMonthGroup";
 import { tl } from "@/lib/pricing";
 import { ProviderReportsPanel } from "@/components/ProviderReportsPanel";
+import { SupportInbox } from "@/components/SupportInbox";
 
 function pct(n: number) {
   return `%${Math.round(n * 100)}`;
@@ -229,6 +230,7 @@ export function AdminDesk() {
           </ul>
         )}
 
+        <SupportInbox />
       </main>
     </div>
   );

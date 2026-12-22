@@ -31,6 +31,7 @@ import {
 } from "@/lib/db/auth";
 import { deleteNotificationsForUser } from "@/lib/db/notifications";
 import { updateUserPhone } from "@/lib/db/userControls";
+import { recordTermsAcceptance } from "@/lib/db/terms";
 import { removeGalleryRowsForUser } from "@/lib/services/photoService";
 import { echoOtp, hashOtp, OTP_MAX_ATTEMPTS, OTP_PER_HOUR, OTP_PER_MINUTE, OTP_TTL_MS } from "@/lib/auth/otp";
 import { ACCESS_TTL_SEC, REFRESH_TTL_SEC, signAccess } from "@/lib/auth/jwt";
@@ -106,7 +107,7 @@ function parsePhone(rawPhone: string) {
   }
 }
 
-/** Son kodu doğrular ve tüketir; hata mesajları giriş ve numara değişikliğinde ortak. */
+/** Son kodu doğrular (tüketmez); hata mesajları giriş ve numara değişikliğinde ortak. Dönen: OTP id. */
 function checkOtp(phone: string, rawCode: string) {
   const digits = rawCode.replace(/\D/g, "");
   const otp = latestOtp(phone);
@@ -120,13 +121,25 @@ function checkOtp(phone: string, rawCode: string) {
     bumpOtpAttempts(otp.id);
     throw new ApiError(400, "SMS kodu uyuşmadı.", "INVALID_OTP");
   }
-  consumeOtp(otp.id);
+  return otp.id;
 }
 
-export async function verifyOtp(rawPhone: string, rawCode: string) {
+export async function verifyOtp(rawPhone: string, rawCode: string, acceptTerms = false) {
   const phone = parsePhone(rawPhone);
-  checkOtp(phone, rawCode);
-  const row = getUserByPhone(phone) ?? insertUser(phone);
+  const otpId = checkOtp(phone, rawCode);
+  const existing = getUserByPhone(phone);
+  // Kod tüketilmeden önce: onaysız deneme aynı kodla tekrar edilebilir.
+  if (!existing && !acceptTerms) {
+    throw new ApiError(
+      400,
+      "Hesap açmak için KVKK Aydınlatma Metni'ni okuyup Kullanım Koşulları'nı kabul etmelisin.",
+      "TERMS_REQUIRED",
+    );
+  }
+  consumeOtp(otpId);
+
+  const row = existing ?? insertUser(phone);
+  if (acceptTerms) recordTermsAcceptance(row.id);
   return issueTokens(row, true);
 }
 
@@ -155,7 +168,7 @@ export function requestPhoneChange(user: AuthUser, rawPhone: string) {
 export async function confirmPhoneChange(user: AuthUser, rawPhone: string, rawCode: string) {
   const phone = parsePhone(rawPhone);
   assertNewPhoneFree(user, phone);
-  checkOtp(phone, rawCode);
+  consumeOtp(checkOtp(phone, rawCode));
   const row = db().transaction(() => {
     updateUserPhone(user.id, phone);
     revokeUserRefresh(user.id);

@@ -460,12 +460,12 @@ export async function requestOtp(phone: string) {
   );
 }
 
-export async function verifyOtp(phone: string, code: string) {
+export async function verifyOtp(phone: string, code: string, acceptTerms = false) {
   const data = await readJson<{ account: Account }>(
     await fetch("/api/auth/verify", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phone, code }),
+      body: JSON.stringify({ phone, code, acceptTerms }),
       signal: AbortSignal.timeout(8000),
     }),
   );

@@ -14,7 +14,7 @@ import { reviewForOrder } from "./reviewService";
 
 async function login(phone: string) {
   const sent = requestOtp(phone);
-  return verifyOtp(phone, sent.demoCode!);
+  return verifyOtp(phone, sent.demoCode!, true);
 }
 
 function seedCompleted(id: string, userId: string) {
