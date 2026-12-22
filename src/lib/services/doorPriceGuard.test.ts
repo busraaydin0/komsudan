@@ -23,7 +23,7 @@ const YORGAN1 = [{ addon: "yorgan" as const, variant: "tek" as const, qty: 1 }];
 
 async function login(phone: string) {
   const sent = requestOtp(phone);
-  return (await verifyOtp(phone, sent.demoCode!)).user;
+  return (await verifyOtp(phone, sent.demoCode!, true)).user;
 }
 
 function windows() {

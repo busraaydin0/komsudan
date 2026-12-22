@@ -13,6 +13,7 @@ import {
 } from "./providers";
 import { writeProfileRatingsFromReviews } from "./reviews";
 import { istanbulYearMonth } from "@/lib/capacity/istanbul";
+import { acceptTermsForSeedUsers } from "./terms";
 
 export const DEMO_SERVICE_ADMIN_PHONE = "5321100099";
 
@@ -137,6 +138,14 @@ export function seedCatalog(database: Database.Database) {
   }
   if (demoSeedEnabled() && process.env.NODE_ENV !== "test") {
     seedAdminDemoMonth(database);
+  }
+  if (demoSeedEnabled()) {
+    acceptTermsForSeedUsers([
+      ...PROVIDERS.map((p) => p.id),
+      "staff-hizmet-admin",
+      "demo-admin-c1",
+      "demo-admin-c2",
+    ]);
   }
 }
 

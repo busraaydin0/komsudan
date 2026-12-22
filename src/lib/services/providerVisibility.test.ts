@@ -9,7 +9,7 @@ import { requestOtp, verifyOtp } from "./authService";
 
 async function login(phone: string) {
   const sent = requestOtp(phone);
-  return (await verifyOtp(phone, sent.demoCode!)).user;
+  return (await verifyOtp(phone, sent.demoCode!, true)).user;
 }
 
 function orderInput(providerId: string) {

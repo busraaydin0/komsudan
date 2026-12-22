@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   try {
     const body = await parseBody(req, otpVerifySchema);
-    const tokens = await verifyOtp(body.phone, body.code);
+    const tokens = await verifyOtp(body.phone, body.code, body.acceptTerms === true);
     await setAuthCookies(tokens);
     return ok({
       user: publicUser(tokens.user),

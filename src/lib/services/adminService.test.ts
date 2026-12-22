@@ -33,7 +33,7 @@ const FIRST_OUT = "2025-03-31T21:00:00.000Z";
 
 async function login(phone: string) {
   const sent = requestOtp(phone);
-  return (await verifyOtp(phone, sent.demoCode!)).user;
+  return (await verifyOtp(phone, sent.demoCode!, true)).user;
 }
 
 function staffUser(phone: string, role: "service_admin" | "admin", superAdmin = false) {
@@ -215,7 +215,7 @@ describe("Hizmet Admini (K-009)", () => {
   it("service_admin provider rotasını geçemez", async () => {
     const service = staffUser("5550004104", "service_admin");
     const sent = requestOtp(service.phone);
-    const session = await verifyOtp(service.phone, sent.demoCode!);
+    const session = await verifyOtp(service.phone, sent.demoCode!, true);
     const req = new Request("http://localhost/api/providers/me/profile", {
       headers: { authorization: `Bearer ${session.accessToken}` },
     });

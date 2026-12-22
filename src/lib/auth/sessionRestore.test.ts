@@ -6,7 +6,7 @@ describe("oturum kalıcılığı", () => {
   it("session token access JWT olmasa da kullanıcıyı geri yükler", async () => {
     const phone = "5550000190";
     const sent = requestOtp(phone);
-    const tokens = await verifyOtp(phone, sent.demoCode!);
+    const tokens = await verifyOtp(phone, sent.demoCode!, true);
     expect(tokens.sessionToken).toBeTruthy();
     const fromJwt = await verifyAccess(tokens.accessToken);
     expect(fromJwt?.sub).toBe(tokens.user.id);

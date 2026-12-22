@@ -18,6 +18,7 @@ import {
 import { PhotoAdd, PhotoStrip } from "@/components/Photos";
 import { Avatar } from "@/components/Avatar";
 import { WalletPanel } from "@/components/WalletPanel";
+import { HelpLinksCard } from "@/components/HelpLinksCard";
 
 function PermRow({
   title,
@@ -475,6 +476,7 @@ export function AccountScreen({
           )}
           {deleteErr && <p className="mt-2 text-xs text-[var(--clay)]">{deleteErr}</p>}
         </section>
+        <HelpLinksCard />
       </main>
     </div>
   );

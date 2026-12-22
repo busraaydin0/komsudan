@@ -13,6 +13,7 @@ import { expressBumpPortion } from "@/lib/pricing";
 import { topupWallet } from "@/lib/services/walletService";
 import { generatePublicCode } from "@/lib/handoff/codegen";
 import { listSlots } from "./providers";
+import { acceptTermsForSeedUsers } from "./terms";
 import { getCapacitySettings, parseWorkingDays } from "./providerCapacity";
 import { pickDeliveryDay, slotWindowsOn, deliveryCalendarFromSlots } from "@/lib/scheduling/deliveryDay";
 import { capRespondBy, EXPRESS_TODAY_LEAD_MS } from "@/lib/scheduling/leadTimes";
@@ -92,6 +93,7 @@ function putUser() {
       lat: PILOT_AREA.center.lat,
       lng: PILOT_AREA.center.lng,
     });
+  acceptTermsForSeedUsers([DEMO_CUSTOMER_ID, "elif"], now);
   updateUserPreferences(DEMO_CUSTOMER_ID, {
     preferredCategoryIds: ["camasir"],
     preferredIntent: "seek",

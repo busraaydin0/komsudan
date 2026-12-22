@@ -30,7 +30,7 @@ function stubOrder(id: string, userId: string, status: string) {
 describe("veren sipariş görünümü: müşteri adı ve mahallesi (04-Y4)", () => {
   it("kabulden sonra veren müşteri adını ve mahallesini görür; bekleyende görmez", async () => {
     const sent = requestOtp("5550007301");
-    const customer = (await verifyOtp("5550007301", sent.demoCode!)).user;
+    const customer = (await verifyOtp("5550007301", sent.demoCode!, true)).user;
     updateUserName(customer.id, "Deniz Yılmaz");
     updateUserPreferences(customer.id, {
       preferredCategoryIds: null,

@@ -40,7 +40,7 @@ function stubOrder(id: string) {
 
 async function userFrom(phone: string) {
   const sent = requestOtp(phone);
-  return (await verifyOtp(phone, sent.demoCode!)).user.id;
+  return (await verifyOtp(phone, sent.demoCode!, true)).user.id;
 }
 
 function laterThan(at: string) {

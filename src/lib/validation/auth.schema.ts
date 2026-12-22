@@ -9,6 +9,7 @@ export const phoneSchema = z.object({
 export const otpVerifySchema = z.object({
   phone: z.string().min(1, "Cep telefonu gerekli."),
   code: z.string().min(4, "SMS kodu gerekli."),
+  acceptTerms: z.boolean().optional(),
 });
 
 export const refreshSchema = z.object({

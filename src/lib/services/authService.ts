@@ -30,6 +30,7 @@ import {
   type UserRow,
 } from "@/lib/db/auth";
 import { deleteNotificationsForUser } from "@/lib/db/notifications";
+import { recordTermsAcceptance } from "@/lib/db/terms";
 import { removeGalleryRowsForUser } from "@/lib/services/photoService";
 import { echoOtp, hashOtp, OTP_MAX_ATTEMPTS, OTP_PER_HOUR, OTP_PER_MINUTE, OTP_TTL_MS } from "@/lib/auth/otp";
 import { ACCESS_TTL_SEC, REFRESH_TTL_SEC, signAccess } from "@/lib/auth/jwt";
@@ -97,7 +98,7 @@ async function issueTokens(row: UserRow, withSession: boolean) {
   };
 }
 
-export async function verifyOtp(rawPhone: string, rawCode: string) {
+export async function verifyOtp(rawPhone: string, rawCode: string, acceptTerms = false) {
   let phone: string;
   try {
     phone = normalizePhone(rawPhone);
@@ -116,9 +117,19 @@ export async function verifyOtp(rawPhone: string, rawCode: string) {
     bumpOtpAttempts(otp.id);
     throw new ApiError(400, "SMS kodu uyuşmadı.", "INVALID_OTP");
   }
+  const existing = getUserByPhone(phone);
+  // Kod tüketilmeden önce: onaysız deneme aynı kodla tekrar edilebilir.
+  if (!existing && !acceptTerms) {
+    throw new ApiError(
+      400,
+      "Hesap açmak için KVKK Aydınlatma Metni'ni okuyup Kullanım Koşulları'nı kabul etmelisin.",
+      "TERMS_REQUIRED",
+    );
+  }
   consumeOtp(otp.id);
 
-  const row = getUserByPhone(phone) ?? insertUser(phone);
+  const row = existing ?? insertUser(phone);
+  if (acceptTerms) recordTermsAcceptance(row.id);
   return issueTokens(row, true);
 }
 

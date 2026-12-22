@@ -28,7 +28,7 @@ export function canonicalStatus(order: Pick<Order, "status">): OrderStatusId {
 
 async function customer(phone: string) {
   const sent = requestOtp(phone);
-  return (await verifyOtp(phone, sent.demoCode!)).user;
+  return (await verifyOtp(phone, sent.demoCode!, true)).user;
 }
 
 const PICKUP_DATE = addCalendarDaysIso(isoDateInIstanbul(new Date()), 3);
