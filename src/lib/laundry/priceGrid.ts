@@ -120,13 +120,22 @@ export function packageOrderWarning(ortaByPackage: Partial<Record<LaundryPackage
 
 /** Müşteri liste etiketi/sıralaması: tam paketin orta boyu, yoksa açık paketlerin en düşük orta boyu. */
 export function listOrtaPrice(p: Pick<Provider, "packages" | "laundryPrices">): number | null {
+  return listOrtaPriceInfo(p)?.price ?? null;
+}
+
+/** Liste fiyatı + hangi paketin fiyatı olduğu (O9: kartta paket adı yazar). */
+export function listOrtaPriceInfo(
+  p: Pick<Provider, "packages" | "laundryPrices">,
+): { price: number; packageId: LaundryPackageId } | null {
   const sizes = p.laundryPrices?.sizes;
   if (!sizes) return null;
-  const openIds = p.packages.map((x) => x.id);
-  if (openIds.includes("tam") && sizes.tam?.orta != null) return sizes.tam.orta;
-  const ortas = openIds
-    .map((id) => sizes[id]?.orta)
-    .filter((n): n is number => typeof n === "number");
-  return ortas.length ? Math.min(...ortas) : null;
+  const openIds = p.packages.map((x) => x.id) as LaundryPackageId[];
+  if (openIds.includes("tam") && sizes.tam?.orta != null) return { price: sizes.tam.orta, packageId: "tam" };
+  let best: { price: number; packageId: LaundryPackageId } | null = null;
+  for (const id of openIds) {
+    const orta = sizes[id]?.orta;
+    if (typeof orta === "number" && (!best || orta < best.price)) best = { price: orta, packageId: id };
+  }
+  return best;
 }
 

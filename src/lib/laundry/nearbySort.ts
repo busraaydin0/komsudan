@@ -10,7 +10,7 @@ export const NEARBY_SORTS: { id: NearbySort; label: string }[] = [
   { id: "near", label: "Yakından uzağa" },
   { id: "priceHigh", label: "Fiyat çoktan aza" },
   { id: "priceLow", label: "Fiyat azdan çoğa" },
-  { id: "rating", label: "En çok puanlanan" },
+  { id: "rating", label: "En güvenilir puan" },
   { id: "reviews", label: "En çok yorum" },
 ];
 

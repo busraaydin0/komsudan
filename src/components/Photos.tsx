@@ -20,14 +20,16 @@ export function PhotoStrip({
     <ul className="mt-3 flex gap-2 overflow-x-auto pt-1 pr-1 pb-1">
       {photos.map((p) => (
         <li key={p.id} className="relative shrink-0">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={p.url}
-            alt=""
-            className={`${dim} rounded-2xl object-cover ring-1 ring-[var(--line)] ${
-              removingId === p.id ? "opacity-40" : ""
-            }`}
-          />
+          <a href={p.url} target="_blank" rel="noreferrer" aria-label="Fotoğrafı büyüt" className="block">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={p.url}
+              alt=""
+              className={`${dim} rounded-2xl object-cover ring-1 ring-[var(--line)] ${
+                removingId === p.id ? "opacity-40" : ""
+              }`}
+            />
+          </a>
           {onRemove && (
             <button
               type="button"
@@ -233,7 +235,7 @@ export function ReviewComposer({
       <textarea
         value={body}
         onChange={(e) => setBody(e.target.value)}
-        placeholder="Katlaması, kokusu, teslim nasıl geçti…"
+        placeholder="İsteğe bağlı: katlaması, kokusu, teslim nasıl geçti…"
         rows={3}
         className="mt-2 w-full resize-none rounded-2xl bg-[var(--card)] px-3 py-2 text-sm ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
       />
@@ -265,7 +267,7 @@ export function ReviewComposer({
         disabled={busy}
         className="k-press k-cta mt-3 w-full rounded-full bg-[var(--teal)] py-2.5 text-sm font-medium text-white"
       >
-        {busy ? "Gönderiliyor…" : "Yorumu bırak"}
+        {busy ? "Gönderiliyor…" : "Değerlendirmeyi gönder"}
       </button>
     </form>
   );

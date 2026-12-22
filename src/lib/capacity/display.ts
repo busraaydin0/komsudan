@@ -28,7 +28,7 @@ export function providerLoadDisplay(p: Provider): {
     tone,
     loadLabel: loadLabel(tone),
     barFillPct: Math.max(tone === "full" ? 100 : 8, Math.round(avgUsed * 100)),
-    deliveryLine: cap.earliestDeliveryLabel ? `En erken teslim: ${cap.earliestDeliveryLabel}` : null,
+    deliveryLine: cap.earliestDeliveryLabel ? `En erken teslim (yıkama + katlama): ${cap.earliestDeliveryLabel}` : null,
     weekBars: cap.weekLoad.map((d) => Math.round(d.usedRatio * 100)),
   };
 }

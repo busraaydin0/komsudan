@@ -29,6 +29,7 @@ describe("çamaşır DB ayağa kalkışı", () => {
       "0008_order_exit_dispute.sql",
       "0009_terms_acceptance.sql",
       "0010_user_controls.sql",
+      "0011_order_door_address.sql",
       "0012_support_replies.sql",
     ]);
 

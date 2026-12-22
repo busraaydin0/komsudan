@@ -11,12 +11,14 @@ import { pendingCustomerHint } from "@/lib/status";
 import { allowsNotification } from "@/lib/services/notificationPrefsService";
 import {
   countUnread,
+  findUnreadOrderNotification,
   getNotification,
   insertNotification,
   latestNotificationOfType,
   listNotificationsForUser,
   markAllNotificationsRead,
   markNotificationRead,
+  refreshNotification,
   type NotificationRow,
 } from "@/lib/db/notifications";
 
@@ -196,6 +198,18 @@ export function notifyDeliveryOverrideOpened(row: OrderRow, disputeWindowEnd: st
   });
 }
 
+/** Kapı kontrolü bitti: müşteri ya yeni tutarı ya da özeti onaylamalı (O2). */
+export function notifyPickupSummaryReady(row: OrderRow, priceChange: { total: number } | null) {
+  pushTo(row.user_id, {
+    orderId: row.id,
+    type: "order_pickup_summary",
+    title: priceChange ? "Kapıda farklı boy: onayın gerekiyor" : "Kapı özeti hazır",
+    body: priceChange
+      ? `${orderRef(row)}: hizmet veren kapıda farklı boy/ek belirledi, yeni tutar ₺${priceChange.total}. Fotoğrafa bakıp onayla veya ücretsiz iptal et.`
+      : `${orderRef(row)}: hizmet veren kapı fotoğrafını ve boyu gönderdi. Özeti onaylayınca alım kodun açılır.`,
+  });
+}
+
 export function notifyRespondReminder(row: OrderRow) {
   pushTo(row.provider_id, {
     orderId: row.id,
@@ -256,13 +270,31 @@ export function notifyOrderDelayed(row: OrderRow, nextDate: string, reason: stri
 /** Açık siparişi yoksa günde ~bir hatırlatma. GET kutusu açılınca yazılır. */
 const NUDGE_GAP_MS = 18 * 60 * 60 * 1000;
 
+/** "KL-ABCD siparişinde 3 yeni mesaj var." — okunmamış bildirim varsa sayıyı artırır (O3). */
+function orderMessageBody(code: string | undefined, count: number) {
+  const what = count > 1 ? `${count} yeni mesaj` : "yeni bir mesaj";
+  return code ? `${code} siparişinde ${what} var.` : `Siparişinde ${what} var.`;
+}
+
 export function notifyOrderMessage(userId: string | null | undefined, orderId: string, publicCode?: string | null) {
   const code = publicCode?.trim();
+  if (userId) {
+    try {
+      const open = findUnreadOrderNotification(userId, orderId, "order_message");
+      if (open) {
+        const prev = Number(/(\d+) yeni mesaj/.exec(open.body)?.[1] ?? 1);
+        refreshNotification(open.id, orderMessageBody(code, prev + 1), new Date().toISOString());
+        return;
+      }
+    } catch (e) {
+      logger.error({ err: e }, "Mesaj bildirimi gruplanamadı.");
+    }
+  }
   pushTo(userId, {
     orderId,
     type: "order_message",
     title: "Yeni mesaj",
-    body: code ? `${code} siparişinde yeni bir mesaj var.` : "Siparişinde yeni bir mesaj var.",
+    body: orderMessageBody(code, 1),
   });
 }
 

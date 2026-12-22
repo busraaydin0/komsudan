@@ -117,7 +117,7 @@ export const STATUS_META: Record<OrderStatusId, StatusMeta> = {
   },
   rejected: {
     label: "Reddedildi",
-    trackLabel: "İptal",
+    trackLabel: "Reddedildi",
     tone: "negative",
     badgeClass: "bg-[var(--paper)] text-[var(--muted)]",
   },

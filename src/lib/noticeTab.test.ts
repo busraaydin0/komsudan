@@ -11,6 +11,8 @@ describe("tabForNotice", () => {
     expect(tabForNotice("order_accepted")).toBe("siparis");
     expect(tabForNotice("order_ready")).toBe("siparis");
     expect(tabForNotice("pickup_code")).toBe("siparis");
+    expect(tabForNotice("order_pickup_summary")).toBe("siparis");
+    expect(tabForNotice("delivery_override")).toBe("siparis");
   });
 
   it("mesaj Mesaj’a, dürtme Harita’ya", () => {

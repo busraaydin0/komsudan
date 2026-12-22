@@ -10,6 +10,7 @@ describe("createOrderSchema", () => {
       addons: [{ addon: "yorgan", variant: "tek", qty: 1 }],
       pickup: { date: "2026-10-08", windowStart: "10:00", windowEnd: "12:00" },
       delivery: { date: "2026-10-10", windowStart: "14:00", windowEnd: "16:00" },
+      address: "Cevizlidere Cad. 12/5",
       total: 999,
     });
     expect(parsed.size).toBe("orta");
@@ -22,6 +23,7 @@ describe("createOrderSchema", () => {
       providerId: "p1",
       packageId: "tam" as const,
       addons: [],
+      address: "Cevizlidere Cad. 12/5",
       pickup: { date: "2026-10-08", windowStart: "10:00", windowEnd: "12:00" },
       delivery: { date: "2026-10-10", windowStart: "14:00", windowEnd: "16:00" },
     };
@@ -48,5 +50,17 @@ describe("Türkçe doğrulama mesajları", () => {
     expect(() => parseValue({ photoId: "p1", note: "a" }, deliveryOverrideSchema)).toThrow(
       "Açıklama en az 3 karakter olmalı.",
     );
+  });
+
+  it("kapı adresi zorunlu (Y10)", () => {
+    const base = {
+      providerId: "p1",
+      size: "orta" as const,
+      pickup: { date: "2026-10-08", windowStart: "10:00", windowEnd: "12:00" },
+      delivery: { date: "2026-10-10", windowStart: "14:00", windowEnd: "16:00" },
+    };
+    expect(createOrderSchema.safeParse(base).success).toBe(false);
+    expect(createOrderSchema.safeParse({ ...base, address: "   " }).success).toBe(false);
+    expect(createOrderSchema.parse({ ...base, address: "  Cadde 1/2  " }).address).toBe("Cadde 1/2");
   });
 });

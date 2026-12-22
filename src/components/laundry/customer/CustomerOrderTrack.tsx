@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { SIZE_LABELS } from "@/lib/laundryModel";
+import { LAUNDRY_PACKAGES } from "@/lib/laundry/packages";
 import { tl } from "@/lib/pricing";
 import {
   isInsufficientBalance,
@@ -64,6 +65,26 @@ export function CustomerOrderTrack({
   const shownSize = order.confirmedSize ?? order.size;
   const approvedAmount = order.payment?.amount ?? order.total;
   const deliveryFirm = Boolean(order.promisedDeliveryDate) && order.status !== "pending";
+  const packTitle = LAUNDRY_PACKAGES.find((x) => x.id === order.packageId)?.title;
+  const doorPhotos = order.photos.filter((p) => p.kind === "dropoff" || p.kind === "pickup" || !p.kind);
+  const deliveryPhotos = order.photos.filter((p) => p.kind === "delivery");
+  const otherPhotos = order.photos.filter((p) => !doorPhotos.includes(p) && !deliveryPhotos.includes(p));
+  const doorEvidence =
+    doorPhotos.length > 0 ? (
+      <>
+        <p className="mt-3 text-xs font-medium text-[var(--muted)]">Kapı fotoğrafı (dokun, büyüt)</p>
+        <PhotoStrip photos={doorPhotos} size="sm" />
+      </>
+    ) : (
+      <p className="mt-3 text-xs text-[var(--muted)]">Kapı fotoğrafı yüklenmedi.</p>
+    );
+  const approvalCard =
+    isCustomer &&
+    !terminal &&
+    (order.priceChange === "pending" || (Boolean(order.pickupConfirmedAt) && !order.pickupSummaryApprovedAt));
+  const colorLine = order.colorGroups ? (
+    <p className="mt-1 text-xs text-[var(--muted)]">Renk grubu: {order.colorGroups} (ayrı yıkanır, ek ücret yok)</p>
+  ) : null;
 
   async function run(fn: () => Promise<unknown>, fallback: string) {
     setBusy(true);
@@ -104,6 +125,7 @@ export function CustomerOrderTrack({
       </h2>
       <p className="text-sm text-[var(--muted)]">
         {provider?.name ? `${provider.name} · ` : ""}
+        {packTitle ? `${packTitle} · ` : ""}
         {SIZE_LABELS[shownSize]?.title ?? shownSize} · {tl(order.total)}
       </p>
       {order.express ? (
@@ -133,9 +155,16 @@ export function CustomerOrderTrack({
           </p>
         ) : null}
       </div>
-      <p className="mt-1 text-xs text-[var(--muted)]">
-        Evde yokken kapıya veya komşuya bırakma yok; teslim yalnız yüz yüze ve kodla.
-      </p>
+      {order.doorAddress ? (
+        <p className="mt-1 text-sm">
+          Kapı adresi: <span className="text-[var(--muted)]">{order.doorAddress}</span>
+        </p>
+      ) : null}
+      {!closed ? (
+        <p className="mt-1 text-xs text-[var(--muted)]">
+          Hizmet veren kapına gelir; çamaşır yüz yüze ve kodla el değiştirir, kapıya veya komşuya bırakılmaz.
+        </p>
+      ) : null}
       {isCustomer && order.priceChange === "pending" && !terminal && (
         <div className="k-rise mt-4 rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--clay)]">
           <p className="text-sm font-medium">Kapıda farklı boy veya ek</p>
@@ -146,7 +175,12 @@ export function CustomerOrderTrack({
               ? `Fark ${order.total > approvedAmount ? "+" : "−"}${tl(Math.abs(order.total - approvedAmount))}.`
               : ""}
           </p>
-          <p className="mt-1 text-xs text-[var(--muted)]">Onaylarsan alım kodu açılır; reddedersen sipariş ücretsiz iptal olur.</p>
+          {doorEvidence}
+          {colorLine}
+          <p className="mt-2 text-xs text-[var(--muted)]">
+            Fotoğrafa bak. Onaylarsan yeni tutar ve kapı özeti birlikte onaylanır, alım kodun açılır; reddedersen
+            sipariş ücretsiz iptal olur.
+          </p>
           <div className="mt-3 flex gap-2">
             <button
               type="button"
@@ -190,8 +224,13 @@ export function CustomerOrderTrack({
         !terminal && (
           <div className="k-rise mt-4 rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--teal)]">
             <p className="text-sm font-medium">Kapıdaki özet doğru mu?</p>
-            <p className="mt-1 text-xs text-[var(--muted)]">
-              Boy, ekler ve foto onayından sonra alım kodu açılır; hizmet veren kodu girerek çamaşırı alır.
+            <p className="mt-1 text-sm">
+              {SIZE_LABELS[shownSize]?.title ?? shownSize} · {tl(order.total)}
+            </p>
+            {colorLine}
+            {doorEvidence}
+            <p className="mt-2 text-xs text-[var(--muted)]">
+              Boy, ekler ve fotoğraf doğruysa onayla: alım kodun açılır, hizmet veren kodu girerek çamaşırı alır.
             </p>
             <button
               type="button"
@@ -311,12 +350,25 @@ export function CustomerOrderTrack({
             : ""}
         </p>
       )}
-      {order.photos.length > 0 && (
+      {deliveryPhotos.length > 0 && (
         <>
-          <h3 className="mt-4 text-sm font-medium">İş fotoğrafları</h3>
-          <PhotoStrip photos={order.photos} />
+          <h3 className="mt-4 text-sm font-medium">Teslim fotoğrafı</h3>
+          <PhotoStrip photos={deliveryPhotos} />
         </>
       )}
+      {doorPhotos.length > 0 && !approvalCard && (
+        <>
+          <h3 className="mt-4 text-sm font-medium">Kapı fotoğrafı</h3>
+          <PhotoStrip photos={doorPhotos} />
+        </>
+      )}
+      {otherPhotos.length > 0 && (
+        <>
+          <h3 className="mt-4 text-sm font-medium">İş fotoğrafları</h3>
+          <PhotoStrip photos={otherPhotos} />
+        </>
+      )}
+      {closed ? null : (
       <ol className="mt-5">
         {steps.map((s, i) => {
           const done = i < idx;
@@ -350,7 +402,8 @@ export function CustomerOrderTrack({
           );
         })}
       </ol>
-      <p className="mt-2 text-xs text-[var(--muted)]">{customerStatusHint(order.status)}</p>
+      )}
+      {closed ? null : <p className="mt-2 text-xs text-[var(--muted)]">{customerStatusHint(order.status)}</p>}
       {order.status === "pending" ? (
         <p className="mt-1 text-xs text-[var(--muted)]">
           Hizmet veren kabul etmeden ücretsiz iptal edebilirsin; ayrılan tutar bakiyene döner.

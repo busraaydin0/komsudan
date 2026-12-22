@@ -5,6 +5,7 @@ import { patchCatalogPayload, retireProviderListing } from "@/lib/db/providers";
 import { PROVIDERS } from "@/lib/db/seedCatalogData";
 import { getWallet } from "@/lib/services/walletService";
 import { normalizePersonName, personNameError, publicPersonName } from "@/lib/validation/personName";
+import { clearDoorAddressesForCustomer } from "@/lib/db/orders";
 import {
   anonymizeUserRow,
   bumpOtpAttempts,
@@ -319,6 +320,7 @@ export function deleteAccount(user: AuthUser, opts: { forfeitBalance?: boolean }
   const unlinkFiles = db().transaction(() => {
     assertDeletable(user, opts);
     anonymizeReviewsForUser(user.id);
+    clearDoorAddressesForCustomer(user.id);
     deleteNotificationsForUser(user.id);
     const cleanup = removeGalleryRowsForUser(user.id);
     deleteUserSessions(user.id);

@@ -53,6 +53,8 @@ export function activatePickupHandoffCode(orderId: string) {
 }
 
 export function pickupHandoffActive(row: NonNullable<ReturnType<typeof getOrderRow>>) {
+  // O8: iptal/red sonrası alım kodu gösterilmez; kod yalnız kapı aşamasında (accepted) geçerli.
+  if (row.status !== "accepted") return false;
   if (!row.pickup_summary_approved_at || !row.pickup_confirmed_at) return false;
   if (row.price_change === "pending" || row.price_change === "rejected") return false;
   const hc = getHandoffCode(row.id, "pickup");
@@ -94,6 +96,9 @@ export function approvePickupSummary(user: AuthUser, orderId: string) {
   if (row.price_change === "rejected") {
     throw new ApiError(409, "Fiyat değişikliği reddedildi.", "INVALID_TRANSITION");
   }
+  // Çift dokunuş / fiyat onayıyla zaten onaylandıysa mevcut kod korunur.
+  const current = getHandoffCode(orderId, "pickup");
+  if (row.pickup_summary_approved_at && current && !current.used_at && !current.locked) return orderId;
   const now = new Date().toISOString();
   runOrderTx(() => {
     updateOrderPickupSummaryApproved(orderId, now);
