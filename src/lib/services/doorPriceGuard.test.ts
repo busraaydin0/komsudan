@@ -14,6 +14,7 @@ import { approvePickupSummary } from "./handoffService";
 import { confirmPickupAtDoor, respondPriceChange } from "./pickupConfirmService";
 import { paymentForOrder } from "./paymentService";
 import { topupWallet } from "./walletService";
+import { openPickupWindowNow } from "@/lib/testing/pickupWindow";
 
 const MINI_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -45,6 +46,7 @@ async function acceptedOrder(phone: string, balance: number, addons = YORGAN1) {
   );
   const provider = loadUser("elif")!;
   applyOrderAction(order.id, "accept", provider);
+  openPickupWindowNow(order.id);
   addPhoto(order.id, MINI_PNG, "dropoff");
   return { customer, provider, id: order.id, total: order.total };
 }

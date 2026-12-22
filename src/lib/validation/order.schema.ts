@@ -58,6 +58,11 @@ export const createOrderSchema = z.object({
   ),
   note: z.string().max(500, "Not en fazla 500 karakter.").optional().default(""),
   express: z.boolean().optional().default(false),
+  address: z
+    .string("Kapı adresini yaz.")
+    .trim()
+    .min(5, "Kapı adresini yaz (sokak, bina, daire).")
+    .max(200, "Adres en fazla 200 karakter."),
 });
 
 export const patchOrderSchema = z.object({

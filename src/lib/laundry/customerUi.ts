@@ -1,8 +1,14 @@
 /** Müşteri PWA metinleri ve teklif hesabı (çamaşır). */
 
 import type { LaundrySize, OrderAddonLine } from "@/lib/laundryModel";
-import { addonKey, DEFAULT_ADDON_PRICES, resolveSizePrice, SIZE_LABELS } from "@/lib/laundryModel";
-import { listOrtaPrice } from "@/lib/laundry/priceGrid";
+import {
+  addonKey,
+  DEFAULT_ADDON_PRICES,
+  halfUnitsToMachines,
+  resolveSizePrice,
+  SIZE_LABELS,
+} from "@/lib/laundryModel";
+import { listOrtaPrice, listOrtaPriceInfo } from "@/lib/laundry/priceGrid";
 import { quoteLaundry, tl } from "@/lib/pricing";
 import type { CreateOrderInput, PackageId, Provider } from "@/lib/types";
 
@@ -18,11 +24,12 @@ export const ZERO_QUOTE = {
 };
 
 export function helloBlurb(): string {
-  return "Eve kimse girmez. Çamaşırı kapında bırak.";
+  // O6: "bırak" yasak davranışı (kapıya bırakma) çağrıştırıyordu; teslim hep yüz yüze.
+  return "Eve kimse girmez. Hizmet veren kapına gelir, çamaşırı yüz yüze alır ve yine kapında teslim eder.";
 }
 
 export function notePlaceholder(): string {
-  return "Nevresim, leke, hassas kumaş, kapı kodu…";
+  return "Not: nevresim, leke, hassas kumaş…";
 }
 
 /** Liste etiketi ve fiyat sıralaması: sunucu teklifiyle aynı ızgaradan (orta boy). */
@@ -46,6 +53,15 @@ export function listEmptyPriceLabel(): string {
 
 export function listPricedTag(price: number): string {
   return `${tl(price)} / orta boy`;
+}
+
+const PACKAGE_SHORT = { yikama: "sadece yıkama", katlama: "yıkama + katlama", tam: "tam paket" } as const;
+
+/** O9: liste fiyatı hangi paketin? "₺108 / orta boy · Sadece yıkama". */
+export function listPriceTag(p: Provider): string {
+  const info = listOrtaPriceInfo(p);
+  if (!info) return listEmptyPriceLabel();
+  return `${listPricedTag(info.price)} · ${PACKAGE_SHORT[info.packageId]}`;
 }
 
 export function continueCta(): string {
@@ -114,13 +130,32 @@ export function expressEmptyCopy(): string {
   return "Şu an acil alım yapabilen hizmet veren yok. Acil teslim yarın sabah yeniden seçilebilir; normal teslimle sipariş verebilirsin.";
 }
 
+function machinesText(halfUnits: number): string {
+  const m = halfUnitsToMachines(halfUnits);
+  return Number.isInteger(m) ? String(m) : m.toLocaleString("tr-TR", { maximumFractionDigits: 1 });
+}
+
+/** O16: iç kural kodu yok; limit ve ne yapılacağı açık. */
+export function orderLimitCopy(maxUnitsPerOrder: number, machineUnits: number): string {
+  return `Bu hizmet veren tek siparişte en fazla ≈${machinesText(maxUnitsPerOrder)} makine alıyor; seçimin ≈${machinesText(machineUnits)} makine. Daha küçük boy seç, eki azalt ya da başka hizmet veren dene.`;
+}
+
+/** Boy kartı: tek başına bile limiti aşıyorsa seçilemez. */
+export function sizeExceedsLimit(p: Provider, units: number): boolean {
+  return Boolean(p.capacity?.configured) && units > (p.capacity?.maxUnitsPerOrder ?? Infinity);
+}
+
 export function placeBlockReason(p: Provider, machineUnits?: number): string | null {
   if (!p.capacity?.configured) return "Bu komşu kapasite ayarını tamamlamadı.";
   if (machineUnits != null && machineUnits > p.capacity.maxUnitsPerOrder) {
-    return "Bu boy ve ekler tek sipariş limitini aşıyor (BR-020).";
+    return orderLimitCopy(p.capacity.maxUnitsPerOrder, machineUnits);
   }
   return null;
 }
+
+/** Y10: kapı adresi alanı kuralı (sunucu şeması ile aynı alt sınır). */
+export const ADDRESS_MIN = 5;
+export const ADDRESS_MAX = 200;
 
 export function placeOrderInput(
   p: Provider,
@@ -132,6 +167,7 @@ export function placeOrderInput(
     pickup: import("@/lib/types").AppointmentWindow;
     delivery: import("@/lib/types").AppointmentWindow;
     express?: boolean;
+    address: string;
   },
 ): CreateOrderInput {
   return {
@@ -144,6 +180,7 @@ export function placeOrderInput(
     pickup: args.pickup,
     delivery: args.delivery,
     express: Boolean(args.express),
+    address: args.address.trim(),
   };
 }
 
@@ -199,6 +236,8 @@ export function checkoutPlaceState(args: {
   delivery: unknown;
   total: number;
   walletBalance: number | null;
+  /** Kapı adresi; verilmezse kontrol edilmez (eski çağrılar). */
+  address?: string;
 }): { reason: string | null; shortfall: number } {
   const shortfall =
     args.walletBalance != null && args.total > 0 ? Math.max(0, args.total - args.walletBalance) : 0;
@@ -206,6 +245,9 @@ export function checkoutPlaceState(args: {
   if (args.total <= 0) return { reason: "Bu boy için fiyat yok", shortfall };
   if (!args.pickup) return { reason: "Alım penceresi seç", shortfall };
   if (!args.delivery) return { reason: "Teslim penceresi seç", shortfall };
+  if (args.address != null && args.address.trim().length < ADDRESS_MIN) {
+    return { reason: "Kapı adresini yaz", shortfall };
+  }
   if (shortfall > 0) return { reason: "Bakiye yetersiz", shortfall };
   return { reason: null, shortfall };
 }
@@ -231,7 +273,7 @@ export function closedOrderExplanation(status: string, cancelReason: string | nu
     case "pickup_timeout":
       return "Alım saatine kadar yanıt gelmedi; talep düştü. Tutar bakiyene döndü.";
     case "provider_declined":
-      return "Hizmet veren bu siparişi kabul etmedi. Tutar bakiyene döndü.";
+      return "Hizmet veren bu siparişi reddetti. Tutar bakiyene döndü.";
     case "provider_rejected":
       return "Hizmet veren kabul ettiği siparişi iptal etti. Tutar bakiyene döndü.";
     case "provider_no_show":
@@ -243,7 +285,7 @@ export function closedOrderExplanation(status: string, cancelReason: string | nu
     case "customer_cancelled":
       return "Siparişi iptal ettin. Tutar bakiyene döndü.";
     default:
-      if (status === "rejected") return "Hizmet veren kabul etmedi. Tutar bakiyene döndü.";
+      if (status === "rejected") return "Hizmet veren reddetti. Tutar bakiyene döndü.";
       if (status === "cancelled") return "Sipariş iptal edildi.";
       return null;
   }

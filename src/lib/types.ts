@@ -162,6 +162,10 @@ export type Order = {
   /** Yalnız veren görünümünde, kabulden sonra. */
   customerName?: string | null;
   customerNeighborhood?: string | null;
+  /** O15: kapı kontrolü bu andan önce yapılamaz (alım penceresi − erken varış payı). */
+  pickupOpensAt?: string | null;
+  /** Kapı adresi: müşteriye her zaman; verene kabulden teslime kadar (Y10). */
+  doorAddress?: string | null;
   deliveryMode?: "door" | "point";
   priceChange: PriceChangeStatus;
   colorGroups: number | null;
@@ -215,6 +219,8 @@ export type CreateOrderInput = {
   delivery: AppointmentWindow;
   note: string;
   express?: boolean;
+  /** Kapı adresi (bina / daire / kapı notu). API'de zorunlu. */
+  address?: string;
 };
 
 export type AppNotification = {

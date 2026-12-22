@@ -30,6 +30,7 @@ import {
   listAdminProviders,
   setProviderSuspend,
 } from "./adminService";
+import { openPickupWindowNow } from "@/lib/testing/pickupWindow";
 
 const MINI_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -144,6 +145,8 @@ describe("uçtan uca duman (Adım 5)", () => {
     applyOrderAction(order.id, "accept", provider);
     expect(getOrderRow(order.id)!.status).toBe("accepted");
     expect(conserved(customer.id, order.id, 1000)).toBe(true);
+
+    openPickupWindowNow(order.id);
 
     addPhoto(order.id, MINI_PNG, "dropoff");
     confirmPickupAtDoor(provider, order.id, { confirmedSize: "kucuk", addons: [], colorGroups: 1 });
@@ -388,6 +391,8 @@ describe("uçtan uca duman (Adım 5)", () => {
       expect(e).toBeInstanceOf(ApiError);
       expect((e as ApiError).code).toBe("EXPRESS_QUOTA");
     }
+
+    openPickupWindowNow(first.id);
 
     addPhoto(first.id, MINI_PNG, "dropoff");
     confirmPickupAtDoor(provider, first.id, { confirmedSize: "kucuk", addons: [], colorGroups: 1 });

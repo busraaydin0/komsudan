@@ -90,3 +90,21 @@ export function latestNotificationOfType(userId: string, type: string): Notifica
     )
     .get(userId, type) as NotificationRow | undefined;
 }
+
+export function findUnreadOrderNotification(
+  userId: string,
+  orderId: string,
+  type: string,
+): NotificationRow | undefined {
+  return db()
+    .prepare(
+      `SELECT * FROM notifications WHERE user_id = ? AND order_id = ? AND type = ? AND read_at IS NULL
+       ORDER BY created_at DESC LIMIT 1`,
+    )
+    .get(userId, orderId, type) as NotificationRow | undefined;
+}
+
+/** Gruplanan bildirim: metni güncelle, listenin başına taşı. */
+export function refreshNotification(id: string, body: string, at: string) {
+  db().prepare("UPDATE notifications SET body = ?, created_at = ? WHERE id = ?").run(body, at, id);
+}

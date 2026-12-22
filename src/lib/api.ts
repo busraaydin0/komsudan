@@ -358,17 +358,31 @@ export async function patchOrder(
   id: string,
   action: "accept" | "reject" | "advance" | "deliver" | "cancel",
   code?: string,
+  reason?: string,
 ) {
   const data = unwrapEnvelope(
     await readJson<{ data?: { order: Order }; order?: Order }>(
       await fetch(`/api/orders/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, code }),
+        body: JSON.stringify({ action, code, reason: reason?.trim() || undefined }),
       }),
     ),
   );
   return data.order!;
+}
+
+/** Y3: hizmet veren teslimi 24–72 saat erteler (gerekçe zorunlu; toplam ≤ 72 sa). */
+export async function postOrderDelay(id: string, extendHours: number, reason: string) {
+  unwrapEnvelope(
+    await readJson<{ data?: { orderId: string }; orderId?: string }>(
+      await fetch(`/api/orders/${id}/delay`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ extendHours, reason: reason.trim() }),
+      }),
+    ),
+  );
 }
 
 export type OrderThread = {
@@ -562,10 +576,12 @@ export async function postReview(
   if (input.communication != null) body.append("communication", String(input.communication));
   if (input.wouldRepeat != null) body.append("wouldRepeat", input.wouldRepeat ? "yes" : "no");
   for (const file of input.files) body.append("file", file);
-  const data = await readJson<{ review: Review }>(
-    await fetch(`/api/orders/${orderId}/review`, { method: "POST", body }),
+  const data = unwrapEnvelope(
+    await readJson<{ data?: { review: Review }; review?: Review }>(
+      await fetch(`/api/orders/${orderId}/review`, { method: "POST", body }),
+    ),
   );
-  return data.review;
+  return data.review!;
 }
 
 export async function patchPreferences(body: {

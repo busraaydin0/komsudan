@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/errors";
 import { assertOrderVisible, assertProviderAction } from "@/lib/orders/orderAuth";
 import { isOrderStatus } from "@/lib/status";
 import { photosForOrder } from "@/lib/services/photoService";
+import { assertDeliveryDayReached } from "@/lib/services/pickupTimingService";
 import { notifyDeliveryOverrideOpened } from "@/lib/services/notificationService";
 import { assertSuperAdmin } from "@/lib/auth/superAdmin";
 import { approveOverrideCompletion, rejectOverrideCompletion } from "@/lib/services/overrideCompletion";
@@ -28,6 +29,7 @@ export function requestDeliveryOverride(
   if (getDeliveryOverrideByOrder(orderId)) {
     throw new ApiError(409, "Kodsuz teslim hakkı kullanıldı.", "OVERRIDE_USED");
   }
+  assertDeliveryDayReached(row);
   const photo = photosForOrder(orderId).find((p) => p.id === input.photoId);
   if (!photo) {
     throw new ApiError(400, "Fotoğraf siparişe ait değil.", "VALIDATION_ERROR");

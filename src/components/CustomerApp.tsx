@@ -7,7 +7,14 @@ import { kmBetween } from "@/lib/geo";
 import { isInsecureGeoContext, LOCATION_COPY, rankByDistance } from "@/lib/geo/locationOrigin";
 import { machineUnitsFor, type LaundrySize, type OrderAddonLine } from "@/lib/laundryModel";
 import { isoDateInIstanbul } from "@/lib/capacity/istanbul";
-import { postOrder, fetchWallet, isInsufficientBalance, useCatalog, useOrders } from "@/lib/api";
+import {
+  postOrder,
+  fetchWallet,
+  isInsufficientBalance,
+  useCatalog,
+  useNotifications,
+  useOrders,
+} from "@/lib/api";
 import {
   canListForExpress,
   expressBlockReason,
@@ -26,6 +33,7 @@ import { CustomerNearbyList } from "@/components/laundry/customer/CustomerNearby
 import { CustomerProviderSheet } from "@/components/laundry/customer/CustomerProviderSheet";
 import { CustomerCheckoutSheet } from "@/components/laundry/customer/CustomerCheckoutSheet";
 import { CustomerOrderTrack } from "@/components/laundry/customer/CustomerOrderTrack";
+import { deliveryWindowStillOpen } from "@/components/AppointmentCalendar";
 import type { LngLat, MapMode, AppointmentWindow, Order, PackageId } from "@/lib/types";
 
 const MapCanvas = dynamic(() => import("./MapCanvas").then((m) => m.MapCanvas), {
@@ -78,6 +86,12 @@ export function CustomerApp({
 }: Props) {
   const { providers, ready, err: catalogErr, reload: reloadCatalog } = useCatalog();
   const { orders, reload: reloadOrders } = useOrders();
+  // D7: kabul/red bildirimi gelince sipariş kartı 12 sn'lik poll'u beklemeden tazelenir.
+  const { notifications } = useNotifications();
+  const newestNotice = notifications[0] ? `${notifications[0].id}:${notifications[0].createdAt}` : "";
+  useEffect(() => {
+    if (newestNotice) void reloadOrders();
+  }, [newestNotice, reloadOrders]);
   const myOrders = useMemo(
     () => orders.filter((o) => !viewerId || o.customerId === viewerId),
     [orders, viewerId],
@@ -96,6 +110,9 @@ export function CustomerApp({
   const [delivery, setDelivery] = useState<AppointmentWindow | null>(null);
   const [scheduleStep, setScheduleStep] = useState<"pickup" | "delivery">("pickup");
   const [note, setNote] = useState("");
+  const [address, setAddress] = useState("");
+  /** O7: reddeden/düşen hizmet veren "başka hizmet veren seç" listesinde gösterilmez. */
+  const [avoidProviderId, setAvoidProviderId] = useState<string | null>(null);
   const [dryerOnly, setDryerOnly] = useState(false);
   const [expressWanted, setExpressWanted] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -118,16 +135,17 @@ export function CustomerApp({
     const filtered = providers
       .filter((p) => (dryerOnly ? p.hasDryer : true))
       .filter((p) => (expressWanted ? canListForExpress(p, units) : true))
-      .filter((p) => !viewerId || p.id !== viewerId);
+      .filter((p) => !viewerId || p.id !== viewerId)
+      .filter((p) => p.id !== avoidProviderId);
     return rankByDistance(filtered, origin).map(({ item, km }) => ({ p: item, km }));
-  }, [origin, dryerOnly, expressWanted, providers, units, viewerId]);
+  }, [origin, dryerOnly, expressWanted, providers, units, viewerId, avoidProviderId]);
   const available = ranked.filter(({ p }) => p.capacity?.configured && p.capacity.weekTone !== "full").length;
 
   // Açık kart filtreden bağımsız: "Kurutucu var" / acil filtresi sheet'i boşaltmaz (03-O7).
   const selected = selectedId && selectedId !== viewerId ? providers.find((p) => p.id === selectedId) : undefined;
   const active = myOrders.find((o) => o.id === activeId) ?? myOrders[0];
   const chipOrders = useMemo(() => sortOrdersForChips(myOrders), [myOrders]);
-  const filtersActive = dryerOnly || expressWanted;
+  const filtersActive = dryerOnly || expressWanted || Boolean(avoidProviderId);
   const pickupDate = pickup?.date ?? isoDateInIstanbul(new Date());
   const express = Boolean(expressWanted && selected?.express);
   const quote = quoteForProvider(selected, {
@@ -139,11 +157,67 @@ export function CustomerApp({
   });
   const expressBlock = selected ? expressBlockReason(selected, units) : null;
 
+  // Y1: bakiye Hesap'ta yüklenip haritaya dönülünce, sekme/pencere odağı gelince de tazelenir.
   useEffect(() => {
-    void fetchWallet(quote.total)
-      .then((data) => setWalletBalance(data.wallet.balance))
-      .catch(() => setWalletBalance(null));
-  }, [quote.total, sheet, placing]);
+    if (!mapActive) return;
+    let alive = true;
+    const pull = () =>
+      void fetchWallet(quote.total)
+        .then((data) => {
+          if (alive) setWalletBalance(data.wallet.balance);
+        })
+        .catch(() => {
+          if (alive) setWalletBalance(null);
+        });
+    pull();
+    const onVisible = () => {
+      if (!document.hidden) pull();
+    };
+    window.addEventListener("focus", pull);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive = false;
+      window.removeEventListener("focus", pull);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [quote.total, sheet, placing, mapActive]);
+
+  // Y10: kapı adresi son siparişten önerilir (müşteri değiştirebilir).
+  const lastAddress = myOrders.find((o) => o.doorAddress)?.doorAddress ?? "";
+  useEffect(() => {
+    if (lastAddress) setAddress((cur) => cur || lastAddress);
+  }, [lastAddress]);
+
+  // D15: tarayıcı geri tuşu açık sheet'i kapatır (önce checkout → paket, sonra liste).
+  const sheetHistory = useRef(false);
+  const mapActiveRef = useRef(mapActive);
+  useEffect(() => {
+    mapActiveRef.current = mapActive;
+  }, [mapActive]);
+  useEffect(() => {
+    const inSheet = pane === "map" && (sheet === "provider" || sheet === "checkout");
+    if (inSheet && !sheetHistory.current) {
+      window.history.pushState({ kSheet: true }, "", window.location.href);
+      sheetHistory.current = true;
+    } else if (!inSheet && sheetHistory.current) {
+      sheetHistory.current = false;
+      if ((window.history.state as { kSheet?: boolean } | null)?.kSheet) window.history.back();
+    }
+  }, [sheet, pane]);
+  useEffect(() => {
+    function onPop() {
+      if (!sheetHistory.current || !mapActiveRef.current) return;
+      sheetHistory.current = false;
+      setErr("");
+      setSheet((cur) => {
+        if (cur === "checkout") return "provider";
+        setSelectedId(null);
+        return "list";
+      });
+    }
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   useEffect(() => {
     function apply(loc: LngLat | null) {
@@ -206,6 +280,19 @@ export function CustomerApp({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
 
+  /** D6: boy/ek değişince teslim seçimi, hâlâ açıksa korunur. */
+  function recheckDelivery(nextSize: LaundrySize, nextAddons: OrderAddonLine[]) {
+    if (!selected || !pickup || !delivery) return;
+    const keep = delivery;
+    void deliveryWindowStillOpen(
+      selected.id,
+      { pickup, packageId: pkg, size: nextSize, addons: nextAddons, express },
+      keep,
+    ).then((open) => {
+      if (!open) setDelivery((cur) => (cur === keep ? null : cur));
+    });
+  }
+
   function openProvider(id: string) {
     setErr("");
     setSelectedId(id);
@@ -265,12 +352,15 @@ export function CustomerApp({
   }
 
   function pickOther(order: Order) {
+    // O7: paket/boy/ekler korunur; reddeden hizmet veren listede çıkmaz.
     setPkg(order.packageId);
-    setSize(order.size);
+    setSize(order.confirmedSize ?? order.size);
     setAddons(order.addons);
     setExpressWanted(false);
+    setAvoidProviderId(order.providerId);
     setSelectedId(null);
     setSheet("list");
+    setListTall(true);
     setErr("");
     onBackToMap?.();
   }
@@ -299,6 +389,7 @@ export function CustomerApp({
           pickup,
           delivery,
           express,
+          address,
         }),
       );
       await Promise.all([reloadOrders(), reloadCatalog()]);
@@ -306,6 +397,9 @@ export function CustomerApp({
       pendingFocus.current = order.id;
       setActiveId(order.id);
       setNote("");
+      // Y2: checkout'taki acil anahtarı harita filtresini de açıyordu; sipariş sonrası liste filtresiz döner.
+      setExpressWanted(false);
+      setAvoidProviderId(null);
       setSheet("track");
       onPlacedOrder?.();
     } catch (e) {
@@ -335,6 +429,7 @@ export function CustomerApp({
       <div className="k-map-vignette pointer-events-none absolute inset-x-0 top-0 bottom-[var(--tabbar)] z-[1]" />
 
       <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between px-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-4">
+        <div className="flex flex-col items-start">
         <button
           type="button"
           aria-label="Ana sayfa"
@@ -350,38 +445,8 @@ export function CustomerApp({
           <KomsudanLogo size="md" />
           <p className="mt-1 text-[11px] text-[var(--muted)]">{PILOT_AREA.label}</p>
         </button>
-        <div className="k-rise pointer-events-auto mr-12 flex items-center gap-2" style={{ animationDelay: "60ms" }}>
-          <div
-            className="k-glass relative grid grid-cols-2 rounded-full p-1 ring-1 ring-[var(--line)]"
-            role="group"
-            aria-label="Harita görünümü"
-          >
-            <span
-              aria-hidden
-              className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-[var(--ink)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-              style={{
-                transform: mode === "3d" ? "translateX(calc(100% + 4px))" : "translateX(0)",
-              }}
-            />
-            {(["2d", "3d"] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={mode === m}
-                onClick={() => setMode(m)}
-                className={`relative z-10 rounded-full px-3 py-1.5 text-xs font-medium uppercase transition-colors duration-200 ${
-                  mode === m ? "text-[var(--paper)]" : "text-[var(--muted)]"
-                }`}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
-        </div>
-      </header>
-
-      {pane === "map" && (
-      <div className="pointer-events-none absolute top-[calc(env(safe-area-inset-top)+5rem)] left-3 z-10">
+        {pane === "map" && sheet === "list" && !listTall && (
+        <div className="pointer-events-none mt-2">
         <div className="k-rise pointer-events-auto flex flex-wrap gap-1.5" style={{ animationDelay: "90ms" }}>
           <button
             type="button"
@@ -424,6 +489,36 @@ export function CustomerApp({
         )}
       </div>
       )}
+        </div>
+        <div className="k-rise pointer-events-auto mr-12 flex items-center gap-2" style={{ animationDelay: "60ms" }}>
+          <div
+            className="k-glass relative grid grid-cols-2 rounded-full p-1 ring-1 ring-[var(--line)]"
+            role="group"
+            aria-label="Harita görünümü"
+          >
+            <span
+              aria-hidden
+              className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-full bg-[var(--ink)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+              style={{
+                transform: mode === "3d" ? "translateX(calc(100% + 4px))" : "translateX(0)",
+              }}
+            />
+            {(["2d", "3d"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={mode === m}
+                onClick={() => setMode(m)}
+                className={`relative z-10 rounded-full px-3 py-1.5 text-xs font-medium uppercase transition-colors duration-200 ${
+                  mode === m ? "text-[var(--paper)]" : "text-[var(--muted)]"
+                }`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        </div>
+      </header>
 
       {hello && sheet === "list" && pane === "map" && (
         <>
@@ -436,7 +531,7 @@ export function CustomerApp({
           <div className="absolute inset-x-0 top-[26%] z-20 mx-auto max-w-md px-4">
             <div className="k-welcome k-glass rounded-3xl p-5 shadow-[var(--shadow-pop)] ring-1 ring-[var(--line)]">
               <p className="text-[11px] font-medium tracking-[0.14em] text-[var(--teal)] uppercase">
-                Bırak · işlensin · al
+                Kapında ver · yıkansın · kapında al
               </p>
               <h1 className="mt-1.5 font-[family-name:var(--font-display)] text-3xl leading-tight">
                 {ready ? welcomeHeadline(available) : "Çevrendeki hizmet verenler yükleniyor…"}
@@ -516,9 +611,17 @@ export function CustomerApp({
                     ? () => {
                         setDryerOnly(false);
                         setExpressWanted(false);
+                        setAvoidProviderId(null);
                       }
                     : undefined
                 }
+                activeFilters={[
+                  ...(dryerOnly ? ["Kurutucu var"] : []),
+                  ...(expressWanted ? ["Acil teslim"] : []),
+                  ...(avoidProviderId
+                    ? [`${providers.find((p) => p.id === avoidProviderId)?.name ?? "Önceki hizmet veren"} hariç`]
+                    : []),
+                ]}
                 onTrack={
                   myOrders[0]
                     ? () => {
@@ -560,13 +663,13 @@ export function CustomerApp({
                 onSize={(s) => {
                   setErr("");
                   setSize(s);
-                  setDelivery(null);
+                  recheckDelivery(s, addons);
                 }}
                 addons={addons}
                 onAddons={(a) => {
                   setErr("");
                   setAddons(a);
-                  setDelivery(null);
+                  recheckDelivery(size, a);
                 }}
                 express={express}
                 expressBlock={expressBlock}
@@ -596,6 +699,8 @@ export function CustomerApp({
                 maxPickupDate={express ? isoDateInIstanbul(new Date()) : undefined}
                 note={note}
                 onNote={setNote}
+                address={address}
+                onAddress={setAddress}
                 quote={quote}
                 walletBalance={walletBalance}
                 err={err}
@@ -651,7 +756,7 @@ export function CustomerApp({
                 <p className="mt-2 text-sm text-[var(--muted)]">
                   {orders.some((o) => o.providerId === viewerId)
                     ? "Gelen onaylar Hizmet sekmesinde. Kabul veya red oradan."
-                    : "Henüz sipariş yok. Haritadan bir hizmet veren seç, çamaşırını kapında bırak."}
+                    : "Henüz sipariş yok. Haritadan bir hizmet veren seç; kapına gelip çamaşırını yüz yüze alır."}
                 </p>
                 <button
                   type="button"

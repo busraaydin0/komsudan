@@ -4,11 +4,7 @@ import { memo, useMemo, useState } from "react";
 import { providerLoadDisplay } from "@/lib/capacity/display";
 import { dryingListLabel } from "@/lib/drying";
 import { formatKm } from "@/lib/geo";
-import {
-  listEmptyPriceLabel,
-  listPrice,
-  listPricedTag,
-} from "@/lib/laundry/customerUi";
+import { listPriceTag } from "@/lib/laundry/customerUi";
 import { NEARBY_SORTS, sortNearby, type NearbySort } from "@/lib/laundry/nearbySort";
 import { trustLabel } from "@/lib/laundry/pilot";
 import { Avatar } from "@/components/Avatar";
@@ -25,6 +21,7 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
   onRetry,
   emptyText,
   onClearFilters,
+  activeFilters = [],
 }: {
   ranked: { p: Provider; km: number }[];
   ready: boolean;
@@ -39,6 +36,8 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
   emptyText?: string;
   /** Filtre açıkken boş liste → "Filtreleri kaldır". */
   onClearFilters?: () => void;
+  /** Y2: açık filtreler liste başında görünür ve tek dokunuşla kaldırılır. */
+  activeFilters?: string[];
 }) {
   const [sort, setSort] = useState<NearbySort>("near");
   const sorted = useMemo(() => sortNearby(ranked, sort), [ranked, sort]);
@@ -86,6 +85,23 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
           </button>
         ))}
       </div>
+      {activeFilters.length > 0 && onClearFilters ? (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5 text-xs" aria-label="Açık filtreler">
+          <span className="text-[var(--muted)]">Filtre:</span>
+          {activeFilters.map((f) => (
+            <span key={f} className="rounded-full bg-[var(--sand)] px-2.5 py-1">
+              {f}
+            </span>
+          ))}
+          <button
+            type="button"
+            onClick={onClearFilters}
+            className="k-press rounded-full px-2.5 py-1 text-[var(--teal)] ring-1 ring-[var(--line)]"
+          >
+            Temizle ×
+          </button>
+        </div>
+      ) : null}
       {err ? (
         <div role="alert" className="mb-3 flex items-center gap-2 rounded-2xl bg-[var(--paper)] px-3 py-2 text-xs text-[var(--clay)] ring-1 ring-[var(--clay)]">
           <span className="flex-1">Hizmet verenler yüklenemedi. {err}</span>
@@ -128,7 +144,6 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
                 : tone === "low"
                   ? "text-[var(--load-low)]"
                   : "";
-            const price = listPrice(p);
             return (
               <li key={p.id} className="k-rise" style={{ animationDelay: `${i * 45}ms` }}>
                 <button
@@ -169,9 +184,7 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
                         · {p.reviews} değerlendirme
                       </span>
                     </span>
-                    <span className="text-xs text-[var(--muted)]">
-                      {price == null ? listEmptyPriceLabel() : listPricedTag(price)}
-                    </span>
+                    <span className="block max-w-[9rem] text-xs text-[var(--muted)]">{listPriceTag(p)}</span>
                   </span>
                 </button>
               </li>

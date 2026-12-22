@@ -125,8 +125,15 @@ export function createReview(user: AuthUser, orderId: string, input: ReviewWrite
     throw new ApiError(400, "Puan 1–5 olmalı.", "VALIDATION_ERROR");
   }
 
-  const body = input.body.trim().slice(0, 400);
-  if (body.length < 8) throw new ApiError(400, "Yorum en az birkaç cümle olsun.", "VALIDATION_ERROR");
+  // Yalnız yıldız da geçerli (D14); metin yazılırsa anlamlı uzunlukta olmalı.
+  const body = (input.body ?? "").trim().slice(0, 400);
+  if (body.length > 0 && body.length < 8) {
+    throw new ApiError(
+      400,
+      "Yorum yazacaksan biraz daha ayrıntı ekle (en az 8 karakter) ya da boş bırak.",
+      "VALIDATION_ERROR",
+    );
+  }
 
   const authorName = user.name.trim().slice(0, 40) || "Komşu";
   const now = new Date().toISOString();

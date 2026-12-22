@@ -1,6 +1,7 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { ApiError } from "@/lib/errors";
 import { db } from "@/lib/db/client";
+import { clearDoorAddressesForCustomer } from "@/lib/db/orders";
 import { getProfile } from "@/lib/db/providers";
 import {
   anonymizeUserRow,
@@ -264,6 +265,7 @@ export function deleteAccount(user: AuthUser) {
   const unlinkFiles = db().transaction(() => {
     assertDeletable(user);
     anonymizeReviewsForUser(user.id);
+    clearDoorAddressesForCustomer(user.id);
     deleteNotificationsForUser(user.id);
     const cleanup = removeGalleryRowsForUser(user.id);
     deleteUserSessions(user.id);

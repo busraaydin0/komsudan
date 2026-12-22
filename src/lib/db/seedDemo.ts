@@ -104,6 +104,22 @@ function putUser() {
   });
 }
 
+const DEMO_DOOR_ADDRESS = "Cevizlidere Cad. 12/5, B blok, Çukurambar";
+
+/**
+ * O15: kapı kontrolü alım penceresi başlamadan yapılamaz. Demo'daki kabul edilmiş sipariş
+ * hemen denenebilsin diye penceresi "şu an" etrafında açılır (seed'ler now'a göre üretilir).
+ */
+function windowAroundNow(now: Date): TimeWindow {
+  const hour = Number(
+    now.toLocaleTimeString("en-GB", { timeZone: "Europe/Istanbul", hour: "2-digit", hour12: false }).slice(0, 2),
+  );
+  const start = Math.max(0, hour - 1);
+  const end = start + 3;
+  const pad = (h: number) => `${String(h).padStart(2, "0")}:00`;
+  return { start: pad(start), end: end >= 24 ? "23:59" : pad(end) };
+}
+
 function putOrder(input: {
   id: string;
   status: "pending" | "accepted" | "washing" | "ready" | "completed" | "rejected";
@@ -149,6 +165,7 @@ function putOrder(input: {
     respond_by:
       input.respondBy ?? new Date(Date.parse(input.createdAt) + DEMO_PENDING_RESPOND_MS).toISOString(),
     public_code: generatePublicCode(),
+    door_address: DEMO_DOOR_ADDRESS,
   });
   insertOrderItem({
     order_id: input.id,
@@ -244,9 +261,9 @@ export function seedDemoScenario() {
   putOrder({
     id: "demo-live-accepted",
     status: "accepted",
-    pickupDate: tomorrow,
+    pickupDate: today,
     deliveryDate: later,
-    pickupWindow: win(tomorrow),
+    pickupWindow: windowAroundNow(nowDate),
     deliveryWindow: win(later),
     total: 200,
     createdAt: ago(1),
@@ -263,8 +280,9 @@ export function seedDemoScenario() {
   putOrder({
     id: "demo-live-ready",
     status: "ready",
-    pickupDate: today,
-    deliveryDate: tomorrow,
+    // Teslim günü bugün: kodsuz teslim (O15: teslim gününden önce yok) demoda denenebilsin.
+    pickupDate: addCalendarDaysIso(today, -1),
+    deliveryDate: today,
     total: 190,
     createdAt: ago(30),
   });

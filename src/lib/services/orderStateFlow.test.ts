@@ -16,6 +16,7 @@ import { addPhoto } from "@/lib/services/photoService";
 import { authorizePayment, paymentForOrder } from "./paymentService";
 import { expireStaleRequests } from "./expireOrdersService";
 import { openDispute } from "./disputeService";
+import { openPickupWindowNow } from "@/lib/testing/pickupWindow";
 
 const MINI_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -73,6 +74,7 @@ function seedPending(id: string, userId: string, packageId: "yikama" | "katlama"
 async function throughPickupDoor(orderId: string, userId: string, confirmedSize: "kucuk" | "orta" = "kucuk") {
   const provider = loadUser("elif")!;
   const cust = loadUser(userId)!;
+  openPickupWindowNow(orderId);
   addPhoto(orderId, MINI_PNG, "dropoff");
   confirmPickupAtDoor(provider, orderId, { confirmedSize, addons: [], colorGroups: 1 });
   approvePickupSummary(cust, orderId);
@@ -158,6 +160,7 @@ describe("sipariş durum akışı (karakterizasyon)", () => {
     insertOrderItem({ order_id: "ord-flow-pc", kind: "size", variant: "kucuk", qty: 1, unit_price: 150 });
     authorizePayment({ orderId: "ord-flow-pc", amount: 150, commission: 15, at: now });
     const provider = loadUser("elif")!;
+    openPickupWindowNow("ord-flow-pc");
     addPhoto("ord-flow-pc", MINI_PNG, "dropoff");
     confirmPickupAtDoor(provider, "ord-flow-pc", { confirmedSize: "buyuk", addons: [], colorGroups: 1 });
     const cust = loadUser(user.id)!;

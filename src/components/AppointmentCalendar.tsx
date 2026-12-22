@@ -31,6 +31,43 @@ function deliveryQs(q: DeliveryQuery): URLSearchParams {
   return qs;
 }
 
+/** D6: boy/ek değişince seçili teslim penceresi hâlâ açık mı? (seçimi gereksiz yere silmemek için) */
+export async function deliveryWindowStillOpen(
+  providerId: string,
+  q: DeliveryQuery,
+  value: AppointmentWindow,
+): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `/api/providers/${encodeURIComponent(providerId)}/calendar?${deliveryQs(q).toString()}`,
+    );
+    const days = parseCalendarDays(await readJson(res));
+    return days.some((d) =>
+      d.windows.some(
+        (w) =>
+          !isCalendarChipDisabled(w) &&
+          w.date === value.date &&
+          w.start === value.windowStart &&
+          w.end === value.windowEnd,
+      ),
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** D5: mobilde tooltip yok; kapalı pencerelerin nedeni satır olarak yazılır. */
+function disabledReasonLines(windows: CalendarDayDto["windows"], fallback: string | null): string[] {
+  const byReason = new Map<string, string[]>();
+  for (const w of windows) {
+    if (!isCalendarChipDisabled(w)) continue;
+    const reason = w.reason ?? fallback;
+    if (!reason) continue;
+    byReason.set(reason, [...(byReason.get(reason) ?? []), `${w.start}–${w.end}`]);
+  }
+  return [...byReason.entries()].map(([reason, list]) => `${list.join(", ")}: ${reason}`);
+}
+
 function longDayTr(iso: string) {
   return new Date(`${iso}T12:00:00+03:00`).toLocaleDateString("tr-TR", {
     day: "numeric",
@@ -178,6 +215,13 @@ export function AppointmentCalendar({
                   );
                 })}
               </div>
+              {day.windows.some((w) => !isCalendarChipDisabled(w))
+                ? disabledReasonLines(day.windows, day.reason).map((line) => (
+                    <p key={line} className="mt-1 text-[11px] text-[var(--muted)]">
+                      {line}
+                    </p>
+                  ))
+                : null}
             </>
           )}
         </div>
