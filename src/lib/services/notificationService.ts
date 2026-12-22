@@ -8,6 +8,7 @@ import { customerHasOpenOrder, getOrderRow, type OrderRow } from "@/lib/db/order
 import { getAppointment } from "@/lib/db/appointments";
 import { pickNudgeCopy, pickOrderNotice } from "@/lib/noticeCopy";
 import { PENDING_CUSTOMER_HINT } from "@/lib/status";
+import { allowsNotification } from "@/lib/services/notificationPrefsService";
 import {
   countUnread,
   getNotification,
@@ -40,6 +41,7 @@ function pushTo(userId: string | null | undefined, input: {
 }) {
   if (!userId) return;
   try {
+    if (!allowsNotification(userId, input.type)) return;
     insertNotification({ userId, ...input });
   } catch (e) {
     logger.error({ err: e }, "Bildirim yazılamadı.");

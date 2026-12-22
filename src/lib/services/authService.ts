@@ -30,6 +30,7 @@ import {
   type UserRow,
 } from "@/lib/db/auth";
 import { deleteNotificationsForUser } from "@/lib/db/notifications";
+import { updateUserPhone } from "@/lib/db/userControls";
 import { removeGalleryRowsForUser } from "@/lib/services/photoService";
 import { echoOtp, hashOtp, OTP_MAX_ATTEMPTS, OTP_PER_HOUR, OTP_PER_MINUTE, OTP_TTL_MS } from "@/lib/auth/otp";
 import { ACCESS_TTL_SEC, REFRESH_TTL_SEC, signAccess } from "@/lib/auth/jwt";
@@ -97,13 +98,16 @@ async function issueTokens(row: UserRow, withSession: boolean) {
   };
 }
 
-export async function verifyOtp(rawPhone: string, rawCode: string) {
-  let phone: string;
+function parsePhone(rawPhone: string) {
   try {
-    phone = normalizePhone(rawPhone);
+    return normalizePhone(rawPhone);
   } catch (e) {
     throw new ApiError(400, e instanceof Error ? e.message : "Geçersiz telefon.", "VALIDATION_ERROR");
   }
+}
+
+/** Son kodu doğrular ve tüketir; hata mesajları giriş ve numara değişikliğinde ortak. */
+function checkOtp(phone: string, rawCode: string) {
   const digits = rawCode.replace(/\D/g, "");
   const otp = latestOtp(phone);
   if (!otp || otp.expires_at < new Date().toISOString()) {
@@ -117,8 +121,49 @@ export async function verifyOtp(rawPhone: string, rawCode: string) {
     throw new ApiError(400, "SMS kodu uyuşmadı.", "INVALID_OTP");
   }
   consumeOtp(otp.id);
+}
 
+export async function verifyOtp(rawPhone: string, rawCode: string) {
+  const phone = parsePhone(rawPhone);
+  checkOtp(phone, rawCode);
   const row = getUserByPhone(phone) ?? insertUser(phone);
+  return issueTokens(row, true);
+}
+
+function assertNewPhoneFree(user: AuthUser, phone: string) {
+  if (phone === user.phone) throw new ApiError(400, "Bu zaten kayıtlı numaran.", "VALIDATION_ERROR");
+  if (getUserByPhone(phone)) {
+    throw new ApiError(409, "Bu numara başka bir hesapta kayıtlı.", "PHONE_TAKEN");
+  }
+}
+
+/** Numara değişikliği 1/2: kod YENİ numaraya gider (OTP limitleri aynı). */
+export function requestPhoneChange(user: AuthUser, rawPhone: string) {
+  const phone = parsePhone(rawPhone);
+  assertNewPhoneFree(user, phone);
+  const sent = requestOtp(phone);
+  return {
+    phone,
+    sms: sent.demoCode
+      ? `Komşudan numara doğrulama kodu: ${sent.demoCode} (SMS simülasyonu, gerçek SMS yok.)`
+      : "Kod yeni numarana gönderildi.",
+    demoCode: sent.demoCode,
+  };
+}
+
+/** Numara değişikliği 2/2: kod doğruysa numara güncellenir, diğer tüm oturumlar kapanır. */
+export async function confirmPhoneChange(user: AuthUser, rawPhone: string, rawCode: string) {
+  const phone = parsePhone(rawPhone);
+  assertNewPhoneFree(user, phone);
+  checkOtp(phone, rawCode);
+  const row = db().transaction(() => {
+    updateUserPhone(user.id, phone);
+    revokeUserRefresh(user.id);
+    deleteUserSessions(user.id);
+    deleteOtpsForPhone(user.phone);
+    return getUserById(user.id)!;
+  })();
+  logger.info({ userId: user.id, phone: maskPhone(phone) }, "Telefon numarası değişti.");
   return issueTokens(row, true);
 }
 

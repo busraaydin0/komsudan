@@ -17,6 +17,7 @@ import {
 import { istanbulYearMonth } from "@/lib/capacity/istanbul";
 import { monthLabel } from "@/lib/laundry/orderMonthGroup";
 import { tl } from "@/lib/pricing";
+import { ProviderReportsPanel } from "@/components/ProviderReportsPanel";
 
 function pct(n: number) {
   return `%${Math.round(n * 100)}`;
@@ -165,6 +166,8 @@ export function AdminDesk() {
         )}
 
         <DecisionQueue onChanged={reload} />
+
+        <ProviderReportsPanel />
 
         <h2 className="k-rise mt-8 font-[family-name:var(--font-display)] text-xl">Hizmet verenler</h2>
         {!ready ? (

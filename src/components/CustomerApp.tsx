@@ -541,6 +541,11 @@ export function CustomerApp({
                   setSheet("list");
                   setSelectedId(null);
                 }}
+                onBlocked={() => {
+                  setSheet("list");
+                  setSelectedId(null);
+                  void reloadCatalog();
+                }}
                 onNext={() => {
                   setErr("");
                   setSheet("checkout");

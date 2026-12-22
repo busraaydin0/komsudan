@@ -1,4 +1,5 @@
 import { addonKey, EXTRA_MACHINE_SIZES, scaledSizePrice, STORED_LAUNDRY_SIZES, type LaundrySize } from "@/lib/laundryModel";
+import { blockedIdsFor } from "@/lib/services/blockService";
 import { db } from "@/lib/db/client";
 import { toProvider } from "@/lib/db/catalog";
 import {
@@ -133,7 +134,7 @@ export function providersLive(viewerId?: string | null): Provider[] {
   const ratings = new Map(listRatingAggregates().map((r) => [r.provider_id, { sum: r.sum, count: r.count }]));
   const capacities = capacitySummariesForProviders(ids);
   const ctx = { prices, ratings, capacities };
-  const hidden = new Set(listHiddenProviderIds());
+  const hidden = new Set([...listHiddenProviderIds(), ...blockedIdsFor(viewerId)]);
   return providers
     .map((p) => hydrate(p, avatars, false, ctx))
     .filter((p) => p.capacity?.configured && !hidden.has(p.id))

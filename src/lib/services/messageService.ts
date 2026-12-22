@@ -26,6 +26,7 @@ import { moderateMessage } from "@/lib/moderation/messageModeration";
 import { collapseSpaces } from "@/lib/moderation/normalize";
 import { isAdminActor, isOrderParty } from "@/lib/orders/orderAuth";
 import { notifyOrderMessage } from "@/lib/services/notificationService";
+import { assertMessagingAllowed } from "@/lib/services/blockService";
 import { ApiError } from "@/lib/errors";
 import { LAUNDRY_PACKAGES } from "@/lib/laundry/packages";
 
@@ -158,6 +159,7 @@ export function sendOrderMessage(
   input: { body: string; clientMessageId?: string },
 ) {
   const order = requireOrderParty(user, orderId);
+  assertMessagingAllowed(order);
   const body = collapseSpaces(input.body ?? "");
   if (!body) throw new ApiError(400, "Mesaj boş olamaz.", "MESSAGE_EMPTY");
   if (body.length > MSG_MAX) throw new ApiError(400, "Mesaj en fazla 500 karakter.", "MESSAGE_TOO_LONG");

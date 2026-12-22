@@ -3,6 +3,7 @@ import { fail, ok } from "@/lib/http/response";
 import { parseValue } from "@/lib/validation/parse";
 import { nearbyQuerySchema } from "@/lib/validation/provider.schema";
 import { listNearby } from "@/lib/services/providerService";
+import { getAuth } from "@/lib/auth/middleware";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +26,10 @@ function nearbyQuery(req: NextRequest) {
   };
 }
 
-export function GET(req: NextRequest) {
+export async function GET(req: NextRequest) {
   try {
-    return ok({ providers: listNearby(nearbyQuery(req)) });
+    const viewer = await getAuth(req);
+    return ok({ providers: listNearby(nearbyQuery(req), viewer?.id) });
   } catch (e) {
     return fail(e);
   }

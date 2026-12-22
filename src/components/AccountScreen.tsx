@@ -18,6 +18,7 @@ import {
 import { PhotoAdd, PhotoStrip } from "@/components/Photos";
 import { Avatar } from "@/components/Avatar";
 import { WalletPanel } from "@/components/WalletPanel";
+import { AccountControls } from "@/components/AccountControls";
 
 function PermRow({
   title,
@@ -426,6 +427,8 @@ export function AccountScreen({
           </button>
           {msg && <p className="mt-2 text-xs text-[var(--muted)]">{msg}</p>}
         </section>
+
+        <AccountControls account={account} onRefresh={onRefresh} />
 
         <button
           type="button"

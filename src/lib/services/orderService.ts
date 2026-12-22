@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { assertNotBlocked } from "@/lib/services/blockService";
 import { generatePublicCode } from "@/lib/handoff/codegen";
 import {
   checkHandoffPin,
@@ -245,6 +246,7 @@ export function createOrder(input: CreateOrderInput, userId: string): Order {
   const provider = getProvider(input.providerId);
   if (!provider) throw new ApiError(404, "Hizmet veren bulunamadı.", "NOT_FOUND");
   assertNotSelfOrder(userId, provider.id);
+  assertNotBlocked(userId, provider.id);
   const profile = getProfile(input.providerId);
   if (profile?.suspended) {
     throw new ApiError(409, "Bu hizmet veren askıda; yeni sipariş alınamaz.", "PROVIDER_SUSPENDED");
