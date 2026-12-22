@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PILOT_AREA } from "@/lib/laundry/pilot";
 import { kmBetween } from "@/lib/geo";
-import { isInsecureGeoContext, LOCATION_COPY, rankByDistance } from "@/lib/geo/locationOrigin";
+import { isInsecureGeoContext, LOCATION_COPY, locationFeedback, rankByDistance } from "@/lib/geo/locationOrigin";
 import { machineUnitsFor, type LaundrySize, type OrderAddonLine } from "@/lib/laundryModel";
 import { isoDateInIstanbul } from "@/lib/capacity/istanbul";
 import { postOrder, fetchWallet, isInsufficientBalance, useCatalog, useOrders } from "@/lib/api";
@@ -18,7 +18,7 @@ import {
   quoteForProvider,
   welcomeHeadline,
 } from "@/lib/laundry/customerUi";
-import { readLocationIfGranted, subscribeLocation } from "@/lib/permissions";
+import { acquireLocation, readLocationIfGranted, subscribeLocation } from "@/lib/permissions";
 import { pickTrackedOrderId, sortOrdersForChips } from "@/lib/orders/pickTrackedOrder";
 import { sheetSnapAfterDrag, type SheetSnap } from "@/lib/laundry/sheetSnap";
 import { statusMeta } from "@/lib/status";
@@ -85,6 +85,10 @@ export function CustomerApp({
   );
   const [mode, setMode] = useState<MapMode>("3d");
   const [user, setUser] = useState<LngLat | null>(null);
+  const [meLoc, setMeLoc] = useState<LngLat | null>(null);
+  const [locateTick, setLocateTick] = useState(0);
+  const [locateBusy, setLocateBusy] = useState(false);
+  const [locateNote, setLocateNote] = useState("");
   const [far, setFar] = useState(false);
   const [insecureGeo, setInsecureGeo] = useState(false);
   const [hello, setHello] = useState(true);
@@ -154,6 +158,7 @@ export function CustomerApp({
       }
       const dist = kmBetween(loc, PILOT_AREA.center);
       setFar(dist > PILOT_AREA.radiusKm);
+      setMeLoc(loc);
       setUser(dist > PILOT_AREA.radiusKm ? PILOT_AREA.center : loc);
     }
 
@@ -264,6 +269,26 @@ export function CustomerApp({
     setSheetDragH(null);
   }
 
+  async function centerOnMe() {
+    setLocateBusy(true);
+    setLocateNote(locationFeedback("loading").message);
+    try {
+      const result = await acquireLocation();
+      if (result.status !== "ok") {
+        setLocateNote(locationFeedback(result.status).message);
+        return;
+      }
+      const dist = kmBetween(result.loc, PILOT_AREA.center);
+      setMeLoc(result.loc);
+      setFar(dist > PILOT_AREA.radiusKm);
+      setUser(dist > PILOT_AREA.radiusKm ? PILOT_AREA.center : result.loc);
+      setLocateTick((n) => n + 1);
+      setLocateNote(dist > PILOT_AREA.radiusKm ? locationFeedback("outside-pilot").message : "");
+    } finally {
+      setLocateBusy(false);
+    }
+  }
+
   function pickOther(order: Order) {
     setPkg(order.packageId);
     setSize(order.size);
@@ -326,7 +351,9 @@ export function CustomerApp({
       <MapCanvas
         mode={mode}
         selectedId={selectedId}
-        user={user}
+        user={meLoc ?? user}
+        locateAt={meLoc}
+        locateTick={locateTick}
         meAvatar={meAvatar}
         providers={ranked.map(({ p }) => p)}
         visible={mapActive}
@@ -411,7 +438,20 @@ export function CustomerApp({
           >
             Acil teslim
           </button>
+          <button
+            type="button"
+            disabled={locateBusy}
+            onClick={() => void centerOnMe()}
+            className="k-chip k-glass rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)] backdrop-blur disabled:opacity-60"
+          >
+            {locateBusy ? "Konum alınıyor…" : "Konumum"}
+          </button>
         </div>
+        {locateNote && (
+          <p className="k-glass k-rise pointer-events-auto mt-2 max-w-[16rem] rounded-xl px-3 py-2 text-xs text-[var(--muted)] ring-1 ring-[var(--line)]">
+            {locateNote}
+          </p>
+        )}
         {far && (
           <p className="k-glass k-rise pointer-events-auto mt-2 max-w-[16rem] rounded-xl px-3 py-2 text-xs text-[var(--muted)] ring-1 ring-[var(--line)]">
             {LOCATION_COPY["outside-pilot"]}

@@ -6,6 +6,11 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-22 – Haritada konumuma ortala
+- Harita Çukurambar merkezinde açılıyordu; kullanıcı kendi noktasına dönemiyordu.
+- **Konumum** taze konumu alır, işaretçiyi oraya koyar ve haritayı ortalar. İzin yoksa Türkçe neden yazılır.
+- Test: `isInsidePilotBounds`.
+
 ## 2026-12-19 – Onboarding: yalnız seçili pakete fiyat
 - Üç paket baştan açıktı; yıkama+katlama sunmayan da o kutuya fiyat yazmak zorundaydı.
 - Paketler kapalı başlar. Fiyat yalnız seçili kutuda zorunlu. Devam aynı kuralı kullanır.
