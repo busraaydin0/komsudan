@@ -25,6 +25,7 @@ import {
   trackSteps,
 } from "@/lib/status";
 import { PhotoStrip, ReviewComposer, ReviewList } from "@/components/Photos";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import type { Order, Provider } from "@/lib/types";
 
 export function CustomerOrderTrack({
@@ -54,6 +55,7 @@ export function CustomerOrderTrack({
   const highlight = trackHighlightStatus(order.status);
   const idx = steps.indexOf(highlight);
   const terminal = order.status === "cancelled" || order.status === "rejected" || order.status === "disputed";
+  const [confirm, confirmDialog] = useConfirm();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [needsTopup, setNeedsTopup] = useState(false);
@@ -117,6 +119,7 @@ export function CustomerOrderTrack({
   ) : null;
   return (
     <div className="p-4 pt-2">
+      {confirmDialog}
       <button type="button" onClick={onBack} className="k-press text-xs text-[var(--muted)]">
         ← {backLabel}
       </button>
@@ -422,9 +425,15 @@ export function CustomerOrderTrack({
         <button
           type="button"
           disabled={busy}
-          onClick={() => {
-            const label = order.delayFreeCancel ? "Teslim tarihi değişti; ücretsiz iptal edilsin mi?" : "Sipariş iptal edilsin mi?";
-            if (!window.confirm(`${label} Ayrılan tutar bakiyene döner.`)) return;
+          onClick={async () => {
+            const ok = await confirm({
+              title: order.delayFreeCancel ? "Teslim tarihi değişti; ücretsiz iptal edilsin mi?" : "Sipariş iptal edilsin mi?",
+              body: "Ayrılan tutar bakiyene döner.",
+              confirmLabel: "İptal et",
+              cancelLabel: "Vazgeç",
+              tone: "danger",
+            });
+            if (!ok) return;
             void run(() => patchOrder(order.id, "cancel"), "İptal alınamadı.");
           }}
           className="k-press mt-4 w-full rounded-full py-2.5 text-sm text-[var(--clay)] ring-1 ring-[var(--line)] disabled:opacity-40"
