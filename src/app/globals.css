@@ -37,6 +37,8 @@
   --shadow-card: 0 8px 30px rgba(0, 0, 0, 0.35);
   --shadow-sheet: 0 -16px 48px rgba(0, 0, 0, 0.5);
   --shadow-pop: 0 20px 50px rgba(0, 0, 0, 0.5);
+  /* Vurgu zeminli butonlarda (teal/clay/kırmızı) beyaz yazı koyuda ~3.5:1 kalıyor; koyu yazı ≥5:1. */
+  --color-white: #17130f;
   color-scheme: dark;
 }
 
@@ -55,6 +57,7 @@
     --shadow-card: 0 8px 30px rgba(0, 0, 0, 0.35);
     --shadow-sheet: 0 -16px 48px rgba(0, 0, 0, 0.5);
     --shadow-pop: 0 20px 50px rgba(0, 0, 0, 0.5);
+    --color-white: #17130f;
     color-scheme: dark;
   }
 }

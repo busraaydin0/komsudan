@@ -9,7 +9,6 @@ import {
   inboxTitle,
   listMessageInbox,
   listOrderMessages,
-  MSG_BLOCKED_COPY,
   MSG_PER_MINUTE,
   readOrderMessages,
   reportOrderMessage,
@@ -84,7 +83,7 @@ describe("sipariş mesajı", () => {
     expect(listOrderMessages(provider, "ord-msg-1").unreadCount).toBe(0);
   });
 
-  it("küfür ve telefon block, 3 adet gömlek allow, WhatsApp warn", async () => {
+  it("küfür ve telefon block (nedeniyle), 3 adet gömlek allow, WhatsApp anma warn", async () => {
     const user = await customer("5550000403");
     seedOrder("ord-msg-2", user.id);
     expect(() => sendOrderMessage(user, "ord-msg-2", { body: "siktir et bunu" })).toThrow(ApiError);
@@ -93,11 +92,12 @@ describe("sipariş mesajı", () => {
     } catch (e) {
       expect(e).toBeInstanceOf(ApiError);
       expect((e as ApiError).code).toBe("MESSAGE_BLOCKED");
-      expect((e as ApiError).message).toBe(MSG_BLOCKED_COPY);
+      expect((e as ApiError).message).toContain("telefon");
     }
     const ok = sendOrderMessage(user, "ord-msg-2", { body: "3 adet gömlek bırakacağım" });
     expect(ok.message.body).toContain("gömlek");
-    const warn = sendOrderMessage(user, "ord-msg-2", { body: "WhatsApp'tan yaz" });
+    expect(() => sendOrderMessage(user, "ord-msg-2", { body: "WhatsApp'tan yaz" })).toThrow(/başka uygulamaya/);
+    const warn = sendOrderMessage(user, "ord-msg-2", { body: "WhatsApp kullanmıyorum, burada konuşalım mı?" });
     expect(warn.warning).toBe(true);
     expect(listOrderMessages(user, "ord-msg-2").messages.some((m) => m.body.includes("siktir"))).toBe(false);
   });

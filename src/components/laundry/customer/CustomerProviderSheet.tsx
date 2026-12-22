@@ -47,7 +47,8 @@ export function CustomerProviderSheet({
         <div className="min-w-0">
           <h2 className="font-[family-name:var(--font-display)] text-2xl">{p.name}</h2>
           <p className="text-sm text-[var(--muted)]">
-            {p.neighborhood} · {formatKm(km)} · ⭐ {p.rating} · {p.reviews} değerlendirme ·{" "}
+            {p.neighborhood} · {formatKm(km)} ·{" "}
+            {p.reviews > 0 ? `⭐ ${p.rating} · ${p.reviews} değerlendirme` : "Yeni komşu · henüz değerlendirme yok"} ·{" "}
             <span
               className={
                 tone === "full"

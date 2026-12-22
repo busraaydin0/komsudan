@@ -17,17 +17,27 @@ export const refreshSchema = z.object({
 });
 
 export const mePatchSchema = z.object({
-  fullName: z.string().min(2).max(80).optional(),
-  name: z.string().min(2).max(80).optional(),
+  fullName: z.string().max(200, "Ad soyad çok uzun.").optional(),
+  name: z.string().max(200, "Ad soyad çok uzun.").optional(),
+});
+
+/** Hesap silme: kullanılabilir bakiyeden açıkça vazgeçme onayı. */
+export const meDeleteSchema = z.object({
+  forfeitBalance: z.boolean().optional(),
 });
 
 /** Hesap/kimlik: rol kabul edilmez, strip. */
 export const accountPatchSchema = z.object({
-  name: z.string().max(80).optional(),
+  name: z.string().max(200, "Ad soyad çok uzun.").optional(),
   identity: z.boolean().optional(),
 });
 
 export const passkeyBodySchema = z.object({
   credentialId: z.string().min(1).max(512).optional(),
   assert: z.boolean().optional(),
+});
+
+/** Cihaz kilidi yedeği: SMS kodu iste ({}) veya kodu doğrula ({ code }). */
+export const deviceSmsSchema = z.object({
+  code: z.string().max(12).optional(),
 });

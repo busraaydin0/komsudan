@@ -22,7 +22,7 @@ import {
   type ConversationRow,
   type MessageRow,
 } from "@/lib/db/messages";
-import { moderateMessage } from "@/lib/moderation/messageModeration";
+import { blockedCopy, moderateMessage } from "@/lib/moderation/messageModeration";
 import { collapseSpaces } from "@/lib/moderation/normalize";
 import { isAdminActor, isOrderParty } from "@/lib/orders/orderAuth";
 import { notifyOrderMessage } from "@/lib/services/notificationService";
@@ -135,6 +135,7 @@ export function listMessageInbox(user: AuthUser) {
     title: inboxTitle(row),
     status: row.status,
     preview: row.preview?.trim() || "Henüz mesaj yok.",
+    hasMessages: Boolean(row.preview?.trim()),
     unread: Number(row.unread) || 0,
     updatedAt: row.updated_at,
     conversationStatus: (row.conversation_status ?? "open") as OrderConversation["status"],
@@ -173,7 +174,7 @@ export function sendOrderMessage(
     if (dup) {
       if (dup.sender_id !== user.id) throw new ApiError(404, "Sipariş yok.", "NOT_FOUND");
       if (dup.moderation_status === "block") {
-        throw new ApiError(400, MSG_BLOCKED_COPY, "MESSAGE_BLOCKED");
+        throw new ApiError(400, blockedCopy(dup.moderation_reason), "MESSAGE_BLOCKED");
       }
       return { message: toPublicMessage(dup), warning: dup.moderation_status === "warn" };
     }
@@ -206,7 +207,7 @@ export function sendOrderMessage(
       const again = findMessageByClientId(convo.id, clientId);
       if (again) {
         if (again.moderation_status === "block") {
-          throw new ApiError(400, MSG_BLOCKED_COPY, "MESSAGE_BLOCKED");
+          throw new ApiError(400, blockedCopy(again.moderation_reason), "MESSAGE_BLOCKED");
         }
         return { message: toPublicMessage(again), warning: again.moderation_status === "warn" };
       }
@@ -218,7 +219,7 @@ export function sendOrderMessage(
   touchConversation(convo.id, now);
 
   if (verdict.decision === "block") {
-    throw new ApiError(400, MSG_BLOCKED_COPY, "MESSAGE_BLOCKED");
+    throw new ApiError(400, blockedCopy(verdict.reason), "MESSAGE_BLOCKED");
   }
 
   const other = otherPartyId(order, user.id);

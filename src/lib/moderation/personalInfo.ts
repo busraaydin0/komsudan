@@ -20,5 +20,68 @@ export function hasMobileNumber(body: string): boolean {
 
 export function hasPersonalInfo(body: string): boolean {
   if (EMAIL.test(body) || EMAIL_SPELLED.test(body) || IBAN.test(body)) return true;
-  return hasMobileNumber(body);
+  return hasMobileNumber(body) || hasSpelledNumber(body);
+}
+
+/** Yazıyla rakamlar → kaç basamak tuttuğu ("beş" 1, "otuz" 2, "yüz" 1). */
+const NUMBER_WORDS: Record<string, number> = {
+  sifir: 1,
+  bir: 1,
+  iki: 1,
+  uc: 1,
+  dort: 1,
+  bes: 1,
+  alti: 1,
+  yedi: 1,
+  sekiz: 1,
+  dokuz: 1,
+  on: 2,
+  yirmi: 2,
+  otuz: 2,
+  kirk: 2,
+  elli: 2,
+  altmis: 2,
+  yetmis: 2,
+  seksen: 2,
+  doksan: 2,
+  yuz: 1,
+};
+
+function foldWord(w: string): string {
+  return w
+    .toLocaleLowerCase("tr-TR")
+    .replace(/ı/g, "i")
+    .replace(/ş/g, "s")
+    .replace(/ğ/g, "g")
+    .replace(/ü/g, "u")
+    .replace(/ö/g, "o")
+    .replace(/ç/g, "c")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+/**
+ * Yazıyla (veya rakam karışık) yazılmış telefon: "beş üç iki bir bir sıfır sıfır…".
+ * Art arda en az 7 basamak tutan ve en az bir kelime içeren sayı dizisi engellenir;
+ * "on iki gömlek", "bir iki gün" gibi kısa sayılar geçer.
+ */
+export function hasSpelledNumber(body: string): boolean {
+  let digits = 0;
+  let words = 0;
+  for (const raw of body.split(/[\s,.;:/-]+/)) {
+    const w = foldWord(raw);
+    if (!w) continue;
+    const asWord = NUMBER_WORDS[w];
+    if (asWord) {
+      digits += asWord;
+      words += 1;
+    } else if (/^\d+$/.test(w)) {
+      digits += w.length;
+    } else {
+      digits = 0;
+      words = 0;
+      continue;
+    }
+    if (digits >= 7 && words >= 1) return true;
+  }
+  return false;
 }

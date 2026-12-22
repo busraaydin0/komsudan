@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AccountScreen } from "@/components/AccountScreen";
 import { AppNotice } from "@/components/AppNotice";
@@ -48,6 +49,7 @@ export function AppShell() {
   const [focusOrder, setFocusOrder] = useState<{ id: string; tick: number } | null>(null);
   const [offerPreset, setOfferPreset] = useState(false);
   const { account, ready, reload } = useSession();
+  const router = useRouter();
 
   useEffect(() => {
     const staff = isStaffRole(account?.role);
@@ -86,6 +88,10 @@ export function AppShell() {
   }
 
   function openNotice(n: { type: string; orderId?: string | null }) {
+    if (n.type.startsWith("support_")) {
+      router.push("/yardim#taleplerim");
+      return;
+    }
     if (isStaffRole(account?.role)) {
       go("yonetim");
       return;
@@ -115,12 +121,12 @@ export function AppShell() {
       <OnboardingFlow
         account={account}
         presetOffer={offerPreset}
-        onDone={async (intent) => {
+        onDone={async (intent, offerAdded) => {
           setEditDiscovery(false);
           setOfferPreset(false);
           setDiscoveryDone(true);
           await reload();
-          const next = intent === "offer" ? "hizmet" : "harita";
+          const next = intent === "offer" || offerAdded ? "hizmet" : "harita";
           setTab(next);
           window.history.replaceState(null, "", next === "harita" ? "/" : `/?tab=${next}`);
         }}

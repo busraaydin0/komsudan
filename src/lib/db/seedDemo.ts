@@ -7,7 +7,7 @@ import { upsertHandoffCode } from "./handoffCodes";
 import { insertOrderItem } from "./orderItems";
 import { getOrderRow, insertOrderRow, updateOrderCancelReason } from "./orders";
 import { insertPayment } from "./payments";
-import { DEMO_SERVICE_ADMIN_PHONE } from "./seed";
+import { DEMO_SERVICE_ADMIN_PHONE, DEMO_SUPER_ADMIN_PHONE } from "./seed";
 import { addBalance, ensureWalletRow, getWalletRow, insertLedger } from "./wallets";
 import { expressBumpPortion } from "@/lib/pricing";
 import { topupWallet } from "@/lib/services/walletService";
@@ -345,5 +345,6 @@ export function seedDemoScenario() {
 export const DEMO_PHONES = {
   customer: DEMO_CUSTOMER_PHONE,
   serviceAdmin: DEMO_SERVICE_ADMIN_PHONE,
+  superAdmin: DEMO_SUPER_ADMIN_PHONE,
   elif: "5321100001",
 } as const;

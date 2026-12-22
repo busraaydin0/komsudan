@@ -40,6 +40,10 @@ afterEach(() => {
 });
 
 describe("kapasite ayarı kuralları (04-Y6/Y8/O11)", () => {
+  it("hiç çalışma günü seçilmeden kaydedilmez (O12)", () => {
+    expectValidation(() => saveMyCapacitySettings(elif(), base({ workingDays: [] }), NOW), /En az bir çalışma günü/);
+  });
+
   it("acil kontenjan günlük kapasitenin tamamı olamaz (≤ günlük − ½ makine)", () => {
     expectValidation(() => saveMyCapacitySettings(elif(), base({ expressQuota: 8 }), NOW), /tamamı olamaz/);
     const saved = saveMyCapacitySettings(elif(), base({ expressQuota: 7 }), NOW);

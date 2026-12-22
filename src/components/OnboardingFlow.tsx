@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { LAUNDRY_PACKAGES } from "@/lib/laundry/packages";
 import { LAUNDRY_PRODUCT_NAME, PILOT_AREA, PILOT_NEIGHBORHOODS } from "@/lib/laundry/pilot";
 import { patchPreferences, postMyOffer, useCatalog } from "@/lib/api";
-import { formatKm } from "@/lib/geo";
+import { formatKm, kmBetween } from "@/lib/geo";
 import {
   locationFeedback,
   rankByDistance,
@@ -27,7 +27,8 @@ export function OnboardingFlow({
   presetOffer = false,
 }: {
   account: Account;
-  onDone: (intent: PreferredIntent | null) => void;
+  /** `offerAdded`: bu akışta hizmet (fiyat + kurutma) kaydedildi → hizmet masasına gidilir. */
+  onDone: (intent: PreferredIntent | null, offerAdded: boolean) => void;
   /** Hizmet sekmesindeki "Başla": hizmet verme niyeti işaretli açılır. */
   presetOffer?: boolean;
 }) {
@@ -117,7 +118,7 @@ export function OnboardingFlow({
     setBusy(true);
     try {
       await persist({ skipped: true, completed: true });
-      onDone(intent);
+      onDone(intent, offer && laundryAdded);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Kaydedilemedi.");
     } finally {
@@ -165,8 +166,11 @@ export function OnboardingFlow({
         PILOT_AREA.center,
         PILOT_AREA.radiusKm,
       );
-      const name =
-        resolved.kind === "ok" ? neighborhood || "Çukurambar" : "Çukurambar";
+      // Etiket, alınan koordinata en yakın pilot mahallesi olur (önceki seçim kalıp yanlış etiketlemesin).
+      const nearest = [...PILOT_NEIGHBORHOODS].sort(
+        (a, b) => kmBetween(resolved.origin, a.loc) - kmBetween(resolved.origin, b.loc),
+      )[0];
+      const name = resolved.kind === "ok" ? (nearest?.name ?? "Çukurambar") : "Çukurambar";
       setNeighborhood(name);
       setHome({ lat: resolved.origin.lat, lng: resolved.origin.lng, neighborhood: name });
       setLocKind(resolved.kind);
@@ -186,7 +190,7 @@ export function OnboardingFlow({
     setBusy(true);
     try {
       await persist({ completed: true });
-      onDone(intent);
+      onDone(intent, offer && laundryAdded);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Kaydedilemedi.");
     } finally {
@@ -208,7 +212,9 @@ export function OnboardingFlow({
             <>
               <HomeLaundryScene />
               <h1 className="font-[family-name:var(--font-display)] text-2xl">Nasıl başlayalım?</h1>
-              <p className="mt-2 text-sm text-[var(--muted)]">İkisini de işaretleyebilirsin. Varsayılan sekme buna göre açılır.</p>
+              <p className="mt-2 text-sm text-[var(--muted)]">
+                İkisini de seçebilirsin; seçili kartta ✓ görünür. Dokununca seçim açılır/kapanır.
+              </p>
               <div className="mt-4 grid gap-2">
                 <OnboardingRoleCard
                   on={seek}
@@ -372,7 +378,7 @@ export function OnboardingFlow({
                 onClick={() => void finishCustomer()}
                 className="k-press k-cta w-full rounded-full bg-[var(--clay)] py-3 text-sm font-medium text-white"
               >
-                {busy ? "Kaydediliyor…" : "Haritaya geç"}
+                {busy ? "Kaydediliyor…" : offer && laundryAdded ? "Hizmet masasına geç" : "Haritaya geç"}
               </button>
             )}
             <button type="button" disabled={busy || locBusy} onClick={() => void skip()} className="mt-3 w-full text-xs text-[var(--muted)]">

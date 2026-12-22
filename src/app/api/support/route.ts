@@ -1,9 +1,19 @@
 import { fail, ok } from "@/lib/http/response";
 import { requireAuth } from "@/lib/auth/middleware";
-import { createSupportRequest } from "@/lib/services/supportService";
+import { createSupportRequest, listMySupportRequests } from "@/lib/services/supportService";
 import { ApiError } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
+
+/** Kullanıcının kendi destek talepleri ve yönetim yanıtları. */
+export async function GET(req: Request) {
+  try {
+    const user = await requireAuth(req);
+    return ok({ requests: listMySupportRequests(user) });
+  } catch (e) {
+    return fail(e);
+  }
+}
 
 export async function POST(req: Request) {
   try {

@@ -7,7 +7,7 @@ import { formatDeliveryDayTr } from "@/lib/capacity/istanbul";
 import { customerHasOpenOrder, getOrderRow, type OrderRow } from "@/lib/db/orders";
 import { getAppointment } from "@/lib/db/appointments";
 import { pickNudgeCopy, pickOrderNotice } from "@/lib/noticeCopy";
-import { PENDING_CUSTOMER_HINT } from "@/lib/status";
+import { pendingCustomerHint } from "@/lib/status";
 import { allowsNotification } from "@/lib/services/notificationPrefsService";
 import {
   countUnread,
@@ -89,7 +89,7 @@ export function notifyNewOrder(row: {
       orderId: row.id,
       type: "order_created",
       title: "Onay bekliyor",
-      body: PENDING_CUSTOMER_HINT,
+      body: pendingCustomerHint(Boolean(order?.express)),
     });
   }
 }
@@ -186,7 +186,13 @@ export function notifyDeliveryOverrideOpened(row: OrderRow, disputeWindowEnd: st
     orderId: row.id,
     type: "delivery_override",
     title: "Kodsuz teslim bildirimi",
-    body: `${orderRef(row)}: hizmet veren kod olmadan teslim bildirdi. ${new Date(disputeWindowEnd).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul" })} tarihine kadar itiraz edebilirsin.`,
+    body: `${orderRef(row)}: hizmet veren kod olmadan teslim bildirdi. ${new Date(disputeWindowEnd).toLocaleString("tr-TR", {
+      timeZone: "Europe/Istanbul",
+      day: "numeric",
+      month: "long",
+      hour: "2-digit",
+      minute: "2-digit",
+    })} tarihine kadar itiraz edebilirsin.`,
   });
 }
 

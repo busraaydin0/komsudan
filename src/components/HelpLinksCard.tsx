@@ -3,6 +3,7 @@ import Link from "next/link";
 const LINKS = [
   { href: "/yardim", label: "Yardım / SSS" },
   { href: "/yardim#destek", label: "Destek’e yaz" },
+  { href: "/yardim#taleplerim", label: "Destek taleplerim ve yanıtlar" },
   { href: "/kvkk", label: "KVKK Aydınlatma Metni" },
   { href: "/kosullar", label: "Kullanım Koşulları" },
   { href: "/hakkinda", label: "Hakkında" },

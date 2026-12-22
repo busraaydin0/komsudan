@@ -37,6 +37,16 @@ export async function enablePasskey(credentialId: string): Promise<Account> {
   return toAccount(authService.enablePasskey(user, credentialId));
 }
 
+export async function requestDeviceLockSms() {
+  const user = await requireAuth();
+  return authService.requestDeviceLockSms(user);
+}
+
+export async function enableSmsDeviceLock(code: string): Promise<Account> {
+  const user = await requireAuth();
+  return toAccount(authService.enableSmsDeviceLock(user, code));
+}
+
 export async function assertPasskey(credentialId: string): Promise<Account> {
   const user = await requireAuth();
   return toAccount(authService.assertPasskey(user, credentialId));
@@ -54,8 +64,8 @@ export async function logout() {
   await clearAuthCookies();
 }
 
-export async function deleteMyAccount() {
+export async function deleteMyAccount(opts: { forfeitBalance?: boolean } = {}) {
   const user = await requireAuth();
-  authService.deleteAccount(user);
+  authService.deleteAccount(user, opts);
   await clearAuthCookies();
 }

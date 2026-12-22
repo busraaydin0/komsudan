@@ -164,10 +164,16 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
                   </span>
                   <span className="shrink-0 text-right text-sm">
                     <span className="block tabular-nums">
-                      ⭐ {p.rating.toFixed(1)}
-                      <span className="ml-1 text-xs font-normal text-[var(--muted)]">
-                        · {p.reviews} değerlendirme
-                      </span>
+                      {p.reviews > 0 ? (
+                        <>
+                          ⭐ {p.rating.toFixed(1)}
+                          <span className="ml-1 text-xs font-normal text-[var(--muted)]">
+                            · {p.reviews} değerlendirme
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-xs font-medium text-[var(--teal)]">Yeni komşu</span>
+                      )}
                     </span>
                     <span className="text-xs text-[var(--muted)]">
                       {price == null ? listEmptyPriceLabel() : listPricedTag(price)}

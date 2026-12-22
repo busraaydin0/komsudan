@@ -3,11 +3,24 @@ import { db } from "@/lib/db/client";
 import { DEMO_SERVICE_ADMIN_PHONE, seedStaffUsers } from "@/lib/db/seed";
 import { ApiError } from "@/lib/errors";
 import { requestOtp, verifyOtp } from "./authService";
-import { createSupportRequest, listSupportRequestsForStaff, SUPPORT_PER_HOUR } from "./supportService";
+import {
+  createSupportRequest,
+  listMySupportRequests,
+  listSupportRequestsForStaff,
+  respondToSupportRequest,
+  SUPPORT_PER_HOUR,
+} from "./supportService";
+import { listNotificationsForUser } from "@/lib/db/notifications";
+
+const sessions = new Map<string, Awaited<ReturnType<typeof verifyOtp>>["user"]>();
 
 async function login(phone: string) {
+  const cached = sessions.get(phone);
+  if (cached) return cached;
   const sent = requestOtp(phone);
-  return (await verifyOtp(phone, sent.demoCode!, true)).user;
+  const user = (await verifyOtp(phone, sent.demoCode!, true)).user;
+  sessions.set(phone, user);
+  return user;
 }
 
 describe("destek talepleri", () => {
@@ -58,5 +71,40 @@ describe("destek talepleri", () => {
     const mine = list.find((r) => r.message === "Verilerimin silinmesini istiyorum.");
     expect(mine?.topic).toBe("kvkk");
     expect(mine?.userPhone).not.toContain("5550009203");
+  });
+
+  it("yönetim yanıtlar ve kapatır; kullanıcı yanıtı görür ve bildirim alır", async () => {
+    const customer = await login("5550009204");
+    const other = await login("5550009205");
+    const { id } = createSupportRequest(customer, { topic: "odeme", message: "Bakiyem görünmüyor, yardım lütfen." });
+    expect(() => respondToSupportRequest(customer, id, { reply: "Kendime yanıt" })).toThrow(
+      expect.objectContaining({ status: 403 }),
+    );
+
+    seedStaffUsers(db());
+    const staff = await login(DEMO_SERVICE_ADMIN_PHONE);
+    expect(() => respondToSupportRequest(staff, id, {})).toThrow(ApiError);
+    expect(() => respondToSupportRequest(staff, "sr-yok", { close: true })).toThrow(
+      expect.objectContaining({ status: 404 }),
+    );
+
+    const replied = respondToSupportRequest(staff, id, { reply: "Bakiyen yenilendi, tekrar bakar mısın?" });
+    expect(replied.status).toBe("open");
+    expect(replied.staffReply).toBe("Bakiyen yenilendi, tekrar bakar mısın?");
+
+    const mine = listMySupportRequests(customer).find((r) => r.id === id);
+    expect(mine?.staffReply).toContain("Bakiyen yenilendi");
+    expect(listMySupportRequests(other).some((r) => r.id === id)).toBe(false);
+    const notes = listNotificationsForUser(customer.id);
+    expect(notes.some((n) => n.type === "support_reply" && n.body.includes("Bakiyen yenilendi"))).toBe(true);
+
+    const closed = respondToSupportRequest(staff, id, { reply: "Sorun çözüldü.", close: true });
+    expect(closed.status).toBe("closed");
+    expect(closed.closedAt).toBeTruthy();
+    expect(closed.staffReply).toContain("Sorun çözüldü.");
+    expect(closed.staffReply).toContain("Bakiyen yenilendi");
+    expect(() => respondToSupportRequest(staff, id, { reply: "Bir daha yazayım" })).toThrow(
+      expect.objectContaining({ status: 409 }),
+    );
   });
 });

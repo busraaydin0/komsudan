@@ -17,3 +17,15 @@ export const supportRequestSchema = z.object({
     .regex(/^[A-Za-z0-9-]*$/, "Sipariş kodu yalnız harf, rakam ve tire içerir.")
     .optional(),
 });
+
+export const supportReplySchema = z
+  .object({
+    reply: z
+      .string()
+      .trim()
+      .min(5, "Yanıt en az 5 karakter olsun.")
+      .max(1000, "Yanıt en fazla 1000 karakter.")
+      .optional(),
+    close: z.boolean().optional(),
+  })
+  .refine((v) => Boolean(v.reply) || v.close === true, { message: "Yanıt yaz veya talebi kapat." });

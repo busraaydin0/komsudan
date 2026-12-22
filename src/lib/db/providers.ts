@@ -335,3 +335,14 @@ export function replaceSlots(
     );
   })();
 }
+
+/** Hesap silinince veren kartı: profil duraklatılır (haritadan düşer), katalogdan ad/bio/foto kalkar. */
+export function retireProviderListing(userId: string) {
+  const now = new Date().toISOString();
+  db()
+    .prepare(
+      `UPDATE provider_profiles SET status = 'paused', bio = '', avatar_url = NULL, updated_at = ? WHERE user_id = ?`,
+    )
+    .run(now, userId);
+  patchCatalogPayload(userId, { name: "Silinmiş hesap", bio: "", avatarUrl: null, workPhotos: [], recentReviews: [] });
+}

@@ -74,9 +74,11 @@ const ACCOUNT: Faq[] = [
     q: "Hesabımı nasıl silerim?",
     a: (
       <>
-        Hesap sekmesinin en altındaki <strong>Hesabı kapat</strong> bölümünden. Telefonun, adın, profilin ve
+        Hesap sekmesindeki <strong>Hesabı kapat</strong> bölümünden. Telefonun, adın, profilin ve
         oturumların silinir; geçmiş siparişler adsız kalır. Açık siparişin veya bekleyen bakiyen varken silme
-        yapılamaz. Pilot hizmet veren hesapları uygulamadan silinmez; bunun için Destek’e yaz. Ayrıntı:{" "}
+        yapılamaz. Kullanılabilir bakiyen varsa önce çekmen ya da vazgeçtiğini açıkça onaylaman istenir. Uygulamadan
+        hizmet veren olduysan da hesabını silebilirsin; kartın haritadan kalkar. Yalnız davetli pilot hizmet veren
+        hesapları için Destek’e yaz. Ayrıntı:{" "}
         <Link href="/kvkk" className="underline">
           KVKK Aydınlatma Metni
         </Link>

@@ -1,7 +1,10 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { ApiError } from "@/lib/errors";
 import { db } from "@/lib/db/client";
-import { getProfile } from "@/lib/db/providers";
+import { patchCatalogPayload, retireProviderListing } from "@/lib/db/providers";
+import { PROVIDERS } from "@/lib/db/seedCatalogData";
+import { getWallet } from "@/lib/services/walletService";
+import { normalizePersonName, personNameError, publicPersonName } from "@/lib/validation/personName";
 import {
   anonymizeUserRow,
   bumpOtpAttempts,
@@ -44,9 +47,9 @@ export { normalizePhone };
 const SESSION_DAYS = 30;
 
 function assertName(raw: string) {
-  const trimmed = raw.trim().slice(0, 80);
-  if (trimmed.length < 2) throw new ApiError(400, "Ad soyad en az iki harf.", "VALIDATION_ERROR");
-  return trimmed;
+  const error = personNameError(raw);
+  if (error) throw new ApiError(400, error, "VALIDATION_ERROR");
+  return normalizePersonName(raw);
 }
 
 export function requestOtp(rawPhone: string) {
@@ -214,8 +217,15 @@ export function loadUserBySession(token: string): AuthUser | null {
   return row && !row.deleted_at ? toAuthUser(row) : null;
 }
 
+/**
+ * Ayarlardan ad değişikliği. Pilotta kimlik adımı ad beyanıdır; ayarlardan yeni ad yazmak aynı beyanı
+ * yeniler, bu yüzden doğrulama düşmez (kullanıcı kimlik adımına geri atılmaz). Hizmet veren kartı
+ * (katalog) kısa adla güncellenir.
+ */
 export function updateProfile(user: AuthUser, name: string): AuthUser {
-  return toAuthUser(updateUserName(user.id, assertName(name)));
+  const next = updateUserName(user.id, assertName(name));
+  patchCatalogPayload(user.id, { name: publicPersonName(next.full_name || next.name) });
+  return toAuthUser(next);
 }
 
 export function verifyIdentity(user: AuthUser, name: string): AuthUser {
@@ -237,6 +247,28 @@ export function enablePasskey(user: AuthUser, credentialId: string): AuthUser {
   return toAuthUser(setPasskey(user.id, id));
 }
 
+/**
+ * Yüz/parmak izi olmayan cihaz için yedek (O18): kayıtlı numaraya yeni SMS kodu gider.
+ * Pilotta gerçek SMS sağlayıcısı yoksa kod yalnız OTP echo açıkken gösterilir.
+ */
+export function requestDeviceLockSms(user: AuthUser) {
+  if (!user.identityVerified) throw new ApiError(403, "Önce kimliği doğrula.", "FORBIDDEN");
+  const sent = requestOtp(user.phone);
+  return {
+    sms: sent.demoCode
+      ? `Komşudan cihaz onay kodu: ${sent.demoCode} (SMS simülasyonu, gerçek SMS yok.)`
+      : `Kod ${maskPhone(user.phone)} numarana gönderildi.`,
+    demoCode: sent.demoCode,
+  };
+}
+
+/** SMS koduyla cihaz onayı: biyometri yerine telefona bağlı "SMS ile onaylı cihaz" kaydı. */
+export function enableSmsDeviceLock(user: AuthUser, rawCode: string): AuthUser {
+  if (!user.identityVerified) throw new ApiError(403, "Önce kimliği doğrula.", "FORBIDDEN");
+  consumeOtp(checkOtp(user.phone, rawCode));
+  return toAuthUser(setPasskey(user.id, `sms-confirmed:${user.id}`));
+}
+
 export function assertPasskey(user: AuthUser, credentialId: string): AuthUser {
   const row = getUserById(user.id);
   if (!row?.passkey_id) throw new ApiError(400, "Bu hesapta cihaz kilidi yok.", "VALIDATION_ERROR");
@@ -246,29 +278,53 @@ export function assertPasskey(user: AuthUser, credentialId: string): AuthUser {
   return user;
 }
 
-export function assertDeletable(user: AuthUser) {
-  if (user.role === "provider" || user.role === "admin" || user.role === "service_admin" || getProfile(user.id)) {
-    throw new ApiError(409, "Pilot hizmet veren hesabı silinmez.", "ACCOUNT_LOCKED");
+/** Davetli pilot hizmet verenler (seed) uygulamadan silinmez; uygulamada kendi kaydolan veren silebilir. */
+const PILOT_PROVIDER_IDS = new Set(PROVIDERS.map((p) => p.id));
+
+export function assertDeletable(user: AuthUser, opts: { forfeitBalance?: boolean } = {}) {
+  if (user.role === "admin" || user.role === "service_admin") {
+    throw new ApiError(409, "Yönetim hesabı uygulamadan silinmez.", "ACCOUNT_LOCKED");
+  }
+  if (PILOT_PROVIDER_IDS.has(user.id)) {
+    throw new ApiError(
+      409,
+      "Davetli pilot hizmet veren hesabı uygulamadan silinmez; Yardım › Destek’e yaz.",
+      "ACCOUNT_LOCKED",
+    );
   }
   const b = countDeletionBlockers(user.id);
   if (b.openOrders > 0 || b.reserved > 0 || b.pending > 0) {
-    throw new ApiError(409, "Açık siparişin veya bekleyen bakiyen varken hesap silinemez.", "ACCOUNT_BUSY");
+    throw new ApiError(
+      409,
+      "Açık siparişin veya bekleyen bakiyen varken hesap silinemez. Siparişler kapanıp bekleyen tutar bakiyeye geçince tekrar dene.",
+      "ACCOUNT_BUSY",
+    );
+  }
+  if (b.balance > 0 && !opts.forfeitBalance) {
+    throw new ApiError(
+      409,
+      `Cüzdanında ₺${b.balance} kullanılabilir bakiye var. Önce Cüzdan › Para çek ile çek; ya da silerken bu tutardan vazgeçtiğini onayla.`,
+      "ACCOUNT_HAS_BALANCE",
+    );
   }
 }
 
 /**
  * Hesap silme = anonimleştirme (tek transaction). Siparişler user_id ile kalır;
  * telefon `deleted:<id>` olur, aynı numarayla gelen kişi yeni ve boş bir hesap açar.
+ * Kendi kaydolan hizmet verenin kartı haritadan kalkar (profil duraklatılır, ad silinir).
  */
-export function deleteAccount(user: AuthUser) {
+export function deleteAccount(user: AuthUser, opts: { forfeitBalance?: boolean } = {}) {
+  getWallet(user.id); // vadesi gelen bekleyen kazanç bakiyeye geçsin; engel sayımı güncel olsun
   const unlinkFiles = db().transaction(() => {
-    assertDeletable(user);
+    assertDeletable(user, opts);
     anonymizeReviewsForUser(user.id);
     deleteNotificationsForUser(user.id);
     const cleanup = removeGalleryRowsForUser(user.id);
     deleteUserSessions(user.id);
     deleteRefreshTokens(user.id);
     deleteOtpsForPhone(user.phone);
+    retireProviderListing(user.id);
     anonymizeUserRow(user.id);
     return cleanup;
   })();

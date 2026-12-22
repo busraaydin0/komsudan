@@ -1,5 +1,5 @@
 import { fail, ok } from "@/lib/http/response";
-import { parseBody, mePatchSchema } from "@/lib/validation/auth.schema";
+import { parseBody, meDeleteSchema, mePatchSchema } from "@/lib/validation/auth.schema";
 import { requireAuth } from "@/lib/auth/middleware";
 import { publicUser } from "@/lib/auth/types";
 import { updateProfile } from "@/lib/services/authService";
@@ -31,9 +31,10 @@ export async function PATCH(req: Request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(req: Request) {
   try {
-    await deleteMyAccount();
+    const body = await parseBody(req, meDeleteSchema);
+    await deleteMyAccount({ forfeitBalance: body.forfeitBalance === true });
     return ok({ ok: true });
   } catch (e) {
     return fail(e);

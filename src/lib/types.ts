@@ -294,6 +294,8 @@ export type MessageInboxThread = {
   title: string;
   status: string;
   preview: string;
+  /** Konuşmada en az bir mesaj var mı (boş sohbetler listede ayrı gruplanır). */
+  hasMessages: boolean;
   unread: number;
   updatedAt: string;
   conversationStatus: OrderConversation["status"];

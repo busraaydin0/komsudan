@@ -16,6 +16,8 @@ import { istanbulYearMonth } from "@/lib/capacity/istanbul";
 import { acceptTermsForSeedUsers } from "./terms";
 
 export const DEMO_SERVICE_ADMIN_PHONE = "5321100099";
+/** Demo süper admin: kodsuz teslim ve itiraz kararlarını verir (yalnız development/test). */
+export const DEMO_SUPER_ADMIN_PHONE = "5321100098";
 
 const SEED_PHONES: Record<string, string> = {
   elif: "5321100001",
@@ -143,6 +145,7 @@ export function seedCatalog(database: Database.Database) {
     acceptTermsForSeedUsers([
       ...PROVIDERS.map((p) => p.id),
       "staff-hizmet-admin",
+      "staff-super-admin",
       "demo-admin-c1",
       "demo-admin-c2",
     ]);
@@ -176,6 +179,22 @@ export function seedStaffUsers(database: Database.Database) {
          passkey_id = COALESCE(users.passkey_id, excluded.passkey_id)`,
     )
     .run({ phone: DEMO_SERVICE_ADMIN_PHONE, now });
+  database
+    .prepare(
+      `INSERT INTO users (
+         id, phone, name, full_name, role, identity_verified, passkey_id,
+         onboarding_completed_at, super_admin, created_at, updated_at
+       ) VALUES (
+         'staff-super-admin', @phone, 'Süper Admin', 'Süper Admin Demo',
+         'admin', 1, 'demo-staff-passkey', @now, 1, @now, @now
+       )
+       ON CONFLICT(id) DO UPDATE SET
+         role = 'admin',
+         super_admin = 1,
+         identity_verified = 1,
+         passkey_id = COALESCE(users.passkey_id, excluded.passkey_id)`,
+    )
+    .run({ phone: DEMO_SUPER_ADMIN_PHONE, now });
 }
 
 /** Geliştirme: mevcut ayda elif/ayşe için örnek profil satırları. Üretimde ve testte çalışmaz. */

@@ -179,6 +179,7 @@ export function useInbox() {
   const [threads, setThreads] = useState<MessageInboxThread[]>([]);
   const [unreadTotal, setUnreadTotal] = useState(0);
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const reload = useCallback(async () => {
     try {
@@ -191,17 +192,24 @@ export function useInbox() {
       );
       setThreads(data.threads ?? []);
       setUnreadTotal(data.unreadTotal ?? 0);
+      setFailed(false);
       setReady(true);
     } catch {
-      setThreads([]);
-      setUnreadTotal(0);
+      // Çevrimdışı / hata: eldeki liste korunur; boş liste "konuşma yok" diye yanıltmasın (O20).
+      setFailed(true);
       setReady(true);
     }
   }, []);
 
   useVisiblePolling(reload, 12000);
 
-  return { threads, unreadTotal, ready, reload };
+  useEffect(() => {
+    const onOnline = () => void reload();
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [reload]);
+
+  return { threads, unreadTotal, ready, failed, reload };
 }
 
 export async function markNotificationRead(id: string) {
@@ -266,7 +274,11 @@ export async function postWalletTopup(method: string, amount: number) {
   return { wallet: data.wallet!, activity: data.activity ?? [] };
 }
 
-export async function postWalletPayout(method: string, amount: number) {
+export async function postWalletPayout(
+  method: string,
+  amount: number,
+  dest: { iban?: string; holder?: string; paparaNo?: string } = {},
+) {
   const data = unwrapEnvelope(
     await readJson<{
       data?: { wallet: WalletSnapshot; activity: WalletActivity[] };
@@ -276,7 +288,7 @@ export async function postWalletPayout(method: string, amount: number) {
       await fetch("/api/me/wallet/payout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ method, amount }),
+        body: JSON.stringify({ method, amount, ...dest }),
       }),
     ),
   );
@@ -492,12 +504,36 @@ export async function postPasskey(credentialId: string, assert = false) {
   );
 }
 
+/** Yüz/parmak izi yoksa: SMS kodu iste veya kodla cihazı onayla. */
+export async function postDeviceSms(code?: string) {
+  return unwrapEnvelope(
+    await readJson<{
+      data?: { sms?: string; demoCode?: string; account?: Account };
+      sms?: string;
+      demoCode?: string;
+      account?: Account;
+    }>(
+      await fetch("/api/auth/device-sms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(code ? { code } : {}),
+      }),
+    ),
+  );
+}
+
 export async function logoutSession() {
   await readJson<{ ok: boolean }>(await fetch("/api/auth/session", { method: "DELETE" }));
 }
 
-export async function deleteMyAccount() {
-  await readJson<{ data?: { ok: boolean }; ok?: boolean }>(await fetch("/api/me", { method: "DELETE" }));
+export async function deleteMyAccount(opts: { forfeitBalance?: boolean } = {}) {
+  await readJson<{ data?: { ok: boolean }; ok?: boolean }>(
+    await fetch("/api/me", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(opts),
+    }),
+  );
 }
 
 export async function fetchMyPhotos() {

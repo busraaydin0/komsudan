@@ -3,8 +3,19 @@
 import { useState, type FormEvent } from "react";
 import { postSupportRequest, SUPPORT_TOPIC_LABELS } from "@/lib/supportApi";
 import { SUPPORT_TOPICS, type SupportTopic } from "@/lib/validation/support.schema";
+import { MySupportRequests } from "./MySupportRequests";
 
 export function SupportForm() {
+  const [reloadKey, setReloadKey] = useState(0);
+  return (
+    <>
+      <SupportFormInner onSent={() => setReloadKey((n) => n + 1)} />
+      <MySupportRequests reloadKey={reloadKey} />
+    </>
+  );
+}
+
+function SupportFormInner({ onSent }: { onSent: () => void }) {
   const [topic, setTopic] = useState<SupportTopic>("siparis");
   const [message, setMessage] = useState("");
   const [orderCode, setOrderCode] = useState("");
@@ -20,6 +31,7 @@ export function SupportForm() {
     try {
       await postSupportRequest({ topic, message, ...(orderCode.trim() ? { orderCode: orderCode.trim() } : {}) });
       setSent(true);
+      onSent();
       setMessage("");
       setOrderCode("");
     } catch (e) {
@@ -34,7 +46,7 @@ export function SupportForm() {
     return (
       <div className="space-y-3">
         <p className="rounded-2xl bg-[var(--sand)] px-4 py-3 text-sm">
-          Talebin alındı. Ekip en kısa sürede uygulama içinden dönüş yapacak.
+          Talebin alındı. Yanıtımız bildirim olarak gelir ve aşağıda “Taleplerim”de görünür.
         </p>
         <button type="button" onClick={() => setSent(false)} className="text-sm text-[var(--teal)]">
           Yeni talep yaz

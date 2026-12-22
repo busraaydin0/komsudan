@@ -87,6 +87,13 @@ export function CustomerApp({
   const [far, setFar] = useState(false);
   const [insecureGeo, setInsecureGeo] = useState(false);
   const [hello, setHello] = useState(true);
+  // Karşılama kartı cihaz başına bir kez (D1): görüldüyse açılışta gösterme, kapanınca işaretle.
+  useEffect(() => {
+    if (localStorage.getItem("komsu_hello_seen") === "1") setHello(false);
+  }, []);
+  useEffect(() => {
+    if (!hello) localStorage.setItem("komsu_hello_seen", "1");
+  }, [hello]);
   const [sheet, setSheet] = useState<Sheet>("list");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pkg, setPkg] = useState<PackageId>("tam");

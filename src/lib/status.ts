@@ -58,7 +58,12 @@ export type StatusMeta = {
 };
 
 export const PENDING_CUSTOMER_HINT =
-  "Talebin hizmet verene iletildi. Onay bekleniyor (cevap süresi: 45 dk, acilde 15 dk)";
+  "Talebin hizmet verene iletildi. Onay bekleniyor; süre dolarsa talep kendiliğinden düşer ve tutar iade edilir.";
+
+/** Sipariş türüne göre tek cevap süresi (bildirimde iki süre birden yazmasın). */
+export function pendingCustomerHint(express: boolean) {
+  return `Talebin hizmet verene iletildi. ${express ? "15" : "45"} dakika içinde yanıt gelmezse talep düşer ve tutar iade edilir.`;
+}
 export const ACCEPTED_CUSTOMER_HINT = "Hizmet veren kabul etti";
 
 export const STATUS_META: Record<OrderStatusId, StatusMeta> = {

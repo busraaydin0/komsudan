@@ -1,3 +1,4 @@
+import { publicPersonName } from "@/lib/validation/personName";
 import { ApiError } from "@/lib/errors";
 import { blockedIdsFor } from "@/lib/services/blockService";
 import { LAUNDRY_PACKAGES } from "@/lib/laundry/packages";
@@ -303,7 +304,7 @@ function ensureDirectoryEntry(
   const drops: DropMethod[] = ["kapi"];
   const payload: Provider = {
     id: user.id,
-    name: user.name || "Komşu",
+    name: publicPersonName(user.name || "Komşu"),
     neighborhood,
     loc: { lat: input.lat, lng: input.lng },
     rating: 0,

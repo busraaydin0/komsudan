@@ -1,21 +1,39 @@
 import { hasPersonalInfo } from "./personalInfo";
 import { hasProfanity } from "./profanity";
-import { isOffPlatform } from "./offPlatform";
+import { hasContactHandle, offPlatformSignal } from "./offPlatform";
 import { looksLikeSpam } from "./spam";
 
 export type ModerationDecision = "allow" | "warn" | "block";
 
+export type ModerationReason = "profanity" | "contact" | "spam" | "off_platform";
+
 export type ModerationResult = {
   decision: ModerationDecision;
-  reason: string | null;
+  reason: ModerationReason | null;
 };
 
 export function moderateMessage(body: string): ModerationResult {
-  if (hasProfanity(body) || hasPersonalInfo(body) || looksLikeSpam(body)) {
-    return { decision: "block", reason: "policy" };
-  }
-  if (isOffPlatform(body)) {
-    return { decision: "warn", reason: "off_platform" };
-  }
+  if (hasProfanity(body)) return { decision: "block", reason: "profanity" };
+  if (hasPersonalInfo(body) || hasContactHandle(body)) return { decision: "block", reason: "contact" };
+  if (looksLikeSpam(body)) return { decision: "block", reason: "spam" };
+  const off = offPlatformSignal(body);
+  if (off === "invite") return { decision: "block", reason: "off_platform" };
+  if (off === "mention") return { decision: "warn", reason: "off_platform" };
   return { decision: "allow", reason: null };
+}
+
+/** Engellenen mesajda kullanıcıya nedeni söyleyen kısa metin. */
+export function blockedCopy(reason: string | null): string {
+  switch (reason) {
+    case "profanity":
+      return "Bu mesaj gönderilemedi: hakaret veya küfür içeriyor. Lütfen saygılı yaz.";
+    case "contact":
+      return "Bu mesaj gönderilemedi: telefon, e-posta, IBAN veya sosyal medya hesabı paylaşılamaz. Adres ve kapı tarifini yazabilirsin.";
+    case "off_platform":
+      return "Bu mesaj gönderilemedi: yazışma ve ödeme Komşudan içinde kalmalı; başka uygulamaya davet gönderilemez.";
+    case "spam":
+      return "Bu mesaj gönderilemedi: tekrar eden içerik.";
+    default:
+      return "Bu mesaj gönderilemedi. Lütfen Komşudan üzerinden güvenli ve saygılı iletişim kur.";
+  }
 }

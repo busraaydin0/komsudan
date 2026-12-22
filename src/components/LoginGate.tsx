@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { Account } from "@/lib/types";
-import { patchAccount, postPasskey, requestOtp, verifyOtp } from "@/lib/api";
+import { logoutSession, patchAccount, postDeviceSms, postPasskey, requestOtp, verifyOtp } from "@/lib/api";
+import { formatPhone } from "@/lib/phone";
+import { PERSON_NAME_MAX, personNameError } from "@/lib/validation/personName";
 import { permissionAsked } from "@/lib/permissions";
 import { KomsudanLogo } from "@/components/KomsudanLogo";
 import { PermissionPrompt } from "@/components/PermissionPrompt";
-import { pilotPasskeyId, registerPasskey } from "@/lib/passkey";
+import { canUsePasskey, pilotPasskeyId, registerPasskey } from "@/lib/passkey";
 
 type Step = "phone" | "otp" | "identity" | "passkey" | "permissions";
 
@@ -37,6 +39,9 @@ export function LoginGate({
   const [busy, setBusy] = useState(false);
   const [me, setMe] = useState(account);
   const [terms, setTerms] = useState(false);
+  const [faceBusy, setFaceBusy] = useState(false);
+  const [smsLock, setSmsLock] = useState<{ hint: string; demo?: string } | null>(null);
+  const [smsCode, setSmsCode] = useState("");
 
   async function sendCode() {
     setErr("");
@@ -89,23 +94,72 @@ export function LoginGate({
     }
   }
 
+  async function afterLock() {
+    if (!permissionAsked()) setStep("permissions");
+    else await onReady();
+  }
+
   async function lockDevice(kind: "face" | "pilot") {
     if (!me) return;
     setErr("");
-    setBusy(true);
+    setFaceBusy(true);
     try {
       const id =
         kind === "face"
           ? await registerPasskey(me.id, me.phone, name || me.name)
           : pilotPasskeyId(me.id);
       await postPasskey(id);
-      if (!permissionAsked()) setStep("permissions");
-      else await onReady();
+      await afterLock();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Cihaz kilidi alınamadı.");
+      const msg = e instanceof Error ? e.message : "Cihaz kilidi alınamadı.";
+      setErr(
+        e instanceof DOMException && (e.name === "NotAllowedError" || e.name === "NotSupportedError")
+          ? "Yüz veya parmak izi alınamadı. Bu cihazda yoksa aşağıdan SMS ile onaylayabilirsin."
+          : msg,
+      );
+    } finally {
+      setFaceBusy(false);
+    }
+  }
+
+  async function askSmsLock() {
+    setErr("");
+    setBusy(true);
+    try {
+      const res = await postDeviceSms();
+      setSmsLock({ hint: res.sms ?? "Kod telefonuna gönderildi.", demo: res.demoCode });
+      setSmsCode("");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Kod gönderilemedi.");
     } finally {
       setBusy(false);
     }
+  }
+
+  async function confirmSmsLock() {
+    setErr("");
+    setBusy(true);
+    try {
+      await postDeviceSms(smsCode);
+      await afterLock();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Kod doğrulanamadı.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function signOut() {
+    setErr("");
+    try {
+      await logoutSession();
+    } catch {
+      /* oturum zaten yoksa da girişe dön */
+    }
+    setMe(null);
+    setSmsLock(null);
+    setCode("");
+    setStep("phone");
   }
 
   return (
@@ -173,13 +227,20 @@ export function LoginGate({
               >
                 {busy ? "Gönderiliyor…" : "SMS kodu al"}
               </button>
+              {!terms ? (
+                <p className="mt-2 text-center text-xs text-[var(--muted)]">
+                  Devam etmek için yukarıdaki onay kutusunu işaretle.
+                </p>
+              ) : null}
             </>
           )}
 
           {step === "otp" && (
             <>
               <h1 className="font-[family-name:var(--font-display)] text-2xl">SMS kodu</h1>
-              <p className="mt-2 text-sm text-[var(--muted)]">{demo && sms ? sms : "Kod telefonuna gönderildi."}</p>
+              <p className="mt-2 text-sm text-[var(--muted)]">
+                {demo && sms ? sms : `Kod ${formatPhone(phone)} numarasına gönderildi.`}
+              </p>
               {demo && (
                 <p className="mt-3 rounded-2xl bg-[var(--sand)] px-3 py-3 font-[family-name:var(--font-display)] text-2xl tracking-[0.35em] tabular-nums">
                   {demo}
@@ -201,16 +262,20 @@ export function LoginGate({
               >
                 {busy ? "Kontrol…" : "Doğrula"}
               </button>
-              <button
-                type="button"
-                className="mt-3 w-full text-xs text-[var(--muted)]"
-                onClick={() => {
-                  setStep("phone");
-                  setErr("");
-                }}
-              >
-                Numarayı değiştir
-              </button>
+              <div className="mt-3 flex justify-between gap-3 text-xs text-[var(--muted)]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep("phone");
+                    setErr("");
+                  }}
+                >
+                  Numarayı değiştir ({formatPhone(phone)})
+                </button>
+                <button type="button" disabled={busy} onClick={() => void sendCode()} className="text-[var(--clay)]">
+                  Kodu tekrar gönder
+                </button>
+              </div>
             </>
           )}
 
@@ -225,15 +290,19 @@ export function LoginGate({
               <input
                 autoComplete="name"
                 value={name}
+                maxLength={PERSON_NAME_MAX}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Adın ve soyadın"
                 className="mt-1 w-full rounded-2xl bg-[var(--paper)] px-3 py-3 text-base ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
               />
+              {name.trim().length >= 3 && personNameError(name) ? (
+                <p className="mt-1 text-xs text-[var(--clay)]">{personNameError(name)}</p>
+              ) : null}
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || Boolean(personNameError(name))}
                 onClick={() => void checkIdentity()}
-                className="k-press k-cta mt-4 w-full rounded-full bg-[var(--ink)] py-3 text-sm font-medium text-[var(--paper)]"
+                className="k-press k-cta mt-4 w-full rounded-full bg-[var(--ink)] py-3 text-sm font-medium text-[var(--paper)] disabled:opacity-50"
               >
                 {busy ? "Doğrulanıyor…" : "Kimliğimi doğrula"}
               </button>
@@ -247,22 +316,73 @@ export function LoginGate({
                 Face ID, Touch ID veya cihaz PIN’i. Yüz görüntüsü sunucuya gitmez; kilidi telefonun
                 açar.
               </p>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void lockDevice("face")}
-                className="k-press k-cta mt-4 w-full rounded-full bg-[var(--teal)] py-3 text-sm font-medium text-white"
-              >
-                {busy ? "Bekleniyor…" : "Yüz veya parmak izi"}
-              </button>
+              {canUsePasskey() ? (
+                <button
+                  type="button"
+                  disabled={faceBusy || busy}
+                  onClick={() => void lockDevice("face")}
+                  className="k-press k-cta mt-4 w-full rounded-full bg-[var(--teal)] py-3 text-sm font-medium text-white disabled:opacity-60"
+                >
+                  {faceBusy ? "Telefonundaki onayı bekliyor…" : "Yüz veya parmak izi"}
+                </button>
+              ) : (
+                <p className="mt-4 rounded-2xl bg-[var(--sand)] px-3 py-3 text-sm">
+                  Bu tarayıcı yüz / parmak izi kilidini desteklemiyor. Cihazını SMS koduyla onaylayabilirsin.
+                </p>
+              )}
+
+              <div className="mt-4 border-t border-[var(--line)] pt-4">
+                {smsLock ? (
+                  <>
+                    <p className="text-sm text-[var(--muted)]">{smsLock.hint}</p>
+                    {smsLock.demo ? (
+                      <p className="mt-2 rounded-2xl bg-[var(--sand)] px-3 py-2 font-[family-name:var(--font-display)] text-xl tracking-[0.35em] tabular-nums">
+                        {smsLock.demo}
+                      </p>
+                    ) : null}
+                    <input
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      value={smsCode}
+                      maxLength={6}
+                      onChange={(e) => setSmsCode(e.target.value.replace(/\D/g, ""))}
+                      placeholder="6 haneli kod"
+                      aria-label="Cihaz onay kodu"
+                      className="mt-3 w-full rounded-2xl bg-[var(--paper)] px-3 py-3 text-base tracking-[0.3em] ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
+                    />
+                    <button
+                      type="button"
+                      disabled={busy || smsCode.length < 6}
+                      onClick={() => void confirmSmsLock()}
+                      className="k-press mt-3 w-full rounded-full bg-[var(--ink)] py-3 text-sm font-medium text-[var(--paper)] disabled:opacity-50"
+                    >
+                      {busy ? "Kontrol…" : "Cihazı SMS ile onayla"}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void askSmsLock()}
+                    className="w-full rounded-full py-2.5 text-sm ring-1 ring-[var(--line)]"
+                  >
+                    Bu cihazda yüz / parmak izi yok — SMS ile onayla
+                  </button>
+                )}
+                <p className="mt-2 text-xs text-[var(--muted)]">
+                  Pilot yedeği: SMS onayı biyometrik kilit kadar güçlü değildir; cihaz kilidi yerine numarana gelen
+                  kodla bu cihazı tanırız.
+                </p>
+              </div>
+
               {process.env.NODE_ENV !== "production" && (
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || faceBusy}
                   onClick={() => void lockDevice("pilot")}
                   className="mt-3 w-full text-xs text-[var(--muted)]"
                 >
-                  Bu cihazda Face ID yok — pilot onay
+                  Geliştirme: pilot onay (kodsuz)
                 </button>
               )}
             </>
@@ -273,6 +393,11 @@ export function LoginGate({
           )}
 
           {err && <p className="mt-3 text-sm text-[var(--clay)]">{err}</p>}
+          {me && (step === "identity" || step === "passkey") ? (
+            <button type="button" onClick={() => void signOut()} className="mt-4 w-full text-xs text-[var(--muted)]">
+              Başka numarayla gir / çıkış yap
+            </button>
+          ) : null}
         </div>
         <p className="mt-auto pt-6 text-center text-[11px] text-[var(--muted)]">
           Çamaşır kapında. Eve kimse girmez.

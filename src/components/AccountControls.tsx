@@ -21,8 +21,9 @@ import {
   type BlockedProvider,
 } from "@/lib/userControlsApi";
 
-const CARD = "rounded-3xl bg-[var(--card)] p-5 ring-1 ring-[var(--line)]";
-const TITLE = "font-[family-name:var(--font-display)] text-xl";
+/** Hesap ekranında açılır grupların içinde durur: hafif iç kart. */
+const CARD = "rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--line)]";
+const TITLE = "text-sm font-medium";
 const INPUT =
   "mt-1 w-full rounded-2xl bg-[var(--paper)] px-3 py-2.5 text-sm ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]";
 
@@ -50,7 +51,7 @@ function Switch({ on, disabled, onChange, label }: { on: boolean; disabled?: boo
   );
 }
 
-function ThemeCard() {
+export function ThemeCard() {
   const [theme, setTheme] = useState<ThemeChoice>("system");
   useEffect(() => setTheme(readTheme()), []);
   const options: { id: ThemeChoice; label: string }[] = [
@@ -85,7 +86,7 @@ function ThemeCard() {
   );
 }
 
-function NotificationPrefsCard() {
+export function NotificationPrefsCard() {
   const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_NOTIFICATION_PREFS);
   const [ready, setReady] = useState(false);
   const [err, setErr] = useState("");
@@ -136,7 +137,7 @@ function NotificationPrefsCard() {
   );
 }
 
-function PhoneChangeCard({ account, onRefresh }: { account: Account; onRefresh: () => Promise<void> | void }) {
+export function PhoneChangeCard({ account, onRefresh }: { account: Account; onRefresh: () => Promise<void> | void }) {
   const [step, setStep] = useState<"idle" | "phone" | "code">("idle");
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
@@ -203,7 +204,7 @@ function PhoneChangeCard({ account, onRefresh }: { account: Account; onRefresh: 
             autoComplete="tel"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
-            placeholder="05xx xxx xx xx"
+            placeholder="5XX XXX XX XX"
             className={INPUT}
           />
           <p className="mt-1 text-xs text-[var(--muted)]">Doğrulama kodu yeni numaraya gider.</p>
@@ -243,7 +244,7 @@ function PhoneChangeCard({ account, onRefresh }: { account: Account; onRefresh: 
   );
 }
 
-function BlocksCard() {
+export function BlocksCard() {
   const [blocks, setBlocks] = useState<BlockedProvider[] | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [err, setErr] = useState("");
@@ -298,7 +299,7 @@ function BlocksCard() {
   );
 }
 
-function DataExportCard() {
+export function DataExportCard() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   async function run() {
@@ -330,19 +331,5 @@ function DataExportCard() {
       </button>
       {msg && <p className="mt-2 text-xs text-[var(--muted)]">{msg}</p>}
     </section>
-  );
-}
-
-/** Hesap ekranı: görünüm, bildirim tercihleri, numara, engeller, KVKK dışa aktarma. */
-export function AccountControls({ account, onRefresh }: { account: Account; onRefresh: () => Promise<void> | void }) {
-  const staff = account.role === "admin" || account.role === "service_admin";
-  return (
-    <>
-      <ThemeCard />
-      <NotificationPrefsCard />
-      <PhoneChangeCard account={account} onRefresh={onRefresh} />
-      {staff ? null : <BlocksCard />}
-      <DataExportCard />
-    </>
   );
 }
