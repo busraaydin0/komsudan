@@ -6,6 +6,11 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-23 – Hakaret türevleri de engellenir
+- Filtre yalnız düz yazımı yakalıyordu; harfi düşmüş hakaret geçiyordu.
+- Mesajda kök, eksik harf, ek ve aralıklı yazım engellenir. Normal sipariş cümlesi geçer.
+- Test: düşmüş harfli yazım block, gömlek ve saat allow.
+
 ## 2026-12-23 – Açık ve koyu renk
 - Görünüm yalnız açık renkteydi.
 - Hesap → Ayarlar → **Renk**: Açık / Koyu. Seçim bu telefonda kalır.

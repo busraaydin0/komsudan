@@ -17,6 +17,20 @@ describe("mesaj moderasyonu", () => {
     expect(moderateMessage("3 adet gömlek bırakacağım").decision).toBe("allow");
   });
 
+  it("harfi düşmüş ve aralıklı hakaret türevleri block", () => {
+    expect(hasProfanity("orospu")).toBe(true);
+    expect(hasProfanity("orspu")).toBe(true);
+    expect(hasProfanity("orosp")).toBe(true);
+    expect(hasProfanity("o r s p u")).toBe(true);
+    expect(hasProfanity("or$pu")).toBe(true);
+    expect(hasProfanity("orspular")).toBe(true);
+    expect(hasProfanity("sktr git")).toBe(true);
+    expect(moderateMessage("orspu").decision).toBe("block");
+    expect(moderateMessage("spor ayakkabı yıkansın").decision).toBe("allow");
+    expect(moderateMessage("çarşafı serdim").decision).toBe("allow");
+    expect(moderateMessage("Yarın 14:00 uygun mudur?").decision).toBe("allow");
+  });
+
   it("telefon e-posta IBAN block, kısa sayı değil", () => {
     expect(hasPersonalInfo("0532 111 22 33 ara")).toBe(true);
     expect(hasPersonalInfo("5321112233")).toBe(true);
