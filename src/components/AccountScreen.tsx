@@ -177,7 +177,11 @@ export function AccountScreen({
     setPermBusy(kind);
     try {
       if (kind === "geo") await requestLocation();
-      if (kind === "push") await requestNotifications();
+      if (kind === "push") {
+        await requestNotifications();
+        const { enablePhonePush } = await import("@/lib/push/client");
+        await enablePhonePush().catch(() => false);
+      }
       if (kind === "cam") await requestCamera();
       await refreshPerms();
     } finally {

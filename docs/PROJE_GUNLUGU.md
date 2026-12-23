@@ -6,6 +6,11 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-23 – Telefon bildirimi yukarıdan gelsin
+- Sipariş olayları yalnız uygulama içi kartta kalıyordu; `npm run dev` iken service worker da kaydolmuyordu.
+- Web Push: izin verilince abonelik yazılır, yeni sipariş / yıkama / hazır vb. telefonda sistem bildirimi olur. Migration `0009`.
+- iPhone’da bildirim için site Ana Ekrana eklenmeli. Test: abonelik yazılır ve silinir.
+
 ## 2026-12-22 – Haritada konumuma ortala
 - Harita Çukurambar merkezinde açılıyordu; kullanıcı kendi noktasına dönemiyordu.
 - **Konumum** taze konumu alır, işaretçiyi oraya koyar ve haritayı ortalar. İzin yoksa Türkçe neden yazılır.

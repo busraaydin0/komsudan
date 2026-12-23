@@ -59,7 +59,7 @@ export function NoticeCenter({ onOpen }: { onOpen: (n: AppNotification) => void 
   async function trySample() {
     const copy = pickNudgeCopy(undefined);
     await requestNotifications();
-    showAppNotification(copy.title, copy.body, "komsu-demo");
+    void showAppNotification(copy.title, copy.body, "komsu-demo");
     setSample(copy);
   }
 

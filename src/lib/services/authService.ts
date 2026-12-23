@@ -30,6 +30,7 @@ import {
   type UserRow,
 } from "@/lib/db/auth";
 import { deleteNotificationsForUser } from "@/lib/db/notifications";
+import { deletePushSubscriptionsForUser } from "@/lib/db/pushSubscriptions";
 import { removeGalleryRowsForUser } from "@/lib/services/photoService";
 import { echoOtp, hashOtp, OTP_MAX_ATTEMPTS, OTP_PER_HOUR, OTP_PER_MINUTE, OTP_TTL_MS } from "@/lib/auth/otp";
 import { ACCESS_TTL_SEC, REFRESH_TTL_SEC, signAccess } from "@/lib/auth/jwt";
@@ -207,6 +208,7 @@ export function deleteAccount(user: AuthUser) {
     assertDeletable(user);
     anonymizeReviewsForUser(user.id);
     deleteNotificationsForUser(user.id);
+    deletePushSubscriptionsForUser(user.id);
     const cleanup = removeGalleryRowsForUser(user.id);
     deleteUserSessions(user.id);
     deleteRefreshTokens(user.id);
