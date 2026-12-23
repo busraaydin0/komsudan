@@ -43,7 +43,7 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ## 2026-12-23 – Telefon bildirimi yukarıdan gelsin
 - Sipariş olayları yalnız uygulama içi kartta kalıyordu; `npm run dev` iken service worker da kaydolmuyordu.
-- Web Push: izin verilince abonelik yazılır, yeni sipariş / yıkama / hazır vb. telefonda sistem bildirimi olur. Migration `0009`.
+- Web Push: izin verilince abonelik yazılır, yeni sipariş / yıkama / hazır vb. telefonda sistem bildirimi olur. Migration `0014`.
 - iPhone’da bildirim için site Ana Ekrana eklenmeli. Test: abonelik yazılır ve silinir.
 
 ## 2026-12-22 – Haritada konumuma ortala
@@ -60,6 +60,11 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 - Paket/ödeme ekranında sap yalnız liste için çalışıyordu; aşağı çekince panel yerinde kalıyordu.
 - Sap parmağı takip eder: aşağı orta/alçak, yukarı açık. Kısa dokunuş aç/kapa.
 - Test: `sheetSnap.test.ts`.
+
+## 2026-12-19 – Prompt 0: README demo senaryosu
+- Jüri turu README’de gerçek akışla uyuşmuyordu: Elif kabulden sonra hemen yıkamaya geçemiyor; hazır siparişte teslim fotoğrafı şart; askı veren Yönetim listesinde kalıyor.
+- Demo 08:00–17:00, `demo:reset` sunumdan hemen önce, `WALLET_PENDING_WAIT_MS` saniye. Kod yok.
+- Sonraki: Prompt 1 (fiyat tek kaynak). Onay beklenir.
 
 ## 2026-12-18 – Güncel arayüz main’e alınıyor
 - Taze klon `main` açtığı için PR #12 squash edilmeden birleştirilir. Sonrası: `git clone` → `.env` → `npm ci` → `npm run demo:reset` → `npm run dev`.
