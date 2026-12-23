@@ -19,6 +19,7 @@ import { PhotoAdd, PhotoStrip } from "@/components/Photos";
 import { Avatar } from "@/components/Avatar";
 import { WalletPanel } from "@/components/WalletPanel";
 import { playNotice, setSoundsEnabled, soundsEnabled } from "@/lib/uiSound";
+import { readTheme, setTheme, type Theme } from "@/lib/theme";
 
 function PermRow({
   title,
@@ -75,6 +76,7 @@ export function AccountScreen({
   const [name, setName] = useState(account.name);
   const [sms, setSms] = useState(true);
   const [soundOn, setSoundOn] = useState(true);
+  const [theme, setThemeState] = useState<Theme>("light");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [photos, setPhotos] = useState<WorkPhoto[]>([]);
@@ -95,6 +97,7 @@ export function AccountScreen({
 
   useEffect(() => {
     setSoundOn(soundsEnabled());
+    setThemeState(readTheme());
   }, []);
 
   const staff = account.role === "admin" || account.role === "service_admin";
@@ -434,6 +437,31 @@ export function AccountScreen({
             >
               {soundOn ? "Açık" : "Kapalı"}
             </button>
+          </div>
+          <div className="mt-4">
+            <p className="text-sm">Renk</p>
+            <p className="text-xs text-[var(--muted)]">Açık veya koyu görünüm</p>
+            <div className="mt-2 flex gap-2">
+              {(["light", "dark"] as const).map((id) => {
+                const on = theme === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => {
+                      setTheme(id);
+                      setThemeState(id);
+                    }}
+                    className={`rounded-full px-3 py-1.5 text-sm ring-1 ${
+                      on ? "bg-[var(--teal)] text-white ring-[var(--teal)]" : "ring-[var(--line)]"
+                    }`}
+                  >
+                    {id === "light" ? "Açık" : "Koyu"}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           <ul className="mt-4 space-y-1.5 text-sm">
             <li className="flex justify-between">
