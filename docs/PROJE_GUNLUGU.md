@@ -6,6 +6,10 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-23 – İzinler uygulamanın başında
+- Konum, bildirim ve kamera izni girişin sonunda isteniyordu; harita açılınca tekrar sorulabiliyordu.
+- Uygulama açılınca ilk ekran izinlerdir. Sonra telefon girişi gelir. Şimdi değil ile geçilir, Hesap’tan yeniden açılır.
+
 ## 2026-12-23 – Hakaret türevleri de engellenir
 - Filtre yalnız düz yazımı yakalıyordu; harfi düşmüş hakaret geçiyordu.
 - Mesajda kök, eksik harf, ek ve aralıklı yazım engellenir. Normal sipariş cümlesi geçer.
