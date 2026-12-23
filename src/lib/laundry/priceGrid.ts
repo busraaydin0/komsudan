@@ -60,6 +60,19 @@ export function sizeOrderIssue(id: LaundryPackageId, prices: Partial<SizePriceSe
   return null;
 }
 
+/** Yalnız seçili paketlerin orta boy fiyatı zorunlu. Kapalı paket sorulmaz. */
+export function selectedOfferPriceIssue(
+  offered: LaundryPackageId[],
+  prices: Partial<Record<LaundryPackageId, string>>,
+): string | null {
+  if (offered.length === 0) return "En az bir paket seç.";
+  for (const id of offered) {
+    const issue = sizePriceIssue(id, "orta", parsePriceText(prices[id] ?? ""));
+    if (issue) return issue;
+  }
+  return null;
+}
+
 /** Ham input metnini sayıya çevir; boş/geçersizse null (alan boşalınca 1'e atlamaz). */
 export function parsePriceText(raw: string): number | null {
   const digits = raw.replace(/\D/g, "");

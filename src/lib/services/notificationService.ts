@@ -21,6 +21,7 @@ import {
   refreshNotification,
   type NotificationRow,
 } from "@/lib/db/notifications";
+import { sendPushToUser } from "@/lib/services/pushService";
 
 function toPublic(row: NotificationRow): AppNotification {
   return {
@@ -44,7 +45,13 @@ function pushTo(userId: string | null | undefined, input: {
   if (!userId) return;
   try {
     if (!allowsNotification(userId, input.type)) return;
-    insertNotification({ userId, ...input });
+    const row = insertNotification({ userId, ...input });
+    void sendPushToUser(userId, {
+      title: row.title,
+      body: row.body,
+      tag: row.id,
+      url: row.order_id ? `/?siparis=${encodeURIComponent(row.order_id)}` : "/",
+    });
   } catch (e) {
     logger.error({ err: e }, "Bildirim yazılamadı.");
   }

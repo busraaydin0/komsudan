@@ -24,6 +24,11 @@ export const PILOT_NEIGHBORHOODS: { name: string; loc: LngLat }[] = [
   { name: "Kızılırmak", loc: { lng: 32.8091, lat: 39.9055 } },
 ];
 
+export function isInsidePilotBounds(loc: LngLat): boolean {
+  const b = PILOT_AREA.bounds;
+  return loc.lng >= b.west && loc.lng <= b.east && loc.lat >= b.south && loc.lat <= b.north;
+}
+
 export function trustLabel(tier: "yeni" | "kurucu" | "guvenilir"): string {
   if (tier === "kurucu") return "Kurucu";
   if (tier === "guvenilir") return "Kapı açık";

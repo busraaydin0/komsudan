@@ -16,6 +16,7 @@ import { ProviderDesk } from "@/components/ProviderDesk";
 import { TabBar, type AppTab } from "@/components/TabBar";
 import { tabForNotice } from "@/lib/noticeTab";
 import { useSession } from "@/lib/api";
+import { enablePhonePush } from "@/lib/push/client";
 import { permissionAsked } from "@/lib/permissions";
 import type { PreferredIntent } from "@/lib/types";
 
@@ -58,10 +59,10 @@ export function AppShell() {
       if (staff && next !== "yonetim" && next !== "hesap") return "yonetim";
       return next;
     });
-    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
-      void navigator.serviceWorker.register("/sw.js");
+    if (account && "serviceWorker" in navigator) {
+      void navigator.serviceWorker.register("/sw.js").then(() => enablePhonePush()).catch(() => false);
     }
-  }, [account?.preferredIntent, account?.role]);
+  }, [account, account?.preferredIntent, account?.role]);
 
   useEffect(() => {
     if (!account?.identityVerified || !account.passkeyEnabled) {

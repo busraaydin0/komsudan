@@ -65,9 +65,9 @@ export function LaundryOfferSetup({
         </p>
       )}
 
-      <p className="mt-4 text-sm font-medium">Orta boy (≈1 makine) fiyatın kaç ₺?</p>
+      <p className="mt-4 text-sm font-medium">Hangi paketleri sunuyorsun?</p>
       <p className="mt-0.5 text-xs text-[var(--muted)]">
-        Küçük ve büyük boy bundan hesaplanır; Hizmet sekmesinde tek tek düzenleyebilirsin.
+        Yalnız seçtiğin kutuya orta boy fiyatı yaz. Kapalı paket fiyat istemez. Küçük ve büyük boy seçilen fiyattan hesaplanır.
       </p>
       <div className="mt-2 grid gap-2">
         {LAUNDRY_PACKAGES.map((pack) => {

@@ -83,6 +83,7 @@ function Group({
     </details>
   );
 }
+import { playNotice, setSoundsEnabled, soundsEnabled } from "@/lib/uiSound";
 
 function PermRow({
   title,
@@ -138,6 +139,7 @@ export function AccountScreen({
 }) {
   const [name, setName] = useState(account.name);
   const [sms, setSms] = useState(true);
+  const [soundOn, setSoundOn] = useState(true);
   const [msg, setMsg] = useState("");
   const [msgTone, setMsgTone] = useState<"ok" | "err">("ok");
   const [busy, setBusy] = useState(false);
@@ -162,6 +164,10 @@ export function AccountScreen({
   const { notifications, unread, reload: reloadInbox } = useNotifications();
   const [inboxBusy, setInboxBusy] = useState(false);
   const router = useRouter();
+
+  useEffect(() => {
+    setSoundOn(soundsEnabled());
+  }, []);
 
   const staff = account.role === "admin" || account.role === "service_admin";
   const nameError = name.trim() && normalizePersonName(name) !== account.name ? personNameError(name) : null;
@@ -258,7 +264,11 @@ export function AccountScreen({
     setPermBusy(kind);
     try {
       if (kind === "geo") await requestLocation();
-      if (kind === "push") await requestNotifications();
+      if (kind === "push") {
+        await requestNotifications();
+        const { enablePhonePush } = await import("@/lib/push/client");
+        await enablePhonePush().catch(() => false);
+      }
       if (kind === "cam") await requestCamera();
       await refreshPerms();
     } finally {
@@ -509,6 +519,25 @@ export function AccountScreen({
 
         <Group title="Uygulama" hint="Görünüm (açık/koyu) ve izinler">
           <ThemeCard />
+          <div className="flex items-start justify-between gap-3 rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--line)]">
+            <div>
+              <p className="text-sm font-medium">Sesler</p>
+              <p className="mt-1 text-xs text-[var(--muted)]">Tıklama ve bildirim</p>
+            </div>
+            <button
+              type="button"
+              aria-pressed={soundOn}
+              onClick={() => {
+                const on = !soundOn;
+                setSoundsEnabled(on);
+                setSoundOn(on);
+                if (on) playNotice();
+              }}
+              className={`text-sm ${soundOn ? "text-[var(--teal)]" : "text-[var(--muted)]"}`}
+            >
+              {soundOn ? "Açık" : "Kapalı"}
+            </button>
+          </div>
           <div className="rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--line)]">
             <p className="text-sm font-medium">İzinler</p>
             <p className="mt-1 text-xs text-[var(--muted)]">Kapalıysa tarayıcı veya telefon ayarından yeniden açılır.</p>

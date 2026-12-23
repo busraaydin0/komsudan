@@ -16,7 +16,7 @@ import type { Account, DryingType, PackageId, PreferredIntent } from "@/lib/type
 import { HomeLaundryScene } from "@/components/HomeLaundryScene";
 import { KomsudanLogo } from "@/components/KomsudanLogo";
 import { LaundryOfferSetup } from "@/components/laundry/onboarding/LaundryOfferSetup";
-import { parsePriceText, sizePriceIssue } from "@/lib/laundry/priceGrid";
+import { parsePriceText, selectedOfferPriceIssue } from "@/lib/laundry/priceGrid";
 import { OnboardingRoleCard } from "@/components/laundry/onboarding/OnboardingRoleCard";
 
 type Step = "role" | "offer" | "location";
@@ -38,7 +38,7 @@ export function OnboardingFlow({
     presetOffer || account.preferredIntent === "offer" || account.preferredIntent === "both",
   );
   const [dryingType, setDryingType] = useState<DryingType | null>(null);
-  const [offered, setOffered] = useState<PackageId[]>(["yikama", "katlama", "tam"]);
+  const [offered, setOffered] = useState<PackageId[]>([]);
   const [prices, setPrices] = useState<Record<PackageId, string>>({
     yikama: "",
     katlama: "",
@@ -68,16 +68,10 @@ export function OnboardingFlow({
       setErr("Kurutma tipini seç.");
       return false;
     }
-    if (offered.length === 0) {
-      setErr("En az bir paket seç.");
+    const issue = selectedOfferPriceIssue(offered, prices);
+    if (issue) {
+      setErr(issue);
       return false;
-    }
-    for (const id of offered) {
-      const issue = sizePriceIssue(id, "orta", parsePriceText(prices[id]));
-      if (issue) {
-        setErr(issue);
-        return false;
-      }
     }
     setLaundryAdded(true);
     setErr("");
@@ -136,10 +130,7 @@ export function OnboardingFlow({
   }
 
   function nextFromOffer() {
-    if (!laundryAdded) {
-      setErr("Parça fiyatı ve kurutmayı yazıp Hizmet ekle’ye bas.");
-      return;
-    }
+    if (!laundryAdded && !addLaundry()) return;
     setErr("");
     setStep("location");
   }
@@ -243,7 +234,7 @@ export function OnboardingFlow({
             <>
               <h1 className="font-[family-name:var(--font-display)] text-2xl">{LAUNDRY_PRODUCT_NAME}</h1>
               <p className="mt-2 text-sm text-[var(--muted)]">
-                Orta boy fiyatını ve kurutmayı yaz. Müşteri haritada bunları görür.
+                Sunduğun paketleri seç. Yalnız seçili kutuya orta boy fiyatı yaz.
               </p>
               <LaundryOfferSetup
                 dryingType={dryingType}
@@ -257,7 +248,7 @@ export function OnboardingFlow({
                 }}
                 onTogglePack={(id) => {
                   setOffered((prev) => {
-                    if (prev.includes(id)) return prev.length === 1 ? prev : prev.filter((x) => x !== id);
+                    if (prev.includes(id)) return prev.filter((x) => x !== id);
                     return LAUNDRY_PACKAGES.map((p) => p.id).filter((x) => x === id || prev.includes(x));
                   });
                   setLaundryAdded(false);

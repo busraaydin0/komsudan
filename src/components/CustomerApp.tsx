@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PILOT_AREA } from "@/lib/laundry/pilot";
 import { kmBetween } from "@/lib/geo";
-import { isInsecureGeoContext, LOCATION_COPY, rankByDistance } from "@/lib/geo/locationOrigin";
+import { isInsecureGeoContext, LOCATION_COPY, locationFeedback, rankByDistance } from "@/lib/geo/locationOrigin";
 import { machineUnitsFor, type LaundrySize, type OrderAddonLine } from "@/lib/laundryModel";
 import { isoDateInIstanbul } from "@/lib/capacity/istanbul";
 import {
@@ -25,8 +25,9 @@ import {
   quoteForProvider,
   welcomeHeadline,
 } from "@/lib/laundry/customerUi";
-import { readLocationIfGranted, subscribeLocation } from "@/lib/permissions";
+import { acquireLocation, readLocationIfGranted, subscribeLocation } from "@/lib/permissions";
 import { pickTrackedOrderId, sortOrdersForChips } from "@/lib/orders/pickTrackedOrder";
+import { sheetSnapAfterDrag, type SheetSnap } from "@/lib/laundry/sheetSnap";
 import { statusMeta } from "@/lib/status";
 import { KomsudanLogo } from "@/components/KomsudanLogo";
 import { CustomerNearbyList } from "@/components/laundry/customer/CustomerNearbyList";
@@ -98,6 +99,10 @@ export function CustomerApp({
   );
   const [mode, setMode] = useState<MapMode>("3d");
   const [user, setUser] = useState<LngLat | null>(null);
+  const [meLoc, setMeLoc] = useState<LngLat | null>(null);
+  const [locateTick, setLocateTick] = useState(0);
+  const [locateBusy, setLocateBusy] = useState(false);
+  const [locateNote, setLocateNote] = useState("");
   const [far, setFar] = useState(false);
   const [insecureGeo, setInsecureGeo] = useState(false);
   const [hello, setHello] = useState(true);
@@ -127,7 +132,7 @@ export function CustomerApp({
   const [dryerOnly, setDryerOnly] = useState(false);
   const [expressWanted, setExpressWanted] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [listTall, setListTall] = useState(false);
+  const [sheetSnap, setSheetSnap] = useState<SheetSnap>("mid");
   const [sheetDragH, setSheetDragH] = useState<number | null>(null);
   const listDrag = useRef<{ y: number; h: number } | null>(null);
   const [err, setErr] = useState("");
@@ -240,6 +245,7 @@ export function CustomerApp({
       }
       const dist = kmBetween(loc, PILOT_AREA.center);
       setFar(dist > PILOT_AREA.radiusKm);
+      setMeLoc(loc);
       setUser(dist > PILOT_AREA.radiusKm ? PILOT_AREA.center : loc);
     }
 
@@ -256,6 +262,7 @@ export function CustomerApp({
     if (pane === "map") {
       setSheet("list");
       setSelectedId(null);
+      setSheetSnap("mid");
     }
   }, [pane]);
 
@@ -263,7 +270,7 @@ export function CustomerApp({
     if (homeTick === 0) return;
     setSheet("list");
     setSelectedId(null);
-    setListTall(false);
+    setSheetSnap("mid");
     setHello(false);
   }, [homeTick]);
 
@@ -328,16 +335,17 @@ export function CustomerApp({
     setErr("");
     setSelectedId(id);
     setSheet("provider");
+    setSheetSnap("tall");
     setHello(false);
   }
 
   function onListScroll(e: React.UIEvent<HTMLDivElement>) {
-    if (pane !== "map" || sheet !== "list") return;
-    if (!listTall && e.currentTarget.scrollTop > 8) setListTall(true);
+    if (pane !== "map") return;
+    if (sheetSnap !== "tall" && e.currentTarget.scrollTop > 8) setSheetSnap("tall");
   }
 
   function sheetPeekPx() {
-    return 48;
+    return 72;
   }
 
   function sheetMaxPx() {
@@ -347,9 +355,11 @@ export function CustomerApp({
   }
 
   function onSheetPointerDown(e: React.PointerEvent<HTMLButtonElement>) {
-    if (pane !== "map" || sheet !== "list") return;
+    if (pane !== "map") return;
     const section = e.currentTarget.closest("section");
-    const h = section?.getBoundingClientRect().height ?? (listTall ? sheetMaxPx() : window.innerHeight * 0.38);
+    const fallback =
+      sheetSnap === "tall" ? sheetMaxPx() : sheetSnap === "mid" ? window.innerHeight * 0.38 : sheetPeekPx();
+    const h = section?.getBoundingClientRect().height ?? fallback;
     listDrag.current = { y: e.clientY, h };
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -369,17 +379,32 @@ export function CustomerApp({
     const dy = listDrag.current.y - e.clientY;
     listDrag.current = null;
     setSheetDragH(null);
-    if (Math.abs(dy) < 12) {
-      setListTall((open) => !open);
-      return;
-    }
-    if (dy > 12) setListTall(true);
-    else setListTall(false);
+    setSheetSnap((current) => sheetSnapAfterDrag(current, dy));
   }
 
   function onSheetPointerCancel() {
     listDrag.current = null;
     setSheetDragH(null);
+  }
+
+  async function centerOnMe() {
+    setLocateBusy(true);
+    setLocateNote(locationFeedback("loading").message);
+    try {
+      const result = await acquireLocation();
+      if (result.status !== "ok") {
+        setLocateNote(locationFeedback(result.status).message);
+        return;
+      }
+      const dist = kmBetween(result.loc, PILOT_AREA.center);
+      setMeLoc(result.loc);
+      setFar(dist > PILOT_AREA.radiusKm);
+      setUser(dist > PILOT_AREA.radiusKm ? PILOT_AREA.center : result.loc);
+      setLocateTick((n) => n + 1);
+      setLocateNote(dist > PILOT_AREA.radiusKm ? locationFeedback("outside-pilot").message : "");
+    } finally {
+      setLocateBusy(false);
+    }
   }
 
   function pickOther(order: Order) {
@@ -392,7 +417,7 @@ export function CustomerApp({
     setAvoidProviderId(order.providerId);
     setSelectedId(null);
     setSheet("list");
-    setListTall(true);
+    setSheetSnap("tall");
     setErr("");
     onBackToMap?.();
   }
@@ -453,7 +478,9 @@ export function CustomerApp({
       <MapCanvas
         mode={mode}
         selectedId={selectedId}
-        user={user}
+        user={meLoc ?? user}
+        locateAt={meLoc}
+        locateTick={locateTick}
         meAvatar={meAvatar}
         providers={ranked.map(({ p }) => p)}
         visible={mapActive}
@@ -469,7 +496,7 @@ export function CustomerApp({
           onClick={() => {
             setSheet("list");
             setSelectedId(null);
-            setListTall(false);
+            setSheetSnap("mid");
             setHello(false);
             onBackToMap?.();
           }}
@@ -478,7 +505,7 @@ export function CustomerApp({
           <KomsudanLogo size="md" />
           <p className="mt-1 text-[11px] text-[var(--muted)]">{PILOT_AREA.label}</p>
         </button>
-        {pane === "map" && sheet === "list" && !listTall && (
+        {pane === "map" && sheet === "list" && sheetSnap !== "tall" && (
         <div className="pointer-events-none mt-2">
         <div className="k-rise pointer-events-auto flex flex-wrap gap-1.5" style={{ animationDelay: "90ms" }}>
           <button
@@ -509,7 +536,20 @@ export function CustomerApp({
           >
             Acil teslim
           </button>
+          <button
+            type="button"
+            disabled={locateBusy}
+            onClick={() => void centerOnMe()}
+            className="k-chip k-glass rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)] backdrop-blur disabled:opacity-60"
+          >
+            {locateBusy ? "Konum alınıyor…" : "Konumum"}
+          </button>
         </div>
+        {locateNote && (
+          <p className="k-glass k-rise pointer-events-auto mt-2 max-w-[16rem] rounded-xl px-3 py-2 text-xs text-[var(--muted)] ring-1 ring-[var(--line)]">
+            {locateNote}
+          </p>
+        )}
         {far && (
           <p className="k-glass k-rise pointer-events-auto mt-2 max-w-[16rem] rounded-xl px-3 py-2 text-xs text-[var(--muted)] ring-1 ring-[var(--line)]">
             {LOCATION_COPY["outside-pilot"]}
@@ -597,9 +637,11 @@ export function CustomerApp({
                 pane === "orders"
                   ? "top-[calc(env(safe-area-inset-top)+4.25rem)] bottom-[var(--tabbar)]"
                   : `bottom-[var(--tabbar)] ${
-                      sheet === "list" && !listTall
-                        ? "h-[38vh] max-h-[38vh]"
-                        : "h-[calc(100dvh-var(--tabbar)-5.5rem)] max-h-[calc(100dvh-var(--tabbar)-5.5rem)]"
+                      sheetSnap === "low"
+                        ? "h-[72px] max-h-[72px]"
+                        : sheetSnap === "mid"
+                          ? "h-[38vh] max-h-[38vh]"
+                          : "h-[calc(100dvh-var(--tabbar)-5.5rem)] max-h-[calc(100dvh-var(--tabbar)-5.5rem)]"
                     }`
               }`
         }`}
@@ -611,8 +653,8 @@ export function CustomerApp({
           <div className="sticky top-0 z-10 flex justify-center bg-[var(--card)] pt-2 pb-1">
             <button
               type="button"
-              aria-label={listTall ? "Listeyi küçült" : "Listeyi aç"}
-              aria-expanded={listTall}
+              aria-label={sheetSnap === "tall" ? "Listeyi küçült" : "Listeyi aç"}
+              aria-expanded={sheetSnap === "tall"}
               className="flex h-7 w-full touch-none items-center justify-center"
               onPointerDown={onSheetPointerDown}
               onPointerMove={onSheetPointerMove}
@@ -622,13 +664,13 @@ export function CustomerApp({
               <span className="h-1 w-10 rounded-full bg-[var(--line)]" />
             </button>
           </div>
-          <div key={sheet} className="k-sheet">
+          <div key={sheet} className={`k-sheet ${pane === "map" && sheetSnap === "low" ? "hidden" : ""}`}>
             {sheet === "list" && pane === "map" && (
               <CustomerNearbyList
                 ranked={ranked}
                 ready={ready}
                 onPick={openProvider}
-                onSortChange={() => setListTall(true)}
+                onSortChange={() => setSheetSnap("tall")}
                 onEditDiscovery={onEditDiscovery}
                 err={catalogErr}
                 onRetry={() => void reloadCatalog()}
@@ -676,6 +718,7 @@ export function CustomerApp({
                   setErr("");
                   setSheet("list");
                   setSelectedId(null);
+                  setSheetSnap("mid");
                 }}
                 onBlocked={() => {
                   setSheet("list");
@@ -685,6 +728,7 @@ export function CustomerApp({
                 onNext={() => {
                   setErr("");
                   setSheet("checkout");
+                  setSheetSnap("tall");
                 }}
               />
             )}
@@ -741,6 +785,7 @@ export function CustomerApp({
                 onBack={() => {
                   setErr("");
                   setSheet("provider");
+                  setSheetSnap("tall");
                 }}
                 onPlace={() => void place()}
                 onTopUp={onOpenWallet}

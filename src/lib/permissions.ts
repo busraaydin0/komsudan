@@ -143,6 +143,10 @@ export async function requestAppPermissions() {
   const notifications = await requestNotifications();
   const camera = await requestCamera();
   markPermissionAsked();
+  if (notifications === "granted") {
+    const { enablePhonePush } = await import("@/lib/push/client");
+    await enablePhonePush().catch(() => false);
+  }
   return { location, notifications, camera };
 }
 
@@ -153,20 +157,27 @@ export function permLabel(state: PermState) {
   return "İstenmedi";
 }
 
-export function showAppNotification(title: string, body: string, tag?: string) {
+export async function showAppNotification(title: string, body: string, tag?: string) {
   if (typeof Notification === "undefined") return false;
   if (Notification.permission !== "granted") return false;
+  const { soundsEnabled } = await import("@/lib/uiSound");
+  const quiet = !soundsEnabled();
   try {
-    const opts: NotificationOptions = { body, tag: tag ?? "komsudan", icon: "/icon" };
-    if (navigator.serviceWorker?.controller) {
-      navigator.serviceWorker.controller.postMessage({
-        type: "notify",
-        title,
-        ...opts,
-      });
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.register("/sw.js");
+      await navigator.serviceWorker.ready;
+      const options: NotificationOptions & { vibrate?: number[] } = {
+        body,
+        tag: tag ?? "komsudan",
+        icon: "/icon",
+        badge: "/icon",
+        vibrate: quiet ? [] : [70, 40, 70],
+        silent: quiet,
+      };
+      await reg.showNotification(title, options);
       return true;
     }
-    new Notification(title, opts);
+    new Notification(title, { body, tag: tag ?? "komsudan", icon: "/icon", silent: quiet });
     return true;
   } catch {
     return false;

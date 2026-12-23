@@ -38,6 +38,7 @@ import {
 import { deleteNotificationsForUser } from "@/lib/db/notifications";
 import { updateUserPhone } from "@/lib/db/userControls";
 import { recordTermsAcceptance } from "@/lib/db/terms";
+import { deletePushSubscriptionsForUser } from "@/lib/db/pushSubscriptions";
 import { removeGalleryRowsForUser } from "@/lib/services/photoService";
 import { echoOtp, hashOtp, OTP_MAX_ATTEMPTS, OTP_PER_HOUR, OTP_PER_MINUTE, OTP_TTL_MS } from "@/lib/auth/otp";
 import { ACCESS_TTL_SEC, REFRESH_TTL_SEC, signAccess } from "@/lib/auth/jwt";
@@ -365,6 +366,7 @@ export function deleteAccount(user: AuthUser, opts: { forfeitBalance?: boolean }
     anonymizeReviewsForUser(user.id);
     clearDoorAddressesForCustomer(user.id);
     deleteNotificationsForUser(user.id);
+    deletePushSubscriptionsForUser(user.id);
     const cleanup = removeGalleryRowsForUser(user.id);
     deleteUserSessions(user.id);
     deleteRefreshTokens(user.id);
