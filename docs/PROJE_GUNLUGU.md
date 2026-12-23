@@ -6,6 +6,11 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-23 – Telefonda ses duyulsun
+- Telefonda tıklama ve bildirim sessizdi. Ses bağlamı ilk dokunuşta açılmıyordu; tık da hoparlörde çok kısık ve alçaktı.
+- İlk dokunuşta sessiz tampon çalınır. Tık ve çan yükseltildi; tık telefonun duyacağı perdede.
+- iPhone sessiz anahtarı açıksa tarayıcı sesi yine kısılır.
+
 ## 2026-12-23 – Bildirim sesi tıklamadan ayrı
 - Bildirim ile düğme sesi birbirine yakındı; hangisinin çaldığı anlaşılmıyordu.
 - Tıklama kısa alçak tık. Bildirim yükselen üç notalı çan. Klavye tıklamadan da kısa kalır.

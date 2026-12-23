@@ -25,11 +25,13 @@ export function SoundBridge() {
     const onMessage = (event: MessageEvent) => {
       if (event.data?.type === "notice-sound") playNotice();
     };
-    window.addEventListener("pointerdown", unlock, { once: true });
+    window.addEventListener("touchstart", unlock, { passive: true });
+    window.addEventListener("pointerdown", unlock);
     window.addEventListener("click", onClick);
     window.addEventListener("keydown", onKey);
     navigator.serviceWorker?.addEventListener("message", onMessage);
     return () => {
+      window.removeEventListener("touchstart", unlock);
       window.removeEventListener("pointerdown", unlock);
       window.removeEventListener("click", onClick);
       window.removeEventListener("keydown", onKey);

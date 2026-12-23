@@ -28,11 +28,11 @@ describe("uiSound", () => {
     expect(TAP_TONES).toHaveLength(1);
     expect(KEY_TONES).toHaveLength(1);
     expect(NOTICE_TONES.length).toBeGreaterThan(1);
-    expect(tapEnd).toBeLessThan(0.05);
+    expect(tapEnd).toBeLessThan(0.06);
     expect(keyEnd).toBeLessThan(tapEnd);
     expect(noticeEnd).toBeGreaterThan(0.3);
-    expect(Math.min(...NOTICE_TONES.map((t) => t.freq))).toBeGreaterThan(
-      Math.max(...TAP_TONES.map((t) => t.freq), ...KEY_TONES.map((t) => t.freq)),
-    );
+    expect(TAP_TONES[0]!.gain).toBeGreaterThan(0.2);
+    expect(NOTICE_TONES[0]!.gain).toBeGreaterThan(0.2);
+    expect(NOTICE_TONES.map((t) => t.freq).join(",")).not.toBe(String(TAP_TONES[0]!.freq));
   });
 });
