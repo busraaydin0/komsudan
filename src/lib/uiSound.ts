@@ -2,10 +2,12 @@ const SOUND_KEY = "komsu_sound";
 
 export type Tone = { freq: number; at: number; dur: number; gain: number; type?: OscillatorType };
 
-/** Uygulama içi dokunuş: kısa mekanik tık, nota değil. */
-export const TAP_CLICK = { dur: 0.028, gain: 0.42, highpass: 1800 };
-/** Klavye: daha kısa ve yumuşak tık. */
-export const KEY_CLICK = { dur: 0.016, gain: 0.22, highpass: 2400 };
+export type Pop = { from: number; to: number; dur: number; gain: number };
+
+/** Uygulama içi dokunuş: yumuşak, kısa baloncuk. */
+export const TAP_POP: Pop = { from: 920, to: 460, dur: 0.07, gain: 0.24 };
+/** Klavye: daha kısa ve ince baloncuk. */
+export const KEY_POP: Pop = { from: 1180, to: 760, dur: 0.04, gain: 0.14 };
 
 /** Sipariş bildirimi: iki vuruşlu zil. Tıklamadan ayrı duyulur. */
 export const NOTICE_TONES: Tone[] = [
@@ -91,35 +93,30 @@ function scheduleTones(ac: AudioContext, tones: Tone[]) {
   }
 }
 
-function scheduleClick(ac: AudioContext, click: { dur: number; gain: number; highpass: number }) {
-  const length = Math.max(1, Math.floor(ac.sampleRate * click.dur));
-  const buffer = ac.createBuffer(1, length, ac.sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < length; i++) {
-    const fade = 1 - i / length;
-    data[i] = (Math.random() * 2 - 1) * fade * fade;
-  }
-  const src = ac.createBufferSource();
-  src.buffer = buffer;
-  const filter = ac.createBiquadFilter();
-  filter.type = "highpass";
-  filter.frequency.value = click.highpass;
+function schedulePop(ac: AudioContext, pop: Pop) {
+  const now = ac.currentTime;
+  const osc = ac.createOscillator();
   const gain = ac.createGain();
-  gain.gain.value = click.gain;
-  src.connect(filter);
-  filter.connect(gain);
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(pop.from, now);
+  osc.frequency.exponentialRampToValueAtTime(pop.to, now + pop.dur);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(pop.gain, now + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + pop.dur);
+  osc.connect(gain);
   gain.connect(ac.destination);
-  src.start();
+  osc.start(now);
+  osc.stop(now + pop.dur + 0.02);
 }
 
 /** Düğme dokunuşu. */
 export function playTap() {
-  withAudio((ac) => scheduleClick(ac, TAP_CLICK));
+  withAudio((ac) => schedulePop(ac, TAP_POP));
 }
 
 /** Klavye tuşu. */
 export function playKey() {
-  withAudio((ac) => scheduleClick(ac, KEY_CLICK));
+  withAudio((ac) => schedulePop(ac, KEY_POP));
 }
 
 /** Sipariş bildirimi. Aynı olay hem kartta hem push'ta gelirse bir kez çalar. */
