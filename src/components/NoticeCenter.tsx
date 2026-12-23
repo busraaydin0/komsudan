@@ -5,6 +5,7 @@ import type { AppNotification } from "@/lib/types";
 import { markAllNotificationsRead, markNotificationRead, useNotifications } from "@/lib/api";
 import { pickNudgeCopy } from "@/lib/noticeCopy";
 import { requestNotifications, showAppNotification } from "@/lib/permissions";
+import { playNotice } from "@/lib/uiSound";
 
 function when(iso: string) {
   return new Date(iso).toLocaleString("tr-TR", {
@@ -59,6 +60,7 @@ export function NoticeCenter({ onOpen }: { onOpen: (n: AppNotification) => void 
   async function trySample() {
     const copy = pickNudgeCopy(undefined);
     await requestNotifications();
+    playNotice();
     void showAppNotification(copy.title, copy.body, "komsu-demo");
     setSample(copy);
   }

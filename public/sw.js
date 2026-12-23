@@ -6,14 +6,23 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
-function show(title, body, tag, url) {
-  return self.registration.showNotification(title, {
-    body: body ?? "",
-    tag: tag ?? "komsudan",
-    icon: "/icon",
-    badge: "/icon",
-    data: { url: url || "/" },
-  });
+function show(title, body, tag, url, pingSound) {
+  return self.registration
+    .showNotification(title, {
+      body: body ?? "",
+      tag: tag ?? "komsudan",
+      icon: "/icon",
+      badge: "/icon",
+      data: { url: url || "/" },
+      vibrate: [70, 40, 70],
+      silent: false,
+    })
+    .then(() => {
+      if (!pingSound) return;
+      return self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+        for (const client of clients) client.postMessage({ type: "notice-sound" });
+      });
+    });
 }
 
 self.addEventListener("push", (event) => {
@@ -23,13 +32,13 @@ self.addEventListener("push", (event) => {
   } catch {
     payload.body = event.data ? event.data.text() : "";
   }
-  event.waitUntil(show(payload.title, payload.body, payload.tag, payload.url));
+  event.waitUntil(show(payload.title, payload.body, payload.tag, payload.url, true));
 });
 
 self.addEventListener("message", (event) => {
   const data = event.data;
   if (!data || data.type !== "notify" || typeof data.title !== "string") return;
-  event.waitUntil(show(data.title, data.body, data.tag, data.url));
+  event.waitUntil(show(data.title, data.body, data.tag, data.url, false));
 });
 
 self.addEventListener("notificationclick", (event) => {

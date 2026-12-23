@@ -6,6 +6,11 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-23 – Bildirim ve tuş sesi
+- Sipariş bildirimi sessiz geliyordu; düğme ve klavyede dokunuş sesi yoktu.
+- Bildirim iki ton çalar, telefon titrer. Düğme kısa tık, yazı alanı daha ince tuş sesi verir. Hesap > Ayarlar’dan kapatılır.
+- Test: ses tercihi varsayılan açık, kapatınca kapalı kalır.
+
 ## 2026-12-23 – Telefon bildirimi yukarıdan gelsin
 - Sipariş olayları yalnız uygulama içi kartta kalıyordu; `npm run dev` iken service worker da kaydolmuyordu.
 - Web Push: izin verilince abonelik yazılır, yeni sipariş / yıkama / hazır vb. telefonda sistem bildirimi olur. Migration `0009`.

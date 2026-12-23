@@ -18,6 +18,7 @@ import {
 import { PhotoAdd, PhotoStrip } from "@/components/Photos";
 import { Avatar } from "@/components/Avatar";
 import { WalletPanel } from "@/components/WalletPanel";
+import { playNotice, setSoundsEnabled, soundsEnabled } from "@/lib/uiSound";
 
 function PermRow({
   title,
@@ -73,6 +74,7 @@ export function AccountScreen({
 }) {
   const [name, setName] = useState(account.name);
   const [sms, setSms] = useState(true);
+  const [soundOn, setSoundOn] = useState(true);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [photos, setPhotos] = useState<WorkPhoto[]>([]);
@@ -90,6 +92,10 @@ export function AccountScreen({
   const [deleteErr, setDeleteErr] = useState("");
   const { notifications, unread, reload: reloadInbox } = useNotifications();
   const [inboxBusy, setInboxBusy] = useState(false);
+
+  useEffect(() => {
+    setSoundOn(soundsEnabled());
+  }, []);
 
   const staff = account.role === "admin" || account.role === "service_admin";
   const locked = account.role === "provider" || staff;
@@ -409,6 +415,19 @@ export function AccountScreen({
           <label className="mt-4 flex items-center gap-2 text-sm">
             <input type="checkbox" checked={sms} onChange={(e) => setSms(e.target.checked)} />
             SMS simülasyonu (kod ve durum)
+          </label>
+          <label className="mt-3 flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={soundOn}
+              onChange={(e) => {
+                const on = e.target.checked;
+                setSoundsEnabled(on);
+                setSoundOn(on);
+                if (on) playNotice();
+              }}
+            />
+            Bildirim ve tuş sesleri
           </label>
           <ul className="mt-4 space-y-1.5 text-sm">
             <li className="flex justify-between">

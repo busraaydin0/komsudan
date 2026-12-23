@@ -164,15 +164,18 @@ export async function showAppNotification(title: string, body: string, tag?: str
     if ("serviceWorker" in navigator) {
       const reg = await navigator.serviceWorker.register("/sw.js");
       await navigator.serviceWorker.ready;
-      await reg.showNotification(title, {
+      const options: NotificationOptions & { vibrate?: number[] } = {
         body,
         tag: tag ?? "komsudan",
         icon: "/icon",
         badge: "/icon",
-      });
+        vibrate: [70, 40, 70],
+        silent: false,
+      };
+      await reg.showNotification(title, options);
       return true;
     }
-    new Notification(title, { body, tag: tag ?? "komsudan", icon: "/icon" });
+    new Notification(title, { body, tag: tag ?? "komsudan", icon: "/icon", silent: false });
     return true;
   } catch {
     return false;
