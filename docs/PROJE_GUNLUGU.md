@@ -6,6 +6,11 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-23 – Uygulama sesi ile bildirim zili ayrı
+- Tıklama ve bildirim ikisi de kısa bip gibi duyuluyordu.
+- Uygulama içi dokunuş ve klavye mekanik tık. Bildirim iki vuruşlu zil.
+- Test: tık süresi kısa, zil birden fazla nota ve yarım saniyeden uzun.
+
 ## 2026-12-23 – Telefonda ses duyulsun
 - Telefonda tıklama ve bildirim sessizdi. Ses bağlamı ilk dokunuşta açılmıyordu; tık da hoparlörde çok kısık ve alçaktı.
 - İlk dokunuşta sessiz tampon çalınır. Tık ve çan yükseltildi; tık telefonun duyacağı perdede.

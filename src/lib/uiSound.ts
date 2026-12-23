@@ -2,17 +2,15 @@ const SOUND_KEY = "komsu_sound";
 
 export type Tone = { freq: number; at: number; dur: number; gain: number; type?: OscillatorType };
 
-/** Uygulama içi dokunuş: kısa, telefon hoparlörünün duyacağı tık. */
-export const TAP_TONES: Tone[] = [{ freq: 1240, at: 0, dur: 0.04, gain: 0.28, type: "triangle" }];
+/** Uygulama içi dokunuş: kısa mekanik tık, nota değil. */
+export const TAP_CLICK = { dur: 0.028, gain: 0.42, highpass: 1800 };
+/** Klavye: daha kısa ve yumuşak tık. */
+export const KEY_CLICK = { dur: 0.016, gain: 0.22, highpass: 2400 };
 
-/** Klavye: daha kısa tık. */
-export const KEY_TONES: Tone[] = [{ freq: 1680, at: 0, dur: 0.022, gain: 0.16, type: "sine" }];
-
-/** Sipariş bildirimi: yükselen üç notalı çan. Tıklamadan ayrı duyulur. */
+/** Sipariş bildirimi: iki vuruşlu zil. Tıklamadan ayrı duyulur. */
 export const NOTICE_TONES: Tone[] = [
-  { freq: 523, at: 0, dur: 0.16, gain: 0.34, type: "sine" },
-  { freq: 659, at: 0.13, dur: 0.16, gain: 0.32, type: "sine" },
-  { freq: 784, at: 0.26, dur: 0.24, gain: 0.3, type: "sine" },
+  { freq: 880, at: 0, dur: 0.28, gain: 0.36, type: "sine" },
+  { freq: 659, at: 0.22, dur: 0.4, gain: 0.34, type: "sine" },
 ];
 
 let ctx: AudioContext | null = null;
@@ -62,7 +60,21 @@ export function unlockSounds() {
   }
 }
 
-function schedule(ac: AudioContext, tones: Tone[]) {
+function withAudio(run: (ac: AudioContext) => void) {
+  if (!soundsEnabled()) return;
+  const ac = audio();
+  if (!ac) return;
+  unlockSounds();
+  if (ac.state === "running") {
+    run(ac);
+    return;
+  }
+  void ac.resume().then(() => {
+    if (ac.state === "running" && soundsEnabled()) run(ac);
+  });
+}
+
+function scheduleTones(ac: AudioContext, tones: Tone[]) {
   const now = ac.currentTime;
   for (const tone of tones) {
     const osc = ac.createOscillator();
@@ -70,7 +82,7 @@ function schedule(ac: AudioContext, tones: Tone[]) {
     osc.type = tone.type ?? "sine";
     osc.frequency.value = tone.freq;
     gain.gain.setValueAtTime(0.0001, now + tone.at);
-    gain.gain.exponentialRampToValueAtTime(tone.gain, now + tone.at + 0.01);
+    gain.gain.exponentialRampToValueAtTime(tone.gain, now + tone.at + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + tone.at + tone.dur);
     osc.connect(gain);
     gain.connect(ac.destination);
@@ -79,28 +91,35 @@ function schedule(ac: AudioContext, tones: Tone[]) {
   }
 }
 
-function play(tones: Tone[]) {
-  if (!soundsEnabled()) return;
-  const ac = audio();
-  if (!ac) return;
-  unlockSounds();
-  if (ac.state === "running") {
-    schedule(ac, tones);
-    return;
+function scheduleClick(ac: AudioContext, click: { dur: number; gain: number; highpass: number }) {
+  const length = Math.max(1, Math.floor(ac.sampleRate * click.dur));
+  const buffer = ac.createBuffer(1, length, ac.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) {
+    const fade = 1 - i / length;
+    data[i] = (Math.random() * 2 - 1) * fade * fade;
   }
-  void ac.resume().then(() => {
-    if (ac.state === "running" && soundsEnabled()) schedule(ac, tones);
-  });
+  const src = ac.createBufferSource();
+  src.buffer = buffer;
+  const filter = ac.createBiquadFilter();
+  filter.type = "highpass";
+  filter.frequency.value = click.highpass;
+  const gain = ac.createGain();
+  gain.gain.value = click.gain;
+  src.connect(filter);
+  filter.connect(gain);
+  gain.connect(ac.destination);
+  src.start();
 }
 
 /** Düğme dokunuşu. */
 export function playTap() {
-  play(TAP_TONES);
+  withAudio((ac) => scheduleClick(ac, TAP_CLICK));
 }
 
 /** Klavye tuşu. */
 export function playKey() {
-  play(KEY_TONES);
+  withAudio((ac) => scheduleClick(ac, KEY_CLICK));
 }
 
 /** Sipariş bildirimi. Aynı olay hem kartta hem push'ta gelirse bir kez çalar. */
@@ -108,5 +127,5 @@ export function playNotice() {
   const now = Date.now();
   if (now - lastNoticeAt < 1200) return;
   lastNoticeAt = now;
-  play(NOTICE_TONES);
+  withAudio((ac) => scheduleTones(ac, NOTICE_TONES));
 }
