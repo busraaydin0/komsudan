@@ -6,6 +6,11 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-23 – Alım ve teslimde kapıya yol tarifi
+- Hizmet veren kapı adresini yalnız mesajdan görüyordu; uygulama içi yol yoktu.
+- Alım ve teslimde **Yol tarifi** konum ister, haritada rotayı ve adımları gösterir. Kapı noktası yalnız o siparişin verenine açılır.
+- Test: kabulden sonra veren kapı noktasını görür; manevra Türkçe yazılır.
+
 ## 2026-12-23 – İzinler uygulamanın başında
 - Konum, bildirim ve kamera izni girişin sonunda isteniyordu; harita açılınca tekrar sorulabiliyordu.
 - Uygulama açılınca ilk ekran izinlerdir. Sonra telefon girişi gelir. Şimdi değil ile geçilir, Hesap’tan yeniden açılır.

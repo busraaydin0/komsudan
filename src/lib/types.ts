@@ -162,6 +162,9 @@ export type Order = {
   /** Yalnız veren görünümünde, kabulden sonra. */
   customerName?: string | null;
   customerNeighborhood?: string | null;
+  /** Yalnız veren görünümünde, alım veya teslim sırasında kapı noktası. */
+  customerLat?: number | null;
+  customerLng?: number | null;
   deliveryMode?: "door" | "point";
   priceChange: PriceChangeStatus;
   colorGroups: number | null;
