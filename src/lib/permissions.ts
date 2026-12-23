@@ -160,6 +160,8 @@ export function permLabel(state: PermState) {
 export async function showAppNotification(title: string, body: string, tag?: string) {
   if (typeof Notification === "undefined") return false;
   if (Notification.permission !== "granted") return false;
+  const { soundsEnabled } = await import("@/lib/uiSound");
+  const quiet = !soundsEnabled();
   try {
     if ("serviceWorker" in navigator) {
       const reg = await navigator.serviceWorker.register("/sw.js");
@@ -169,13 +171,13 @@ export async function showAppNotification(title: string, body: string, tag?: str
         tag: tag ?? "komsudan",
         icon: "/icon",
         badge: "/icon",
-        vibrate: [70, 40, 70],
-        silent: false,
+        vibrate: quiet ? [] : [70, 40, 70],
+        silent: quiet,
       };
       await reg.showNotification(title, options);
       return true;
     }
-    new Notification(title, { body, tag: tag ?? "komsudan", icon: "/icon", silent: false });
+    new Notification(title, { body, tag: tag ?? "komsudan", icon: "/icon", silent: quiet });
     return true;
   } catch {
     return false;

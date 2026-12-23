@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { playKey, playNotice, playTap, unlockSounds } from "@/lib/uiSound";
+import { playKey, playNotice, playTap, publishSoundPref, unlockSounds } from "@/lib/uiSound";
 
 function isTapTarget(target: EventTarget | null) {
   if (!(target instanceof Element)) return false;
@@ -11,6 +11,7 @@ function isTapTarget(target: EventTarget | null) {
 /** İlk dokunuşta sesi açar; düğme, tuş ve bildirim seslerini çalar. */
 export function SoundBridge() {
   useEffect(() => {
+    publishSoundPref();
     const unlock = () => unlockSounds();
     const onClick = (event: MouseEvent) => {
       unlockSounds();

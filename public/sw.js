@@ -6,23 +6,31 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(self.clients.claim());
 });
 
-function show(title, body, tag, url, pingSound) {
-  return self.registration
-    .showNotification(title, {
-      body: body ?? "",
-      tag: tag ?? "komsudan",
-      icon: "/icon",
-      badge: "/icon",
-      data: { url: url || "/" },
-      vibrate: [70, 40, 70],
-      silent: false,
-    })
-    .then(() => {
-      if (!pingSound) return;
-      return self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
-        for (const client of clients) client.postMessage({ type: "notice-sound" });
-      });
-    });
+async function soundsOn() {
+  try {
+    const cache = await caches.open("komsu-sound");
+    const res = await cache.match("/sound-pref");
+    if (!res) return true;
+    return (await res.text()) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+async function show(title, body, tag, url, pingSound) {
+  const on = await soundsOn();
+  await self.registration.showNotification(title, {
+    body: body ?? "",
+    tag: tag ?? "komsudan",
+    icon: "/icon",
+    badge: "/icon",
+    data: { url: url || "/" },
+    vibrate: on ? [70, 40, 70] : [],
+    silent: !on,
+  });
+  if (!pingSound || !on) return;
+  const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  for (const client of clients) client.postMessage({ type: "notice-sound" });
 }
 
 self.addEventListener("push", (event) => {
@@ -37,6 +45,12 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("message", (event) => {
   const data = event.data;
+  if (data?.type === "sound-pref") {
+    event.waitUntil(
+      caches.open("komsu-sound").then((cache) => cache.put("/sound-pref", new Response(data.on ? "1" : "0"))),
+    );
+    return;
+  }
   if (!data || data.type !== "notify" || typeof data.title !== "string") return;
   event.waitUntil(show(data.title, data.body, data.tag, data.url, false));
 });

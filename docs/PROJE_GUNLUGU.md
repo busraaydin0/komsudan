@@ -6,6 +6,11 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-23 – Sesler Hesap ayarından kapanır
+- Ses anahtarı küçük kutuydu; kapatınca telefon bildirimi yine ses çıkarabiliyordu.
+- Hesap → Ayarlar’da **Sesler** Açık / Kapalı. Kapalıyken tıklama, zil ve sistem bildirimi susar.
+- Test: tercih kapalı yazılınca kapalı kalır.
+
 ## 2026-12-23 – Uygulama içi ses yumuşak baloncuk
 - Mekanik tık beğenilmedi.
 - Düğme ve klavye kısa, inen baloncuk sesi verir. Bildirim iki vuruşlu zil olarak kalır.

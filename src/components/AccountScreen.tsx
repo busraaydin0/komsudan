@@ -416,19 +416,25 @@ export function AccountScreen({
             <input type="checkbox" checked={sms} onChange={(e) => setSms(e.target.checked)} />
             SMS simülasyonu (kod ve durum)
           </label>
-          <label className="mt-3 flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={soundOn}
-              onChange={(e) => {
-                const on = e.target.checked;
+          <div className="mt-4 flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm">Sesler</p>
+              <p className="text-xs text-[var(--muted)]">Tıklama ve bildirim</p>
+            </div>
+            <button
+              type="button"
+              aria-pressed={soundOn}
+              onClick={() => {
+                const on = !soundOn;
                 setSoundsEnabled(on);
                 setSoundOn(on);
                 if (on) playNotice();
               }}
-            />
-            Bildirim ve tuş sesleri
-          </label>
+              className={`text-sm ${soundOn ? "text-[var(--teal)]" : "text-[var(--muted)]"}`}
+            >
+              {soundOn ? "Açık" : "Kapalı"}
+            </button>
+          </div>
           <ul className="mt-4 space-y-1.5 text-sm">
             <li className="flex justify-between">
               <span className="text-[var(--muted)]">Kimlik</span>

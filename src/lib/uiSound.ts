@@ -1,4 +1,5 @@
 const SOUND_KEY = "komsu_sound";
+const SOUND_CACHE = "komsu-sound";
 
 export type Tone = { freq: number; at: number; dur: number; gain: number; type?: OscillatorType };
 
@@ -34,6 +35,22 @@ export function soundsEnabled(store: Pick<Storage, "getItem"> | null = storage()
 
 export function setSoundsEnabled(on: boolean, store: Pick<Storage, "setItem"> | null = storage()) {
   store?.setItem(SOUND_KEY, on ? "1" : "0");
+  if (store && store === storage()) publishSoundPref(on);
+}
+
+/** Kapalı tercih service worker'a da yazılır; telefon bildirimi sessiz düşer. */
+export function publishSoundPref(on = soundsEnabled()) {
+  if (typeof window === "undefined") return;
+  try {
+    navigator.serviceWorker?.controller?.postMessage({ type: "sound-pref", on });
+  } catch {
+    /* ignore */
+  }
+  if (!("caches" in window)) return;
+  void caches
+    .open(SOUND_CACHE)
+    .then((cache) => cache.put("/sound-pref", new Response(on ? "1" : "0")))
+    .catch(() => {});
 }
 
 function audio(): AudioContext | null {
