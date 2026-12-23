@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { setSoundsEnabled, soundsEnabled } from "./uiSound";
+import { KEY_TONES, NOTICE_TONES, TAP_TONES, setSoundsEnabled, soundsEnabled } from "./uiSound";
 
 function memory() {
   const data = new Map<string, string>();
@@ -19,5 +19,20 @@ describe("uiSound", () => {
     expect(soundsEnabled(store)).toBe(false);
     setSoundsEnabled(true, store);
     expect(soundsEnabled(store)).toBe(true);
+  });
+
+  it("bildirim çanı tıklamadan uzun ve çok notalıdır", () => {
+    const tapEnd = Math.max(...TAP_TONES.map((t) => t.at + t.dur));
+    const keyEnd = Math.max(...KEY_TONES.map((t) => t.at + t.dur));
+    const noticeEnd = Math.max(...NOTICE_TONES.map((t) => t.at + t.dur));
+    expect(TAP_TONES).toHaveLength(1);
+    expect(KEY_TONES).toHaveLength(1);
+    expect(NOTICE_TONES.length).toBeGreaterThan(1);
+    expect(tapEnd).toBeLessThan(0.05);
+    expect(keyEnd).toBeLessThan(tapEnd);
+    expect(noticeEnd).toBeGreaterThan(0.3);
+    expect(Math.min(...NOTICE_TONES.map((t) => t.freq))).toBeGreaterThan(
+      Math.max(...TAP_TONES.map((t) => t.freq), ...KEY_TONES.map((t) => t.freq)),
+    );
   });
 });

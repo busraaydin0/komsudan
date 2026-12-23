@@ -1,6 +1,19 @@
 const SOUND_KEY = "komsu_sound";
 
-type Tone = { freq: number; at: number; dur: number; gain: number; type?: OscillatorType };
+export type Tone = { freq: number; at: number; dur: number; gain: number; type?: OscillatorType };
+
+/** Uygulama içi dokunuş: kısa, alçak tık. */
+export const TAP_TONES: Tone[] = [{ freq: 220, at: 0, dur: 0.028, gain: 0.04, type: "triangle" }];
+
+/** Klavye: daha kısa ve yumuşak tık. */
+export const KEY_TONES: Tone[] = [{ freq: 280, at: 0, dur: 0.018, gain: 0.022, type: "sine" }];
+
+/** Sipariş bildirimi: yükselen üç notalı çan. Tıklamadan ayrı duyulur. */
+export const NOTICE_TONES: Tone[] = [
+  { freq: 523, at: 0, dur: 0.14, gain: 0.08, type: "sine" },
+  { freq: 659, at: 0.12, dur: 0.14, gain: 0.075, type: "sine" },
+  { freq: 784, at: 0.24, dur: 0.22, gain: 0.07, type: "sine" },
+];
 
 let ctx: AudioContext | null = null;
 let lastNoticeAt = 0;
@@ -58,12 +71,12 @@ function play(tones: Tone[]) {
 
 /** Düğme dokunuşu. */
 export function playTap() {
-  play([{ freq: 620, at: 0, dur: 0.045, gain: 0.05, type: "triangle" }]);
+  play(TAP_TONES);
 }
 
 /** Klavye tuşu. */
 export function playKey() {
-  play([{ freq: 880, at: 0, dur: 0.03, gain: 0.035, type: "square" }]);
+  play(KEY_TONES);
 }
 
 /** Sipariş bildirimi. Aynı olay hem kartta hem push'ta gelirse bir kez çalar. */
@@ -71,8 +84,5 @@ export function playNotice() {
   const now = Date.now();
   if (now - lastNoticeAt < 1200) return;
   lastNoticeAt = now;
-  play([
-    { freq: 740, at: 0, dur: 0.12, gain: 0.07 },
-    { freq: 988, at: 0.1, dur: 0.16, gain: 0.06 },
-  ]);
+  play(NOTICE_TONES);
 }

@@ -6,6 +6,11 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-23 – Bildirim sesi tıklamadan ayrı
+- Bildirim ile düğme sesi birbirine yakındı; hangisinin çaldığı anlaşılmıyordu.
+- Tıklama kısa alçak tık. Bildirim yükselen üç notalı çan. Klavye tıklamadan da kısa kalır.
+- Test: bildirim süresi ve perdesi tıklamadan ayrı.
+
 ## 2026-12-23 – Bildirim ve tuş sesi
 - Sipariş bildirimi sessiz geliyordu; düğme ve klavyede dokunuş sesi yoktu.
 - Bildirim iki ton çalar, telefon titrer. Düğme kısa tık, yazı alanı daha ince tuş sesi verir. Hesap > Ayarlar’dan kapatılır.
