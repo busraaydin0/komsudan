@@ -12,6 +12,15 @@ Klasör adı `katla`, npm paketi `komsudan`. Kod İngilizce, arayüz Türkçe.
 
 Tutar ve sipariş durumu istemciden gelmez; sunucu hesaplar.
 
+## Docker ile hızlı başlangıç
+
+```bash
+cp .env.example .env   # JWT_SECRET doldur: openssl rand -hex 32
+docker compose up --build   # http://localhost:3000, demo verisi ilk açılışta yüklenir
+```
+
+Ayrıntı, telefonda uygulama gibi kullanım (PWA) ve teslim notları: [docs/TESLIM_VE_DOCKER.md](docs/TESLIM_VE_DOCKER.md).
+
 ## Kurulum
 
 Node 20+. `better-sqlite3` native derler: macOS’ta Xcode CLT; Linux’ta `python3`, `make`, `g++` (Debian: `build-essential`).
