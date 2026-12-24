@@ -36,7 +36,7 @@ export function PhotoStrip({
               aria-label="Fotoğrafı sil"
               disabled={Boolean(removingId)}
               onClick={() => onRemove(p.id)}
-              className="k-press absolute -top-1 -right-1 grid h-6 w-6 place-items-center rounded-full bg-[var(--ink)] text-xs leading-none text-[var(--paper)]"
+              className="k-press absolute -top-1.5 -right-1.5 grid h-7 w-7 place-items-center rounded-full bg-[var(--ink)] text-sm leading-none text-[var(--paper)] before:absolute before:-inset-2 before:content-['']"
             >
               ×
             </button>
@@ -57,7 +57,7 @@ export function PhotoAdd({
   onPick: (file: File) => void;
 }) {
   return (
-    <label className="k-press inline-flex cursor-pointer items-center rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)]">
+    <label className="k-press inline-flex cursor-pointer items-center min-h-9 rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)]">
       <input
         type="file"
         accept="image/jpeg,image/png,image/webp"
@@ -221,7 +221,7 @@ export function ReviewComposer({
               key={label}
               type="button"
               onClick={() => setWouldRepeat(value)}
-              className={`k-press rounded-full px-3 py-1 text-xs ring-1 ${
+              className={`k-press min-h-9 rounded-full px-3 py-1.5 text-xs ring-1 ${
                 wouldRepeat === value
                   ? "bg-[var(--teal)] text-white ring-[var(--teal)]"
                   : "ring-[var(--line)]"
@@ -240,7 +240,7 @@ export function ReviewComposer({
         className="mt-2 w-full resize-none rounded-2xl bg-[var(--card)] px-3 py-2 text-sm ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
       />
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <label className="k-press inline-flex cursor-pointer rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)]">
+        <label className="k-press inline-flex cursor-pointer items-center min-h-9 rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)]">
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"

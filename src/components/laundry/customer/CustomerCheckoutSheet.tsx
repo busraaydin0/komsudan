@@ -53,6 +53,8 @@ export function CustomerCheckoutSheet({
   onNote,
   address,
   onAddress,
+  handoff,
+  onHandoff,
   quote,
   walletBalance,
   err,
@@ -83,6 +85,8 @@ export function CustomerCheckoutSheet({
   /** Y10: kapı adresi (bina / daire / kapı notu); verene kabulden sonra görünür. */
   address: string;
   onAddress: (s: string) => void;
+  handoff: "provider_picks" | "customer_drops";
+  onHandoff: (v: "provider_picks" | "customer_drops") => void;
   quote: {
     total: number;
     subtotal: number;
@@ -111,7 +115,11 @@ export function CustomerCheckoutSheet({
   return (
     <div className="flex min-h-full flex-col">
       <div className="flex-1 p-4 pt-2 pb-28">
-      <button type="button" onClick={onBack} className="k-press text-xs text-[var(--muted)]">
+      <button
+        type="button"
+        onClick={onBack}
+        className="k-press -my-2 -ml-2 inline-flex min-h-11 items-center px-2 text-sm text-[var(--muted)]"
+      >
         {checkoutBackLabel()}
       </button>
       <h2 className="mt-2 font-[family-name:var(--font-display)] text-2xl">Boy</h2>
@@ -192,7 +200,7 @@ export function CustomerCheckoutSheet({
         disabled={!express && expressBlock != null}
         aria-pressed={express}
         onClick={() => onExpress(!express)}
-        className={`k-chip mt-4 rounded-full px-3 py-1.5 text-xs ring-1 disabled:cursor-not-allowed disabled:opacity-40 ${
+        className={`k-chip mt-4 min-h-9 rounded-full px-3 py-1.5 text-xs ring-1 disabled:cursor-not-allowed disabled:opacity-40 ${
           express ? "bg-[var(--teal)] text-white ring-[var(--teal)]" : "ring-[var(--line)]"
         }`}
       >
@@ -205,14 +213,39 @@ export function CustomerCheckoutSheet({
           aşılırsa acil ücreti iade edilir.
         </p>
       ) : null}
+      <p className="mt-3 text-sm font-medium">Çamaşırı kim götürecek?</p>
+      <div className="mt-2 grid gap-2">
+        <button
+          type="button"
+          aria-pressed={handoff === "provider_picks"}
+          onClick={() => onHandoff("provider_picks")}
+          className={`rounded-2xl px-3 py-2 text-left text-sm ring-1 ${
+            handoff === "provider_picks" ? "bg-[var(--sand)] ring-[var(--teal)]" : "ring-[var(--line)]"
+          }`}
+        >
+          Yıkayan kapımdan alsın
+        </button>
+        <button
+          type="button"
+          aria-pressed={handoff === "customer_drops"}
+          onClick={() => onHandoff("customer_drops")}
+          className={`rounded-2xl px-3 py-2 text-left text-sm ring-1 ${
+            handoff === "customer_drops" ? "bg-[var(--sand)] ring-[var(--teal)]" : "ring-[var(--line)]"
+          }`}
+        >
+          Ben götürüp bırakayım
+        </button>
+      </div>
       <p className="mt-2 text-sm text-[var(--muted)]">
-        Hizmet veren alım penceresinde kapına gelir, çamaşırı yüz yüze alır; hazır olunca yine kapına getirir.
+        {handoff === "customer_drops"
+          ? "Alım penceresinde çamaşırı hizmet verenin kapısına sen bırakırsın. Yol tarifi sana çıkar. Hazır olunca hizmet veren kapına getirir."
+          : "Hizmet veren alım penceresinde kapına gelir, çamaşırı yüz yüze alır. Yol tarifi ona çıkar. Hazır olunca yine kapına getirir."}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => onScheduleStep("pickup")}
-          className={`k-chip rounded-full px-3 py-1 text-xs ring-1 ${scheduleStep === "pickup" ? "bg-[var(--ink)] text-[var(--paper)]" : "ring-[var(--line)]"}`}
+          className={`k-chip min-h-9 rounded-full px-3 py-1.5 text-xs ring-1 ${scheduleStep === "pickup" ? "bg-[var(--ink)] text-[var(--paper)]" : "ring-[var(--line)]"}`}
         >
           1 · Alım{pickup ? ` · ${windowLineTr(pickup)}` : ""}
         </button>
@@ -221,7 +254,7 @@ export function CustomerCheckoutSheet({
           disabled={!pickup}
           onClick={() => onScheduleStep("delivery")}
           title={!pickup ? CALENDAR_COPY.pickupFirst : undefined}
-          className={`k-chip rounded-full px-3 py-1 text-xs ring-1 ${scheduleStep === "delivery" ? "bg-[var(--ink)] text-[var(--paper)]" : "ring-[var(--line)]"} disabled:opacity-40`}
+          className={`k-chip min-h-9 rounded-full px-3 py-1.5 text-xs ring-1 ${scheduleStep === "delivery" ? "bg-[var(--ink)] text-[var(--paper)]" : "ring-[var(--line)]"} disabled:opacity-40`}
         >
           2 · Teslim{delivery ? ` · ${windowLineTr(delivery)}` : ""}
         </button>
@@ -263,7 +296,8 @@ export function CustomerCheckoutSheet({
         maxLength={ADDRESS_MAX}
         autoComplete="street-address"
         placeholder="Örn. Cevizlidere Cad. 12/5, B blok, kapı kodu 1907"
-        className="mt-1 w-full resize-none rounded-2xl bg-[var(--paper)] px-3 py-2 text-sm ring-1 ring-[var(--line)] outline-none transition-[box-shadow] duration-200 focus:ring-[var(--teal)]"
+        enterKeyHint="next"
+        className="mt-1 w-full scroll-mb-56 resize-none rounded-2xl bg-[var(--paper)] px-3 py-2 text-sm ring-1 ring-[var(--line)] outline-none transition-[box-shadow] duration-200 focus:ring-[var(--teal)]"
         rows={2}
       />
       {address.trim().length > 0 && address.trim().length < ADDRESS_MIN ? (
@@ -275,7 +309,9 @@ export function CustomerCheckoutSheet({
         value={note}
         onChange={(e) => onNote(e.target.value)}
         placeholder={notePlaceholder()}
-        className="mt-4 w-full resize-none rounded-2xl bg-[var(--paper)] px-3 py-2 text-sm ring-1 ring-[var(--line)] outline-none transition-[box-shadow] duration-200 focus:ring-[var(--teal)]"
+        aria-label="Hizmet verene not"
+        maxLength={500}
+        className="mt-4 w-full scroll-mb-56 resize-none rounded-2xl bg-[var(--paper)] px-3 py-2 text-sm ring-1 ring-[var(--line)] outline-none transition-[box-shadow] duration-200 focus:ring-[var(--teal)]"
         rows={2}
       />
       {err ? (

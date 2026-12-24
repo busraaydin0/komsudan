@@ -304,11 +304,17 @@ export function ProviderOrderCard({
         {isProvider && st === "pending" && (
           <p className="text-xs">Kapı adresi kabul edince görünür.</p>
         )}
-        {isProvider && (st === "accepted" || st === "ready") && order.customerLat != null && order.customerLng != null && (
+        {isProvider && st === "accepted" && order.handoff === "customer_drops" && (
+          <p className="text-xs">Müşteri çamaşırı senin kapına getirecek.</p>
+        )}
+        {isProvider &&
+          order.customerLat != null &&
+          order.customerLng != null &&
+          (st === "ready" || (st === "accepted" && order.handoff !== "customer_drops")) && (
           <button
             type="button"
             onClick={() => setRouteOpen(true)}
-            className="k-press mt-2 rounded-full bg-[var(--teal)] px-3 py-1.5 text-xs font-medium text-white"
+            className="k-press mt-2 rounded-full bg-[var(--teal)] min-h-10 px-4 py-2 text-xs font-medium text-white"
           >
             {st === "ready" ? "Teslim için yol tarifi" : "Alım için yol tarifi"}
           </button>
@@ -350,7 +356,7 @@ export function ProviderOrderCard({
               type="button"
               disabled={busy !== null}
               onClick={() => void act("accept")}
-              className="k-press k-cta rounded-full bg-[var(--teal)] px-3 py-1.5 text-xs text-white disabled:opacity-50"
+              className="k-press k-cta rounded-full bg-[var(--teal)] min-h-10 px-4 py-2 text-xs text-white disabled:opacity-50"
             >
               {busy === "accept" ? "…" : "Kabul et"}
             </button>
@@ -359,7 +365,7 @@ export function ProviderOrderCard({
                 type="button"
                 disabled={busy !== null}
                 onClick={() => setConfirmReject(true)}
-                className="k-press rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)]"
+                className="k-press rounded-full min-h-10 px-4 py-2 text-xs ring-1 ring-[var(--line)]"
               >
                 Reddet
               </button>
@@ -371,7 +377,7 @@ export function ProviderOrderCard({
             type="button"
             disabled={busy !== null}
             onClick={() => setConfirmReject(true)}
-            className="k-press rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)]"
+            className="k-press rounded-full min-h-10 px-4 py-2 text-xs ring-1 ring-[var(--line)]"
           >
             Alamayacağım · iptal et
           </button>
@@ -395,7 +401,7 @@ export function ProviderOrderCard({
                 type="button"
                 disabled={busy !== null || (needsRejectReason && rejectReason.trim().length < 3)}
                 onClick={() => void act("reject")}
-                className="k-press rounded-full bg-[var(--clay)] px-3 py-1.5 text-xs text-white disabled:opacity-50"
+                className="k-press rounded-full bg-[var(--clay)] min-h-10 px-4 py-2 text-xs text-white disabled:opacity-50"
               >
                 {busy === "reject" ? "…" : "Reddet · müşteriye bildir"}
               </button>
@@ -405,7 +411,7 @@ export function ProviderOrderCard({
                   setConfirmReject(false);
                   setRejectReason("");
                 }}
-                className="k-press rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)]"
+                className="k-press rounded-full min-h-10 px-4 py-2 text-xs ring-1 ring-[var(--line)]"
               >
                 Vazgeç
               </button>
@@ -432,7 +438,7 @@ export function ProviderOrderCard({
             type="button"
             disabled={busy !== null || (needsPickupCode && code.length !== 4)}
             onClick={() => void act("advance")}
-            className="k-press k-cta rounded-full bg-[var(--ink)] px-3 py-1.5 text-xs text-[var(--paper)] disabled:opacity-50"
+            className="k-press k-cta rounded-full bg-[var(--ink)] min-h-10 px-4 py-2 text-xs text-[var(--paper)] disabled:opacity-50"
           >
             {busy === "advance" ? "…" : advanceLabel}
           </button>
@@ -465,7 +471,7 @@ export function ProviderOrderCard({
                   key={s}
                   type="button"
                   onClick={() => setPickupSize(s)}
-                  className={`k-chip rounded-full px-2.5 py-1 text-xs ring-1 ${
+                  className={`k-chip min-h-9 rounded-full px-3 py-1.5 text-xs ring-1 ${
                     pickupSize === s ? "bg-[var(--teal)] text-white" : "ring-[var(--line)]"
                   }`}
                 >
@@ -500,7 +506,7 @@ export function ProviderOrderCard({
         <button
           type="button"
           onClick={() => onOpenMessages?.(order.id)}
-          className="k-press rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)]"
+          className="k-press rounded-full min-h-10 px-4 py-2 text-xs ring-1 ring-[var(--line)]"
         >
           Mesajlar
           <MessageBadge count={unread} />
@@ -546,7 +552,7 @@ export function ProviderOrderCard({
             <button
               type="submit"
               disabled={busy !== null || code.length !== 4 || !hasDeliveryPhoto}
-              className="k-press k-cta rounded-full bg-[var(--teal)] px-3 py-1.5 text-xs text-white disabled:opacity-50"
+              className="k-press k-cta rounded-full bg-[var(--teal)] min-h-10 px-4 py-2 text-xs text-white disabled:opacity-50"
             >
               {busy === "deliver" ? "…" : "Doğrula · tahsil et"}
             </button>
@@ -588,7 +594,7 @@ export function ProviderOrderCard({
             setDelayHours((h) => Math.min(h, delayDaysLeft * 24));
             setDelayOpen(true);
           }}
-          className="k-press mt-3 text-xs text-[var(--muted)] underline underline-offset-2"
+          className="k-press mt-1 min-h-10 text-xs text-[var(--muted)] underline underline-offset-2"
         >
           Teslimi ertele
         </button>
@@ -609,7 +615,7 @@ export function ProviderOrderCard({
                 type="button"
                 aria-pressed={delayHours === h}
                 onClick={() => setDelayHours(h)}
-                className={`k-chip rounded-full px-3 py-1 text-xs ring-1 ${
+                className={`k-chip min-h-9 rounded-full px-3 py-1.5 text-xs ring-1 ${
                   delayHours === h ? "bg-[var(--ink)] text-[var(--paper)] ring-[var(--ink)]" : "ring-[var(--line)]"
                 }`}
               >
@@ -630,14 +636,14 @@ export function ProviderOrderCard({
               type="button"
               disabled={busy !== null || delayReason.trim().length < 3}
               onClick={() => void submitDelay()}
-              className="k-press rounded-full bg-[var(--clay)] px-3 py-1.5 text-xs text-white disabled:opacity-50"
+              className="k-press rounded-full bg-[var(--clay)] min-h-10 px-4 py-2 text-xs text-white disabled:opacity-50"
             >
               {busy === "delay" ? "…" : "Ertele · müşteriye bildir"}
             </button>
             <button
               type="button"
               onClick={() => setDelayOpen(false)}
-              className="k-press rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)]"
+              className="k-press rounded-full min-h-10 px-4 py-2 text-xs ring-1 ring-[var(--line)]"
             >
               Vazgeç
             </button>

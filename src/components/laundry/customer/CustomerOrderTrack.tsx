@@ -25,6 +25,7 @@ import {
   trackSteps,
 } from "@/lib/status";
 import { PhotoStrip, ReviewComposer, ReviewList } from "@/components/Photos";
+import { DoorRouteSheet } from "@/components/laundry/provider/DoorRouteSheet";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import type { Order, Provider } from "@/lib/types";
 
@@ -61,6 +62,7 @@ export function CustomerOrderTrack({
   const [needsTopup, setNeedsTopup] = useState(false);
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [disputeReason, setDisputeReason] = useState("");
+  const [routeOpen, setRouteOpen] = useState(false);
   const isCustomer = Boolean(viewerId) && viewerId === order.customerId;
   const closed = order.status === "cancelled" || order.status === "rejected";
   const shownSize = order.confirmedSize ?? order.size;
@@ -119,7 +121,7 @@ export function CustomerOrderTrack({
   return (
     <div className="p-4 pt-2">
       {confirmDialog}
-      <button type="button" onClick={onBack} className="k-press text-xs text-[var(--muted)]">
+      <button type="button" onClick={onBack} className="k-press -my-2 -ml-2 inline-flex min-h-11 items-center px-2 text-sm text-[var(--muted)]">
         ← {backLabel}
       </button>
       <h2 className="mt-2 font-[family-name:var(--font-display)] text-2xl">
@@ -167,9 +169,23 @@ export function CustomerOrderTrack({
       ) : null}
       {!closed ? (
         <p className="mt-1 text-xs text-[var(--muted)]">
-          Hizmet veren kapına gelir; çamaşır yüz yüze ve kodla el değiştirir, kapıya veya komşuya bırakılmaz.
+          {order.handoff === "customer_drops"
+            ? "Çamaşırı sen hizmet verenin kapısına götürürsün. Temiz çamaşırı hizmet veren kapına getirir. Yüz yüze ve kodla el değiştirir."
+            : "Hizmet veren kapına gelir; çamaşır yüz yüze ve kodla el değiştirir, kapıya veya komşuya bırakılmaz."}
         </p>
       ) : null}
+      {isCustomer && order.status === "accepted" && order.handoff === "customer_drops" && order.providerLat != null && (
+        <button
+          type="button"
+          onClick={() => setRouteOpen(true)}
+          className="k-press mt-2 rounded-full bg-[var(--teal)] px-3 py-1.5 text-xs font-medium text-white"
+        >
+          Bırakmak için yol tarifi
+        </button>
+      )}
+      {routeOpen && (
+        <DoorRouteSheet orderId={order.id} title="Hizmet verenin kapısına bırak" onClose={() => setRouteOpen(false)} />
+      )}
       {isCustomer && order.priceChange === "pending" && !terminal && (
         <div className="k-rise mt-4 rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--clay)]">
           <p className="text-sm font-medium">Kapıda farklı boy veya ek</p>

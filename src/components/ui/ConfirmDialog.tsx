@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useBackClose } from "@/lib/useBackClose";
 
 export type ConfirmOptions = {
   title: string;
@@ -48,18 +49,22 @@ function ConfirmDialog({
   onClose,
 }: ConfirmOptions & { onClose: (ok: boolean) => void }) {
   const okRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  // Telefonun geri tuşu = Vazgeç.
+  useBackClose(true, () => onClose(false));
 
   useEffect(() => {
-    okRef.current?.focus();
+    // Geri alınamaz işlemde odak "Vazgeç"te: yanlışlıkla Enter/Git onaylamasın.
+    (tone === "danger" ? cancelRef : okRef).current?.focus();
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose(false);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, tone]);
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-end justify-center p-4 sm:items-center">
+    <div className="fixed inset-0 z-[90] flex items-end justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center">
       <button
         type="button"
         aria-label={cancelLabel}
@@ -78,9 +83,10 @@ function ConfirmDialog({
         {body ? <div className="mt-2 text-sm text-[var(--muted)]">{body}</div> : null}
         <div className="mt-5 flex gap-2">
           <button
+            ref={cancelRef}
             type="button"
             onClick={() => onClose(false)}
-            className="k-press flex-1 rounded-full py-2.5 text-sm ring-1 ring-[var(--line)]"
+            className="k-press min-h-11 flex-1 rounded-full py-2.5 text-sm ring-1 ring-[var(--line)]"
           >
             {cancelLabel}
           </button>
@@ -88,7 +94,7 @@ function ConfirmDialog({
             ref={okRef}
             type="button"
             onClick={() => onClose(true)}
-            className={`k-press flex-1 rounded-full py-2.5 text-sm font-medium text-white ${
+            className={`k-press min-h-11 flex-1 rounded-full py-2.5 text-sm font-medium text-white ${
               tone === "danger" ? "bg-[var(--load-full)]" : "bg-[var(--teal)]"
             }`}
           >

@@ -29,6 +29,7 @@ import { acquireLocation, readLocationIfGranted, subscribeLocation } from "@/lib
 import { pickTrackedOrderId, sortOrdersForChips } from "@/lib/orders/pickTrackedOrder";
 import { sheetSnapAfterDrag, type SheetSnap } from "@/lib/laundry/sheetSnap";
 import { statusMeta } from "@/lib/status";
+import { useBackClose } from "@/lib/useBackClose";
 import { KomsudanLogo } from "@/components/KomsudanLogo";
 import { CustomerNearbyList } from "@/components/laundry/customer/CustomerNearbyList";
 import { CustomerProviderSheet } from "@/components/laundry/customer/CustomerProviderSheet";
@@ -127,6 +128,7 @@ export function CustomerApp({
   const [scheduleStep, setScheduleStep] = useState<"pickup" | "delivery">("pickup");
   const [note, setNote] = useState("");
   const [address, setAddress] = useState("");
+  const [handoff, setHandoff] = useState<"provider_picks" | "customer_drops">("provider_picks");
   /** O7: reddeden/düşen hizmet veren "başka hizmet veren seç" listesinde gösterilmez. */
   const [avoidProviderId, setAvoidProviderId] = useState<string | null>(null);
   const [dryerOnly, setDryerOnly] = useState(false);
@@ -206,36 +208,19 @@ export function CustomerApp({
     if (lastAddress) setAddress((cur) => cur || lastAddress);
   }, [lastAddress]);
 
-  // D15: tarayıcı geri tuşu açık sheet'i kapatır (önce checkout → paket, sonra liste).
-  const sheetHistory = useRef(false);
-  const mapActiveRef = useRef(mapActive);
-  useEffect(() => {
-    mapActiveRef.current = mapActive;
-  }, [mapActive]);
-  useEffect(() => {
-    const inSheet = pane === "map" && (sheet === "provider" || sheet === "checkout");
-    if (inSheet && !sheetHistory.current) {
-      window.history.pushState({ kSheet: true }, "", window.location.href);
-      sheetHistory.current = true;
-    } else if (!inSheet && sheetHistory.current) {
-      sheetHistory.current = false;
-      if ((window.history.state as { kSheet?: boolean } | null)?.kSheet) window.history.back();
-    }
-  }, [sheet, pane]);
-  useEffect(() => {
-    function onPop() {
-      if (!sheetHistory.current || !mapActiveRef.current) return;
-      sheetHistory.current = false;
-      setErr("");
-      setSheet((cur) => {
-        if (cur === "checkout") return "provider";
-        setSelectedId(null);
-        return "list";
-      });
-    }
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, []);
+  // D15: telefonun / tarayıcının geri tuşu açık sheet'i kapatır (önce checkout → paket, sonra liste).
+  // Başka sekmedeyken (ör. bakiye yükle) geri tuşu önce o sekmeyi kapatır; sheet korunur.
+  useBackClose(pane === "map" && (sheet === "provider" || sheet === "checkout"), () => {
+    setErr("");
+    setSheet("list");
+    setSelectedId(null);
+    setSheetSnap("mid");
+  });
+  useBackClose(pane === "map" && sheet === "checkout", () => {
+    setErr("");
+    setSheet("provider");
+    setSheetSnap("tall");
+  });
 
   useEffect(() => {
     function apply(loc: LngLat | null) {
@@ -351,7 +336,7 @@ export function CustomerApp({
   function sheetMaxPx() {
     if (typeof window === "undefined") return 640;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    return Math.max(sheetPeekPx(), window.innerHeight - (3.65 + 5.5) * rem);
+    return Math.max(sheetPeekPx(), window.innerHeight - (3.65 + 7) * rem);
   }
 
   function onSheetPointerDown(e: React.PointerEvent<HTMLButtonElement>) {
@@ -447,6 +432,7 @@ export function CustomerApp({
           delivery,
           express,
           address,
+          handoff,
         }),
       );
       await Promise.all([reloadOrders(), reloadCatalog()]);
@@ -492,8 +478,12 @@ export function CustomerApp({
         <div className="flex flex-col items-start">
         <button
           type="button"
-          aria-label="Ana sayfa"
+          aria-label={pane === "map" ? "Hizmet al veya ver" : "Ana sayfa"}
           onClick={() => {
+            if (pane === "map" && onEditDiscovery) {
+              onEditDiscovery();
+              return;
+            }
             setSheet("list");
             setSelectedId(null);
             setSheetSnap("mid");
@@ -511,7 +501,7 @@ export function CustomerApp({
           <button
             type="button"
             onClick={() => setDryerOnly((v) => !v)}
-            className={`k-chip rounded-full px-3 py-1.5 text-xs ring-1 backdrop-blur ${
+            className={`k-chip min-h-9 rounded-full px-3 py-1.5 text-xs ring-1 backdrop-blur ${
               dryerOnly
                 ? "bg-[var(--teal)] text-white ring-[var(--teal)]"
                 : "k-glass ring-[var(--line)]"
@@ -528,7 +518,7 @@ export function CustomerApp({
               setDelivery(null);
               setScheduleStep("pickup");
             }}
-            className={`k-chip rounded-full px-3 py-1.5 text-xs ring-1 backdrop-blur ${
+            className={`k-chip min-h-9 rounded-full px-3 py-1.5 text-xs ring-1 backdrop-blur ${
               expressWanted
                 ? "bg-[var(--teal)] text-white ring-[var(--teal)]"
                 : "k-glass ring-[var(--line)]"
@@ -540,7 +530,7 @@ export function CustomerApp({
             type="button"
             disabled={locateBusy}
             onClick={() => void centerOnMe()}
-            className="k-chip k-glass rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)] backdrop-blur disabled:opacity-60"
+            className="k-chip k-glass min-h-9 rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)] backdrop-blur disabled:opacity-60"
           >
             {locateBusy ? "Konum alınıyor…" : "Konumum"}
           </button>
@@ -563,7 +553,10 @@ export function CustomerApp({
       </div>
       )}
         </div>
-        <div className="k-rise pointer-events-auto mr-12 flex items-center gap-2" style={{ animationDelay: "60ms" }}>
+        <div
+          className={`k-rise pointer-events-auto mr-12 flex items-center gap-2 ${pane === "map" ? "" : "invisible"}`}
+          style={{ animationDelay: "60ms" }}
+        >
           <div
             className="k-glass relative grid grid-cols-2 rounded-full p-1 ring-1 ring-[var(--line)]"
             role="group"
@@ -582,7 +575,7 @@ export function CustomerApp({
                 type="button"
                 aria-pressed={mode === m}
                 onClick={() => setMode(m)}
-                className={`relative z-10 rounded-full px-3 py-1.5 text-xs font-medium uppercase transition-colors duration-200 ${
+                className={`relative z-10 min-h-9 rounded-full px-3 py-1.5 text-xs font-medium uppercase transition-colors duration-200 ${
                   mode === m ? "text-[var(--paper)]" : "text-[var(--muted)]"
                 }`}
               >
@@ -635,13 +628,13 @@ export function CustomerApp({
             ? "bottom-[var(--tabbar)]"
             : `transition-[height,max-height,top] duration-300 ease-[var(--ease-out)] ${
                 pane === "orders"
-                  ? "top-[calc(env(safe-area-inset-top)+4.25rem)] bottom-[var(--tabbar)]"
+                  ? "top-[calc(env(safe-area-inset-top)+5rem)] bottom-[var(--tabbar)]"
                   : `bottom-[var(--tabbar)] ${
                       sheetSnap === "low"
                         ? "h-[72px] max-h-[72px]"
                         : sheetSnap === "mid"
                           ? "h-[38vh] max-h-[38vh]"
-                          : "h-[calc(100dvh-var(--tabbar)-5.5rem)] max-h-[calc(100dvh-var(--tabbar)-5.5rem)]"
+                          : "h-[calc(100dvh-var(--tabbar)-7rem-env(safe-area-inset-top))] max-h-[calc(100dvh-var(--tabbar)-7rem-env(safe-area-inset-top))]"
                     }`
               }`
         }`}
@@ -778,6 +771,8 @@ export function CustomerApp({
                 onNote={setNote}
                 address={address}
                 onAddress={setAddress}
+                handoff={handoff}
+                onHandoff={setHandoff}
                 quote={quote}
                 walletBalance={walletBalance}
                 err={err}

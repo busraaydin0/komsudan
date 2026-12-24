@@ -281,7 +281,7 @@ export function MapCanvas({
     <div className="absolute inset-x-0 top-0 bottom-[var(--tabbar)] z-0 isolate">
       <div ref={root} className="h-full w-full" />
       {tilesFailed && (
-        <p className="pointer-events-none absolute inset-x-0 top-28 mx-auto w-fit rounded-full bg-[var(--sand)] px-3 py-1 text-xs text-[var(--muted)] shadow">
+        <p className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+13.5rem)] mx-auto w-fit max-w-[calc(100%-2rem)] rounded-full bg-[var(--sand)] px-3 py-1 text-center text-xs text-[var(--muted)] shadow">
           Harita yüklenemedi; hizmet verenler listede.
         </p>
       )}

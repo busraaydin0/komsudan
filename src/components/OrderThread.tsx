@@ -166,6 +166,7 @@ export function OrderThread({
                 {mine && !m.deleted && (
                   <button
                     type="button"
+                    className="-my-2 px-2 py-2"
                     onClick={() => {
                       void confirm({
                         title: "Mesaj kaldırılsın mı?",
@@ -186,6 +187,7 @@ export function OrderThread({
                 {!mine && !m.deleted && !reported && reportingId !== m.id && (
                   <button
                     type="button"
+                    className="-my-2 px-2 py-2"
                     onClick={() => {
                       setReportingId(m.id);
                       setReportReason("");
@@ -209,6 +211,7 @@ export function OrderThread({
                     value={reportReason}
                     onChange={(e) => setReportReason(e.target.value.slice(0, 200))}
                     placeholder="Kısa gerekçe (ör. hakaret)"
+                    enterKeyHint="send"
                     aria-label="Bildirim gerekçesi"
                     className="min-w-0 flex-1 rounded-full bg-[var(--paper)] px-3 py-1.5 text-xs ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
                   />
@@ -247,6 +250,10 @@ export function OrderThread({
           value={body}
           onChange={(e) => setBody(e.target.value.slice(0, 500))}
           placeholder="Sipariş hakkında yaz…"
+          aria-label="Mesaj"
+          enterKeyHint="send"
+          autoComplete="off"
+          maxLength={500}
           className="min-w-0 flex-1 rounded-full bg-[var(--paper)] px-3 py-2 text-sm ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
         />
         <button
