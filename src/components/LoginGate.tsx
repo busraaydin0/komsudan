@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Account } from "@/lib/types";
 import { logoutSession, patchAccount, postDeviceSms, postPasskey, requestOtp, verifyOtp } from "@/lib/api";
 import { formatPhone } from "@/lib/phone";
@@ -167,6 +167,38 @@ export function LoginGate({
     }
   }
 
+  /** Her adımda bir öncekine dön: SMS → numara, kimlik → numara (oturumu kapatır), yüz → kimlik, SMS onayı → yüz seçenekleri. */
+  function goBack() {
+    setErr("");
+    if (step === "otp") {
+      setCode("");
+      setStep("phone");
+    } else if (step === "identity") {
+      void signOut();
+    } else if (step === "passkey") {
+      if (smsLock) {
+        setSmsLock(null);
+        setSmsCode("");
+      } else {
+        setName(me?.name ?? name);
+        setStep("identity");
+      }
+    }
+  }
+
+  // Telefonun / tarayıcının geri tuşu da bir önceki adıma götürsün (uygulamadan çıkmasın).
+  const backRef = useRef(goBack);
+  backRef.current = goBack;
+  useEffect(() => {
+    if (step === "phone") return;
+    if (window.history.state?.loginStep !== step) {
+      window.history.pushState({ ...(window.history.state ?? {}), loginStep: step }, "");
+    }
+    const onPop = () => backRef.current();
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [step, smsLock]);
+
   async function signOut() {
     setErr("");
     try {
@@ -204,6 +236,16 @@ export function LoginGate({
         </ol>
 
         <div className="k-rise mt-6 rounded-3xl bg-[var(--card)] p-5 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]">
+          {step !== "phone" && (
+            <button
+              type="button"
+              disabled={busy || faceBusy}
+              onClick={goBack}
+              className="k-press -mt-1 mb-2 -ml-1 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm text-[var(--muted)] disabled:opacity-50"
+            >
+              ← {step === "otp" || step === "identity" ? "Numarayı değiştir" : smsLock ? "Geri" : "Kimlik adımına dön"}
+            </button>
+          )}
           {step === "phone" && (
             <>
               <h1 className="font-[family-name:var(--font-display)] text-2xl">Giriş</h1>
