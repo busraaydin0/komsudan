@@ -125,21 +125,41 @@ function assertDeliveryPhoto(orderId: string) {
   }
 }
 
-/** Veren görünümü: kabulden sonra müşterinin adı ve mahallesi (adres değil). */
+const DOOR_ROUTE_STATUSES = new Set(["accepted", "ready"]);
+
+/** Veren görünümü: kabulden sonra müşterinin adı ve mahallesi. Kapı noktası yalnız alım ve teslimde. */
 function customerForProvider(row: OrderRow, viewer: AuthUser | undefined, lean: boolean) {
   if (lean || !viewer || viewer.id !== row.provider_id || !row.user_id) return {};
   if (row.status === "pending" || row.status === "rejected") return {};
   const u = getUserById(row.user_id);
   if (!u) return {};
+  const door = DOOR_ROUTE_STATUSES.has(row.status) && u.home_lat != null && u.home_lng != null;
   return {
     customerName: capitalizeNameTr(u.full_name || u.name || "") || null,
     customerNeighborhood: u.home_neighborhood?.trim() || null,
     // Adres yalnız iş sürerken: kapanmış siparişte veren adresi görmez.
     doorAddress: ADDRESS_VISIBLE.has(row.status) ? row.door_address?.trim() || null : null,
+    customerLat: door ? u.home_lat : null,
+    customerLng: door ? u.home_lng : null,
   };
 }
 
 const ADDRESS_VISIBLE = new Set(["accepted", "dropped_off", "washing", "ironing", "ready", "admin_pending"]);
+export function customerDoorForProvider(user: AuthUser, orderId: string): { lat: number; lng: number } {
+  const row = getOrderRow(orderId);
+  assertOrderVisible(user, row);
+  if (!row || user.id !== row.provider_id) {
+    throw new ApiError(403, "Yol tarifi bu siparişin hizmet verenine ait.", "FORBIDDEN");
+  }
+  if (!DOOR_ROUTE_STATUSES.has(row.status)) {
+    throw new ApiError(409, "Yol tarifi alım veya teslim sırasında açılır.", "INVALID_TRANSITION");
+  }
+  const customer = row.user_id ? getUserById(row.user_id) : undefined;
+  if (customer?.home_lat == null || customer.home_lng == null) {
+    throw new ApiError(409, "Müşterinin kapı konumu yok.", "VALIDATION_ERROR");
+  }
+  return { lat: customer.home_lat, lng: customer.home_lng };
+}
 
 function toOrder(
   row: OrderRow,

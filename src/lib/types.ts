@@ -168,6 +168,9 @@ export type Order = {
   pickupOpensAt?: string | null;
   /** Kapı adresi: müşteriye her zaman; verene kabulden teslime kadar (Y10). */
   doorAddress?: string | null;
+  /** Yalnız veren görünümünde, alım veya teslim sırasında kapı noktası. */
+  customerLat?: number | null;
+  customerLng?: number | null;
   deliveryMode?: "door" | "point";
   priceChange: PriceChangeStatus;
   colorGroups: number | null;

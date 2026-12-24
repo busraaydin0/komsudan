@@ -37,6 +37,7 @@ import {
 import { isoDateInIstanbul } from "@/lib/capacity/istanbul";
 import type { Order } from "@/lib/types";
 import { PhotoAdd, PhotoStrip } from "@/components/Photos";
+import { DoorRouteSheet } from "@/components/laundry/provider/DoorRouteSheet";
 
 type ActBusy = "accept" | "reject" | "advance" | "deliver" | "pickup" | "override" | "delay" | null;
 
@@ -71,6 +72,8 @@ function mergeDetail(order: Order, detail: Order | null): Order {
     doorAddress: detail.doorAddress,
     pickupOpensAt: detail.pickupOpensAt,
     dispute: detail.dispute,
+    customerLat: detail.customerLat,
+    customerLng: detail.customerLng,
   };
 }
 
@@ -101,6 +104,7 @@ export function ProviderOrderCard({
   const [delayDone, setDelayDone] = useState("");
   const [unread, setUnread] = useState(0);
   const [detail, setDetail] = useState<Order | null>(null);
+  const [routeOpen, setRouteOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
   const order = mergeDetail(listOrder, detail);
@@ -300,7 +304,23 @@ export function ProviderOrderCard({
         {isProvider && st === "pending" && (
           <p className="text-xs">Kapı adresi kabul edince görünür.</p>
         )}
+        {isProvider && (st === "accepted" || st === "ready") && order.customerLat != null && order.customerLng != null && (
+          <button
+            type="button"
+            onClick={() => setRouteOpen(true)}
+            className="k-press mt-2 rounded-full bg-[var(--teal)] px-3 py-1.5 text-xs font-medium text-white"
+          >
+            {st === "ready" ? "Teslim için yol tarifi" : "Alım için yol tarifi"}
+          </button>
+        )}
       </div>
+      {routeOpen && (
+        <DoorRouteSheet
+          orderId={order.id}
+          title={st === "ready" ? "Müşteri kapısına teslim" : "Müşteri kapısından alım"}
+          onClose={() => setRouteOpen(false)}
+        />
+      )}
       {order.note && <p className="mt-1 text-sm">Not: {order.note}</p>}
       {order.photos.length > 0 && !needsPickup && <PhotoStrip photos={order.photos} size="sm" />}
       <p className="mt-2 text-sm tabular-nums">

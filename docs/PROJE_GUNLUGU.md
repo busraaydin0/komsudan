@@ -6,6 +6,20 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-23 – Alım ve teslimde kapıya yol tarifi
+- Hizmet veren kapı adresini yalnız mesajdan görüyordu; uygulama içi yol yoktu.
+- Alım ve teslimde **Yol tarifi** konum ister, haritada rotayı ve adımları gösterir. Kapı noktası yalnız o siparişin verenine açılır.
+- Test: kabulden sonra veren kapı noktasını görür; manevra Türkçe yazılır.
+
+## 2026-12-23 – İzinler uygulamanın başında
+- Konum, bildirim ve kamera izni girişin sonunda isteniyordu; harita açılınca tekrar sorulabiliyordu.
+- Uygulama açılınca ilk ekran izinlerdir. Sonra telefon girişi gelir. Şimdi değil ile geçilir, Hesap’tan yeniden açılır.
+
+## 2026-12-23 – Hakaret türevleri de engellenir
+- Filtre yalnız düz yazımı yakalıyordu; harfi düşmüş hakaret geçiyordu.
+- Mesajda kök, eksik harf, ek ve aralıklı yazım engellenir. Normal sipariş cümlesi geçer.
+- Test: düşmüş harfli yazım block, gömlek ve saat allow.
+
 ## 2026-12-23 – Açık ve koyu renk
 - Görünüm yalnız açık renkteydi.
 - Hesap → Ayarlar → **Renk**: Açık / Koyu. Seçim bu telefonda kalır.

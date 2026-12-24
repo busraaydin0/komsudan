@@ -29,7 +29,8 @@ export function useVisiblePolling(reload: () => void | Promise<void>, intervalMs
 import { errorMessageFromBody, readJson, unwrapEnvelope } from "@/lib/http/client";
 import { useNotificationsStore } from "@/lib/notificationsStore";
 import type { LaundrySize } from "./laundryModel";
-import type { Account, AppNotification, CreateOrderInput, MessageInboxThread, Order, OrderConversation, OrderMessage, Provider, Review, WalletActivity, WalletSnapshot, WorkPhoto } from "./types";
+import type { DoorRoute } from "./laundry/routeGuide";
+import type { Account, AppNotification, CreateOrderInput, LngLat, MessageInboxThread, Order, OrderConversation, OrderMessage, Provider, Review, WalletActivity, WalletSnapshot, WorkPhoto } from "./types";
 
 export type Catalog = {
   providers: Provider[];
@@ -133,6 +134,20 @@ export function useMyProvider() {
   useVisiblePolling(reload, 30000);
 
   return { me, state, reload };
+}
+
+export async function fetchDoorRoute(orderId: string, from: LngLat): Promise<DoorRoute> {
+  const data = unwrapEnvelope(
+    await readJson<{ data?: { route: DoorRoute }; route?: DoorRoute }>(
+      await fetch(`/api/orders/${orderId}/door-route`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(from),
+      }),
+    ),
+  );
+  return data.route!;
 }
 
 /** Tek sipariş (fotoğraf, randevu, ekler dahil); liste hafif gelir. */

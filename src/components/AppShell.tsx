@@ -43,7 +43,8 @@ function readTab(intent?: PreferredIntent | null, staff = false): AppTab {
 export function AppShell() {
   const [tab, setTab] = useState<AppTab | null>(null);
   const [homeTick, setHomeTick] = useState(0);
-  const [askPerms, setAskPerms] = useState(false);
+  const [permTick, setPermTick] = useState(0);
+  const [permReady, setPermReady] = useState(false);
   const [editDiscovery, setEditDiscovery] = useState(false);
   const [discoveryDone, setDiscoveryDone] = useState(false);
   const [chatOrderId, setChatOrderId] = useState<string | null>(null);
@@ -73,9 +74,8 @@ export function AppShell() {
   }, [account?.identityVerified, account?.passkeyEnabled, account?.onboardingCompletedAt]);
 
   useEffect(() => {
-    if (!ready || !account?.identityVerified || !account.passkeyEnabled) return;
-    if (!permissionAsked()) setAskPerms(true);
-  }, [ready, account]);
+    setPermReady(true);
+  }, []);
 
   function go(next: AppTab) {
     const staff = isStaffRole(account?.role);
@@ -107,8 +107,18 @@ export function AppShell() {
     }
   }
 
-  if (!ready) {
+  if (!ready || !permReady) {
     return <div className="h-dvh bg-[var(--paper)]" />;
+  }
+
+  if (!permissionAsked()) {
+    return (
+      <div className="flex h-dvh flex-col bg-[var(--paper)] px-5 pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center">
+          <PermissionPrompt key={permTick} variant="card" onDone={() => setPermTick((n) => n + 1)} />
+        </div>
+      </div>
+    );
   }
 
   const locked = !account || !account.identityVerified || !account.passkeyEnabled;
@@ -144,7 +154,6 @@ export function AppShell() {
 
   return (
     <div className="relative h-dvh overflow-hidden bg-[var(--paper)]">
-      {askPerms && <PermissionPrompt onDone={() => setAskPerms(false)} />}
       <OfflineBanner onOnline={() => void reload()} />
       <NoticeCenter onOpen={openNotice} />
       <AppNotice onOpen={openNotice} />
