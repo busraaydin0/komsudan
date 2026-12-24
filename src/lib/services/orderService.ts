@@ -125,15 +125,14 @@ function assertDeliveryPhoto(orderId: string) {
   }
 }
 
-const DOOR_ROUTE_STATUSES = new Set(["accepted", "ready"]);
-
 /** Veren görünümü: kabulden sonra müşterinin adı ve mahallesi. Kapı noktası yalnız alım ve teslimde. */
 function customerForProvider(row: OrderRow, viewer: AuthUser | undefined, lean: boolean) {
   if (lean || !viewer || viewer.id !== row.provider_id || !row.user_id) return {};
   if (row.status === "pending" || row.status === "rejected") return {};
   const u = getUserById(row.user_id);
   if (!u) return {};
-  const door = DOOR_ROUTE_STATUSES.has(row.status) && u.home_lat != null && u.home_lng != null;
+  const pickupByProvider = row.status === "accepted" && row.handoff !== "customer_drops";
+  const door = (pickupByProvider || row.status === "ready") && u.home_lat != null && u.home_lng != null;
   return {
     customerName: capitalizeNameTr(u.full_name || u.name || "") || null,
     customerNeighborhood: u.home_neighborhood?.trim() || null,
@@ -145,15 +144,44 @@ function customerForProvider(row: OrderRow, viewer: AuthUser | undefined, lean: 
 }
 
 const ADDRESS_VISIBLE = new Set(["accepted", "dropped_off", "washing", "ironing", "ready", "admin_pending"]);
-export function customerDoorForProvider(user: AuthUser, orderId: string): { lat: number; lng: number } {
+
+function providerDoorForCustomer(row: OrderRow, viewer: AuthUser | undefined) {
+  if (!viewer || !row.user_id || viewer.id !== row.user_id) return {};
+  if (row.status !== "accepted" || row.handoff !== "customer_drops") return {};
+  const profile = getProfile(row.provider_id);
+  if (profile?.lat == null || profile.lng == null) return { providerLat: null, providerLng: null };
+  return { providerLat: profile.lat, providerLng: profile.lng };
+}
+function orderHandoff(row: OrderRow): "provider_picks" | "customer_drops" {
+  return row.handoff === "customer_drops" ? "customer_drops" : "provider_picks";
+}
+
+/** Yol tarifi hedefi: alımda giden kişi, teslimde yıkayan. Hedefi istemci seçmez. */
+export function doorTargetForViewer(user: AuthUser, orderId: string): { lat: number; lng: number } {
   const row = getOrderRow(orderId);
   assertOrderVisible(user, row);
-  if (!row || user.id !== row.provider_id) {
-    throw new ApiError(403, "Yol tarifi bu siparişin hizmet verenine ait.", "FORBIDDEN");
+  if (!row) throw new ApiError(404, "Sipariş yok.", "NOT_FOUND");
+  const handoff = orderHandoff(row);
+  const isProvider = user.id === row.provider_id;
+  const isCustomer = Boolean(row.user_id) && user.id === row.user_id;
+
+  if (row.status === "accepted" && handoff === "customer_drops") {
+    if (!isCustomer) throw new ApiError(403, "Bu alımda yol tarifi çamaşırı bırakan müşteriye ait.", "FORBIDDEN");
+    const profile = getProfile(row.provider_id);
+    if (profile?.lat == null || profile.lng == null) {
+      throw new ApiError(409, "Hizmet verenin kapı konumu yok.", "VALIDATION_ERROR");
+    }
+    return { lat: profile.lat, lng: profile.lng };
   }
-  if (!DOOR_ROUTE_STATUSES.has(row.status)) {
+
+  if (row.status === "accepted" && handoff === "provider_picks") {
+    if (!isProvider) throw new ApiError(403, "Bu alımda yol tarifi hizmet verene ait.", "FORBIDDEN");
+  } else if (row.status === "ready") {
+    if (!isProvider) throw new ApiError(403, "Teslim yol tarifi hizmet verene ait.", "FORBIDDEN");
+  } else {
     throw new ApiError(409, "Yol tarifi alım veya teslim sırasında açılır.", "INVALID_TRANSITION");
   }
+
   const customer = row.user_id ? getUserById(row.user_id) : undefined;
   if (customer?.home_lat == null || customer.home_lng == null) {
     throw new ApiError(409, "Müşterinin kapı konumu yok.", "VALIDATION_ERROR");
@@ -190,6 +218,7 @@ function toOrder(
     machineUnits: row.machine_units,
     express: Boolean(row.express),
     drop,
+    handoff: row.handoff === "customer_drops" ? "customer_drops" : "provider_picks",
     slot: row.slot,
     pickup,
     pickupOpensAt: pickupOpensAtIso(pickup),
@@ -218,6 +247,7 @@ function toOrder(
     customerId: row.user_id,
     ...(isCustomerViewer(viewer, row) ? { doorAddress: row.door_address ?? null } : {}),
     ...customerForProvider(row, viewer, lean),
+    ...providerDoorForCustomer(row, viewer),
     deliveryMode: (row.delivery_mode as "door" | "point" | null) ?? deliveryMode(),
     priceChange: row.price_change ?? "none",
     colorGroups: row.color_groups,
@@ -372,6 +402,7 @@ function insertPendingOrder(args: {
   addons: OrderAddonLine[];
   express: boolean;
   drop: DropMethod;
+  handoff: "provider_picks" | "customer_drops";
   slot: string;
   pickup: AppointmentWindow;
   delivery: AppointmentWindow;
@@ -407,6 +438,7 @@ function insertPendingOrder(args: {
       respond_by: args.respondBy,
       public_code: generatePublicCode(),
       door_address: args.address,
+      handoff: args.handoff,
     });
     insertOrderItem({
       order_id: id,
@@ -539,6 +571,7 @@ function createLaundryOrder(input: CreateOrderInput, userId: string, provider: N
     addons,
     express,
     drop: "kapi",
+    handoff: input.handoff === "customer_drops" ? "customer_drops" : "provider_picks",
     slot,
     pickup: input.pickup,
     delivery: input.delivery,

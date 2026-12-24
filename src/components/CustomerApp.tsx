@@ -128,6 +128,7 @@ export function CustomerApp({
   const [scheduleStep, setScheduleStep] = useState<"pickup" | "delivery">("pickup");
   const [note, setNote] = useState("");
   const [address, setAddress] = useState("");
+  const [handoff, setHandoff] = useState<"provider_picks" | "customer_drops">("provider_picks");
   /** O7: reddeden/düşen hizmet veren "başka hizmet veren seç" listesinde gösterilmez. */
   const [avoidProviderId, setAvoidProviderId] = useState<string | null>(null);
   const [dryerOnly, setDryerOnly] = useState(false);
@@ -431,6 +432,7 @@ export function CustomerApp({
           delivery,
           express,
           address,
+          handoff,
         }),
       );
       await Promise.all([reloadOrders(), reloadCatalog()]);
@@ -476,8 +478,12 @@ export function CustomerApp({
         <div className="flex flex-col items-start">
         <button
           type="button"
-          aria-label="Ana sayfa"
+          aria-label={pane === "map" ? "Hizmet al veya ver" : "Ana sayfa"}
           onClick={() => {
+            if (pane === "map" && onEditDiscovery) {
+              onEditDiscovery();
+              return;
+            }
             setSheet("list");
             setSelectedId(null);
             setSheetSnap("mid");
@@ -765,6 +771,8 @@ export function CustomerApp({
                 onNote={setNote}
                 address={address}
                 onAddress={setAddress}
+                handoff={handoff}
+                onHandoff={setHandoff}
                 quote={quote}
                 walletBalance={walletBalance}
                 err={err}

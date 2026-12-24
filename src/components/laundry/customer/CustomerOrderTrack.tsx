@@ -25,6 +25,7 @@ import {
   trackSteps,
 } from "@/lib/status";
 import { PhotoStrip, ReviewComposer, ReviewList } from "@/components/Photos";
+import { DoorRouteSheet } from "@/components/laundry/provider/DoorRouteSheet";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
 import type { Order, Provider } from "@/lib/types";
 
@@ -61,6 +62,7 @@ export function CustomerOrderTrack({
   const [needsTopup, setNeedsTopup] = useState(false);
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [disputeReason, setDisputeReason] = useState("");
+  const [routeOpen, setRouteOpen] = useState(false);
   const isCustomer = Boolean(viewerId) && viewerId === order.customerId;
   const closed = order.status === "cancelled" || order.status === "rejected";
   const shownSize = order.confirmedSize ?? order.size;
@@ -167,9 +169,23 @@ export function CustomerOrderTrack({
       ) : null}
       {!closed ? (
         <p className="mt-1 text-xs text-[var(--muted)]">
-          Hizmet veren kapına gelir; çamaşır yüz yüze ve kodla el değiştirir, kapıya veya komşuya bırakılmaz.
+          {order.handoff === "customer_drops"
+            ? "Çamaşırı sen hizmet verenin kapısına götürürsün. Temiz çamaşırı hizmet veren kapına getirir. Yüz yüze ve kodla el değiştirir."
+            : "Hizmet veren kapına gelir; çamaşır yüz yüze ve kodla el değiştirir, kapıya veya komşuya bırakılmaz."}
         </p>
       ) : null}
+      {isCustomer && order.status === "accepted" && order.handoff === "customer_drops" && order.providerLat != null && (
+        <button
+          type="button"
+          onClick={() => setRouteOpen(true)}
+          className="k-press mt-2 rounded-full bg-[var(--teal)] px-3 py-1.5 text-xs font-medium text-white"
+        >
+          Bırakmak için yol tarifi
+        </button>
+      )}
+      {routeOpen && (
+        <DoorRouteSheet orderId={order.id} title="Hizmet verenin kapısına bırak" onClose={() => setRouteOpen(false)} />
+      )}
       {isCustomer && order.priceChange === "pending" && !terminal && (
         <div className="k-rise mt-4 rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--clay)]">
           <p className="text-sm font-medium">Kapıda farklı boy veya ek</p>

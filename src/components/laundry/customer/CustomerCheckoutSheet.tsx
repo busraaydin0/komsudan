@@ -53,6 +53,8 @@ export function CustomerCheckoutSheet({
   onNote,
   address,
   onAddress,
+  handoff,
+  onHandoff,
   quote,
   walletBalance,
   err,
@@ -83,6 +85,8 @@ export function CustomerCheckoutSheet({
   /** Y10: kapı adresi (bina / daire / kapı notu); verene kabulden sonra görünür. */
   address: string;
   onAddress: (s: string) => void;
+  handoff: "provider_picks" | "customer_drops";
+  onHandoff: (v: "provider_picks" | "customer_drops") => void;
   quote: {
     total: number;
     subtotal: number;
@@ -209,8 +213,33 @@ export function CustomerCheckoutSheet({
           aşılırsa acil ücreti iade edilir.
         </p>
       ) : null}
+      <p className="mt-3 text-sm font-medium">Çamaşırı kim götürecek?</p>
+      <div className="mt-2 grid gap-2">
+        <button
+          type="button"
+          aria-pressed={handoff === "provider_picks"}
+          onClick={() => onHandoff("provider_picks")}
+          className={`rounded-2xl px-3 py-2 text-left text-sm ring-1 ${
+            handoff === "provider_picks" ? "bg-[var(--sand)] ring-[var(--teal)]" : "ring-[var(--line)]"
+          }`}
+        >
+          Yıkayan kapımdan alsın
+        </button>
+        <button
+          type="button"
+          aria-pressed={handoff === "customer_drops"}
+          onClick={() => onHandoff("customer_drops")}
+          className={`rounded-2xl px-3 py-2 text-left text-sm ring-1 ${
+            handoff === "customer_drops" ? "bg-[var(--sand)] ring-[var(--teal)]" : "ring-[var(--line)]"
+          }`}
+        >
+          Ben götürüp bırakayım
+        </button>
+      </div>
       <p className="mt-2 text-sm text-[var(--muted)]">
-        Hizmet veren alım penceresinde kapına gelir, çamaşırı yüz yüze alır; hazır olunca yine kapına getirir.
+        {handoff === "customer_drops"
+          ? "Alım penceresinde çamaşırı hizmet verenin kapısına sen bırakırsın. Yol tarifi sana çıkar. Hazır olunca hizmet veren kapına getirir."
+          : "Hizmet veren alım penceresinde kapına gelir, çamaşırı yüz yüze alır. Yol tarifi ona çıkar. Hazır olunca yine kapına getirir."}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button
