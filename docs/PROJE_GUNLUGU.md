@@ -6,6 +6,11 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-24 – Sipariş verirken sunucu hatası
+- Yeni `handoff` kolonu, sunucu açıkken migration çalışmadığı için yoktu; sipariş 500 dönüyordu.
+- Sunucu yeniden açılınca kolon eklendi. Açık süreç de yeni migration dosyasını uygular.
+- Kontrol: `orders.handoff` var, `0015_order_handoff.sql` işlendi.
+
 ## 2026-12-24 – Çamaşırı kim götürür
 - Alım yalnız yıkayanın kapıya gelmesiydi; müşteri bırakmak isterse yol tarifi yanlış kişiye çıkıyordu.
 - Siparişte müşteri seçer: yıkayan alsın, ya da kendisi bıraksın. Yol tarifi giden kişiye çıkar. Teslimde yıkayan yine müşteri kapısına getirir.
