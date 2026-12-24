@@ -104,6 +104,9 @@ export function WithdrawForm({
               onChange={(e) => setIban(e.target.value.toUpperCase())}
               inputMode="text"
               autoComplete="off"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
               maxLength={34}
               placeholder="TR00 0000 0000 0000 0000 0000 00"
               className={`${FIELD} tracking-wide tabular-nums`}
@@ -115,6 +118,7 @@ export function WithdrawForm({
               value={holder}
               onChange={(e) => setHolder(e.target.value)}
               autoComplete="name"
+              autoCapitalize="words"
               maxLength={PERSON_NAME_MAX}
               className={FIELD}
             />
@@ -149,6 +153,8 @@ export function WithdrawForm({
         value={custom}
         onChange={(e) => setCustom(e.target.value.replace(/[^\d]/g, ""))}
         inputMode="numeric"
+        enterKeyHint="done"
+        maxLength={6}
         aria-label="Çekilecek tutar"
         placeholder="Daha az tutar (₺)"
         className={FIELD}

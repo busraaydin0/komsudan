@@ -243,7 +243,7 @@ export function ProviderCapacityPanel({ onSaved }: { onSaved?: () => void }) {
               type="button"
               aria-pressed={on}
               onClick={() => toggleDay(iso)}
-              className={`k-chip rounded-full px-3 py-1 text-xs ring-1 ${on ? "bg-[var(--ink)] text-[var(--paper)] ring-[var(--ink)]" : "ring-[var(--line)]"}`}
+              className={`k-chip min-h-9 rounded-full px-3 py-1.5 text-xs ring-1 ${on ? "bg-[var(--ink)] text-[var(--paper)] ring-[var(--ink)]" : "ring-[var(--line)]"}`}
             >
               {label}
             </button>

@@ -18,12 +18,14 @@ import { KomsudanLogo } from "@/components/KomsudanLogo";
 import { LaundryOfferSetup } from "@/components/laundry/onboarding/LaundryOfferSetup";
 import { parsePriceText, selectedOfferPriceIssue } from "@/lib/laundry/priceGrid";
 import { OnboardingRoleCard } from "@/components/laundry/onboarding/OnboardingRoleCard";
+import { useBackClose } from "@/lib/useBackClose";
 
 type Step = "role" | "offer" | "location";
 
 export function OnboardingFlow({
   account,
   onDone,
+  onCancel,
   presetOffer = false,
 }: {
   account: Account;
@@ -31,6 +33,8 @@ export function OnboardingFlow({
   onDone: (intent: PreferredIntent | null, offerAdded: boolean) => void;
   /** Hizmet sekmesindeki "Başla": hizmet verme niyeti işaretli açılır. */
   presetOffer?: boolean;
+  /** Uygulamanın içinden açıldıysa: değişiklik kaydetmeden geri dön. */
+  onCancel?: () => void;
 }) {
   const [step, setStep] = useState<Step>("role");
   const [seek, setSeek] = useState(account.preferredIntent !== "offer");
@@ -60,6 +64,19 @@ export function OnboardingFlow({
   const [locKind, setLocKind] = useState<LocationKind | "loading" | "idle">("idle");
   const [err, setErr] = useState("");
   const { providers, ready: catalogReady } = useCatalog();
+
+  // Her adımda geri: buton ve telefonun geri tuşu (konum → hizmet → seçim → uygulama).
+  function toRole() {
+    setErr("");
+    setStep("role");
+  }
+  function toOffer() {
+    setErr("");
+    setStep("offer");
+  }
+  useBackClose(Boolean(onCancel), () => onCancel?.());
+  useBackClose(step !== "role", toRole);
+  useBackClose(step === "location" && offer, toOffer);
 
   const intent: PreferredIntent | null = seek && offer ? "both" : seek ? "seek" : offer ? "offer" : null;
 
@@ -199,6 +216,16 @@ export function OnboardingFlow({
 
         <div className="k-rise mt-6 flex min-h-0 flex-1 flex-col rounded-3xl bg-[var(--card)] p-5 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]">
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          {step !== "role" || onCancel ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => (step === "location" && offer ? toOffer() : step !== "role" ? toRole() : onCancel?.())}
+              className="k-press -mt-1 mb-2 -ml-1 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm text-[var(--muted)] disabled:opacity-50"
+            >
+              ← {step === "role" ? "Vazgeç" : "Geri"}
+            </button>
+          ) : null}
           {step === "role" && (
             <>
               <HomeLaundryScene />
@@ -326,7 +353,7 @@ export function OnboardingFlow({
                     key={n.name}
                     type="button"
                     onClick={() => pickNeighborhood(n.name)}
-                    className={`rounded-full px-3 py-1.5 text-xs ring-1 ${
+                    className={`min-h-9 rounded-full px-3 py-1.5 text-xs ring-1 ${
                       neighborhood === n.name
                         ? "bg-[var(--teal)] text-white ring-[var(--teal)]"
                         : "bg-[var(--paper)] ring-[var(--line)]"
@@ -372,7 +399,7 @@ export function OnboardingFlow({
                 {busy ? "Kaydediliyor…" : offer && laundryAdded ? "Hizmet masasına geç" : "Haritaya geç"}
               </button>
             )}
-            <button type="button" disabled={busy || locBusy} onClick={() => void skip()} className="mt-3 w-full text-xs text-[var(--muted)]">
+            <button type="button" disabled={busy || locBusy} onClick={() => void skip()} className="mt-1 min-h-11 w-full text-xs text-[var(--muted)]">
               Şimdi değil
             </button>
           </div>

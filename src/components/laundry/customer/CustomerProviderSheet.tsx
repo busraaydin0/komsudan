@@ -37,7 +37,7 @@ export function CustomerProviderSheet({
     <div className="flex min-h-full flex-col">
       <div className="flex-1 p-4 pt-2 pb-3">
       <div className="flex items-center justify-between">
-        <button type="button" onClick={onBack} className="k-press text-xs text-[var(--muted)]">
+        <button type="button" onClick={onBack} className="k-press -my-2 -ml-2 inline-flex min-h-11 items-center px-2 text-sm text-[var(--muted)]">
           ← Liste
         </button>
         {onBlocked ? <ProviderSafetyMenu providerId={p.id} providerName={p.name} onBlocked={onBlocked} /> : null}

@@ -98,7 +98,7 @@ export function ProviderDesk({
             Hizmet veren
           </p>
           {onEditDiscovery ? (
-            <button type="button" onClick={onEditDiscovery} className="k-press mt-1 text-xs text-[var(--muted)]">
+            <button type="button" onClick={onEditDiscovery} className="k-press -ml-2 inline-flex min-h-11 items-center px-2 text-sm text-[var(--muted)]">
               ← Hizmet al / ver
             </button>
           ) : (
