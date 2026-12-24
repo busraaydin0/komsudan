@@ -174,11 +174,13 @@ export function placeOrderInput(
     delivery: import("@/lib/types").AppointmentWindow;
     express?: boolean;
     address: string;
+    handoff?: import("@/lib/types").HandoffMode;
   },
 ): CreateOrderInput {
   return {
     providerId: p.id,
     drop: "kapi",
+    handoff: args.handoff === "customer_drops" ? "customer_drops" : "provider_picks",
     note: args.note,
     packageId: args.pkg,
     size: args.size,

@@ -6,6 +6,11 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-24 – Çamaşırı kim götürür
+- Alım yalnız yıkayanın kapıya gelmesiydi; müşteri bırakmak isterse yol tarifi yanlış kişiye çıkıyordu.
+- Siparişte müşteri seçer: yıkayan alsın, ya da kendisi bıraksın. Yol tarifi giden kişiye çıkar. Teslimde yıkayan yine müşteri kapısına getirir.
+- Test: bırakmalı siparişte hedef yıkayan kapısı ve müşteriye açık; yıkayan alacaksa tersi.
+
 ## 2026-12-24 – Haritada logo hizmet seçimine gider
 - Haritadaki sol üst Komşudan yazısı yalnız haritayı toparlıyordu.
 - Haritadayken logoya basınca “Nasıl başlayalım?” ekranı açılır; hizmet alma ve verme yeniden seçilir.
