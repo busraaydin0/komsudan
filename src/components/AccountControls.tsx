@@ -191,17 +191,34 @@ export function PhoneChangeCard({ account, onRefresh }: { account: Account; onRe
           <p className="mt-1 text-sm">{formatPhone(account.phone)}</p>
         </div>
         {step === "idle" && (
-          <button type="button" onClick={() => setStep("phone")} className="shrink-0 text-xs text-[var(--clay)]">
+          <button
+            type="button"
+            onClick={() => setStep("phone")}
+            className="-mr-2 -mt-2 min-h-11 shrink-0 px-2 text-xs text-[var(--clay)]"
+          >
             Numarayı değiştir
           </button>
         )}
       </div>
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (busy) return;
+          if (step === "phone" && phone.trim()) void sendCode();
+          if (step === "code" && code.length >= 4) void confirm();
+        }}
+      >
       {step === "phone" && (
         <div className="mt-3">
           <label className="block text-xs text-[var(--muted)]">Yeni cep telefonu</label>
           <input
+            type="tel"
             inputMode="tel"
             autoComplete="tel"
+            enterKeyHint="send"
+            autoFocus
+            maxLength={20}
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="5XX XXX XX XX"
@@ -216,9 +233,12 @@ export function PhoneChangeCard({ account, onRefresh }: { account: Account; onRe
           <input
             inputMode="numeric"
             autoComplete="one-time-code"
+            enterKeyHint="done"
+            autoFocus
+            aria-label="Doğrulama kodu"
             maxLength={6}
             value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
             className={`${INPUT} tracking-[0.3em] tabular-nums`}
           />
         </div>
@@ -226,18 +246,18 @@ export function PhoneChangeCard({ account, onRefresh }: { account: Account; onRe
       {step !== "idle" && (
         <div className="mt-3 flex gap-2">
           <button
-            type="button"
+            type="submit"
             disabled={busy || (step === "phone" ? !phone.trim() : code.length < 4)}
-            onClick={() => void (step === "phone" ? sendCode() : confirm())}
             className="k-press flex-1 rounded-full bg-[var(--ink)] py-2.5 text-sm font-medium text-[var(--paper)] disabled:opacity-50"
           >
             {busy ? "Bekle…" : step === "phone" ? "Kod gönder" : "Onayla"}
           </button>
-          <button type="button" disabled={busy} onClick={reset} className="px-3 text-xs text-[var(--muted)]">
+          <button type="button" disabled={busy} onClick={reset} className="min-h-11 px-3 text-xs text-[var(--muted)]">
             Vazgeç
           </button>
         </div>
       )}
+      </form>
       {hint && <p className="mt-2 text-xs text-[var(--muted)]">{hint}</p>}
       {err && <p className="mt-2 text-xs text-[var(--clay)]">{err}</p>}
     </section>

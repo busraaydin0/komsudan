@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { REPORT_REASONS, REPORT_REASON_LABELS, type ReportReason } from "@/lib/userControls";
 import { blockProvider, reportProvider } from "@/lib/userControlsApi";
+import { useBackClose } from "@/lib/useBackClose";
 
 /** Hizmet veren kartında "⋯": şikâyet et (form) ve engelle (onay). */
 export function ProviderSafetyMenu({
@@ -25,6 +26,27 @@ export function ProviderSafetyMenu({
     setReason("");
     setNote("");
   }
+
+  // Bilgi notu bir süre sonra kendiliğinden kaybolur (paket kartının üstünde asılı kalmasın).
+  useEffect(() => {
+    if (!msg || mode !== "closed") return;
+    const t = window.setTimeout(() => setMsg(""), 4500);
+    return () => window.clearTimeout(t);
+  }, [msg, mode]);
+
+  // Telefonun geri tuşu menüyü kapatır (paket ekranından çıkmaz).
+  useBackClose(mode !== "closed", close);
+
+  // Menünün dışına dokununca kapanır (yalnız açılır menüde; form yarım kalmasın diye şikâyet/engelde değil).
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (mode !== "menu") return;
+    function onDown(e: PointerEvent) {
+      if (root.current && !root.current.contains(e.target as Node)) setMode("closed");
+    }
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [mode]);
 
   async function submitReport() {
     if (!reason) return;
@@ -55,27 +77,27 @@ export function ProviderSafetyMenu({
   }
 
   return (
-    <div className="relative">
+    <div ref={root} className="relative">
       <button
         type="button"
         aria-label="Diğer seçenekler"
         aria-expanded={mode !== "closed"}
         onClick={() => setMode(mode === "closed" ? "menu" : "closed")}
-        className="k-press grid h-8 w-8 place-items-center rounded-full text-lg leading-none text-[var(--muted)] ring-1 ring-[var(--line)]"
+        className="k-press grid h-10 w-10 place-items-center rounded-full text-lg leading-none text-[var(--muted)] ring-1 ring-[var(--line)]"
       >
         ⋯
       </button>
       {mode !== "closed" && (
-        <div className="absolute right-0 top-10 z-20 w-72 rounded-2xl bg-[var(--card)] p-3 shadow-[var(--shadow-pop)] ring-1 ring-[var(--line)]">
+        <div className="absolute right-0 top-12 z-20 w-72 rounded-2xl bg-[var(--card)] p-3 shadow-[var(--shadow-pop)] ring-1 ring-[var(--line)]">
           {mode === "menu" && (
             <div className="grid">
-              <button type="button" onClick={() => setMode("report")} className="rounded-xl px-2 py-2 text-left text-sm">
+              <button type="button" onClick={() => setMode("report")} className="min-h-11 rounded-xl px-2 py-2 text-left text-sm">
                 Şikâyet et
               </button>
               <button
                 type="button"
                 onClick={() => setMode("block")}
-                className="rounded-xl px-2 py-2 text-left text-sm text-[var(--load-full)]"
+                className="min-h-11 rounded-xl px-2 py-2 text-left text-sm text-[var(--load-full)]"
               >
                 Engelle
               </button>
@@ -86,7 +108,7 @@ export function ProviderSafetyMenu({
               <p className="text-sm font-medium">{providerName} için şikâyet</p>
               <div className="mt-2 grid gap-1">
                 {REPORT_REASONS.map((r) => (
-                  <label key={r} className="flex items-center gap-2 text-sm">
+                  <label key={r} className="flex min-h-9 items-center gap-2 text-sm">
                     <input type="radio" name="report-reason" checked={reason === r} onChange={() => setReason(r)} />
                     {REPORT_REASON_LABELS[r]}
                   </label>
@@ -108,7 +130,7 @@ export function ProviderSafetyMenu({
                 >
                   {busy ? "Gönderiliyor…" : "Gönder"}
                 </button>
-                <button type="button" onClick={close} className="px-2 text-xs text-[var(--muted)]">
+                <button type="button" onClick={close} className="min-h-10 px-3 text-xs text-[var(--muted)]">
                   Vazgeç
                 </button>
               </div>
@@ -130,7 +152,7 @@ export function ProviderSafetyMenu({
                 >
                   {busy ? "Engelleniyor…" : "Engelle"}
                 </button>
-                <button type="button" onClick={close} className="px-2 text-xs text-[var(--muted)]">
+                <button type="button" onClick={close} className="min-h-10 px-3 text-xs text-[var(--muted)]">
                   Vazgeç
                 </button>
               </div>
@@ -139,7 +161,7 @@ export function ProviderSafetyMenu({
         </div>
       )}
       {msg && mode === "closed" && (
-        <p className="absolute right-0 top-10 z-20 w-60 rounded-xl bg-[var(--card)] px-3 py-2 text-xs ring-1 ring-[var(--line)]">
+        <p role="status" className="absolute right-0 top-12 z-20 w-60 rounded-xl bg-[var(--card)] px-3 py-2 text-xs ring-1 ring-[var(--line)]">
           {msg}
         </p>
       )}

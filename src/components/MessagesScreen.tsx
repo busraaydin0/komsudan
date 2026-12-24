@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { OrderThread } from "@/components/OrderThread";
 import { useInbox, useSession } from "@/lib/api";
+import { useBackClose } from "@/lib/useBackClose";
 import type { MessageInboxThread } from "@/lib/types";
 
 export function MessagesScreen({
@@ -31,13 +32,20 @@ export function MessagesScreen({
     void reload();
   }
 
+  // Sohbetteyken telefonun geri tuşu konuşma listesine döner.
+  useBackClose(Boolean(picked), back);
+
   const active = threads.find((t) => t.orderId === picked);
 
   return (
     <div className="min-h-full bg-[var(--paper)]">
       <header className="mx-auto max-w-lg px-5 pr-16 pt-[max(1.25rem,env(safe-area-inset-top))]">
         {picked ? (
-          <button type="button" onClick={back} className="k-press text-xs text-[var(--muted)]">
+          <button
+            type="button"
+            onClick={back}
+            className="k-press -ml-2 inline-flex min-h-11 items-center px-2 text-sm text-[var(--muted)]"
+          >
             ← Konuşmalar
           </button>
         ) : (

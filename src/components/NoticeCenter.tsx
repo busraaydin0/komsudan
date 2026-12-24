@@ -6,6 +6,7 @@ import { markAllNotificationsRead, markNotificationRead, useNotifications } from
 import { pickNudgeCopy } from "@/lib/noticeCopy";
 import { requestNotifications, showAppNotification } from "@/lib/permissions";
 import { playNotice } from "@/lib/uiSound";
+import { useBackClose } from "@/lib/useBackClose";
 
 function when(iso: string) {
   return new Date(iso).toLocaleString("tr-TR", {
@@ -24,6 +25,7 @@ export function NoticeCenter({ onOpen }: { onOpen: (n: AppNotification) => void 
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [sample, setSample] = useState<{ title: string; body: string } | null>(null);
+  useBackClose(open, () => setOpen(false));
 
   useEffect(() => {
     if (!sample) return;
@@ -97,7 +99,11 @@ export function NoticeCenter({ onOpen }: { onOpen: (n: AppNotification) => void 
                 </p>
                 <h2 className="font-[family-name:var(--font-display)] text-2xl">Gelen kutusu</h2>
               </div>
-              <button type="button" onClick={() => setOpen(false)} className="text-sm text-[var(--muted)]">
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="-mr-2 min-h-11 rounded-full px-3 text-sm text-[var(--muted)]"
+              >
                 Kapat
               </button>
             </div>
@@ -119,7 +125,7 @@ export function NoticeCenter({ onOpen }: { onOpen: (n: AppNotification) => void 
                   type="button"
                   disabled={busy}
                   onClick={() => void readAll()}
-                  className="rounded-full px-3 py-1.5 text-xs text-[var(--clay)]"
+                  className="min-h-9 rounded-full px-3 py-1.5 text-xs text-[var(--clay)]"
                 >
                   Tümünü oku
                 </button>

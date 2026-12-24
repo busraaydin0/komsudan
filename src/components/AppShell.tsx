@@ -18,6 +18,9 @@ import { tabForNotice } from "@/lib/noticeTab";
 import { useSession } from "@/lib/api";
 import { enablePhonePush } from "@/lib/push/client";
 import { permissionAsked } from "@/lib/permissions";
+import { backStack } from "@/lib/backStack";
+import { rememberAppUrl } from "@/lib/appReturn";
+import { useBaseBackClose } from "@/lib/useBackClose";
 import type { PreferredIntent } from "@/lib/types";
 
 function isStaffRole(role: string | null | undefined) {
@@ -77,6 +80,11 @@ export function AppShell() {
     setPermReady(true);
   }, []);
 
+  // Yardım / KVKK sayfasından "Uygulamaya dön" kalınan sekmeye gelsin.
+  useEffect(() => {
+    if (tab) rememberAppUrl(tab === "harita" ? "/" : `/?tab=${tab}`);
+  }, [tab]);
+
   function go(next: AppTab) {
     const staff = isStaffRole(account?.role);
     const dest = staff && next !== "hesap" ? "yonetim" : next;
@@ -85,8 +93,17 @@ export function AppShell() {
     if (dest === "harita" && tab === "harita") setHomeTick((n) => n + 1);
     setTab(dest);
     const url = dest === "harita" ? "/" : `/?tab=${dest}`;
-    window.history.replaceState(null, "", url);
+    backStack().replaceUrl(url);
   }
+
+  // Ana sekme dışındayken telefonun geri tuşu ana sekmeye döner (uygulamadan çıkmaz).
+  const staffNow = isStaffRole(account?.role);
+  const homeTab: AppTab = staffNow ? "yonetim" : "harita";
+  const inApp =
+    ready &&
+    Boolean(account?.identityVerified && account?.passkeyEnabled) &&
+    (staffNow || (discoveryDone && !editDiscovery));
+  useBaseBackClose(inApp && tab !== null && tab !== homeTab, () => go(homeTab));
 
   function openNotice(n: { type: string; orderId?: string | null }) {
     if (n.type.startsWith("support_")) {
@@ -132,6 +149,14 @@ export function AppShell() {
       <OnboardingFlow
         account={account}
         presetOffer={offerPreset}
+        onCancel={
+          discoveryDone
+            ? () => {
+                setEditDiscovery(false);
+                setOfferPreset(false);
+              }
+            : undefined
+        }
         onDone={async (intent, offerAdded) => {
           setEditDiscovery(false);
           setOfferPreset(false);
@@ -139,7 +164,7 @@ export function AppShell() {
           await reload();
           const next = intent === "offer" || offerAdded ? "hizmet" : "harita";
           setTab(next);
-          window.history.replaceState(null, "", next === "harita" ? "/" : `/?tab=${next}`);
+          backStack().replaceUrl(next === "harita" ? "/" : `/?tab=${next}`);
         }}
       />
     );

@@ -43,6 +43,7 @@ import {
 } from "@/components/AccountControls";
 import { WithdrawForm } from "@/components/WithdrawForm";
 import { HelpLinksCard } from "@/components/HelpLinksCard";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 
 /** Geliştirme dışı ekranlarda görünmeyen deneme ayarları (SMS simülasyonu). */
 const DEV = process.env.NODE_ENV !== "production";
@@ -143,6 +144,7 @@ export function AccountScreen({
   const [msg, setMsg] = useState("");
   const [msgTone, setMsgTone] = useState<"ok" | "err">("ok");
   const [busy, setBusy] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
   const [photos, setPhotos] = useState<WorkPhoto[]>([]);
   const [photoErr, setPhotoErr] = useState("");
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -249,6 +251,13 @@ export function AccountScreen({
   }
 
   async function removePhoto(id: string) {
+    const ok = await confirm({
+      title: "Fotoğraf silinsin mi?",
+      body: "İş karelerinden kaldırılır; geri alınamaz.",
+      confirmLabel: "Sil",
+      tone: "danger",
+    });
+    if (!ok) return;
     setRemovingId(id);
     setPhotoErr("");
     try {
@@ -299,6 +308,13 @@ export function AccountScreen({
   }
 
   async function out() {
+    // Yanlışlıkla dokunulursa yeniden SMS + yüz kilidi gerekir: önce sor.
+    const ok = await confirm({
+      title: "Çıkış yapılsın mı?",
+      body: "Tekrar girmek için SMS kodu ve yüz / parmak izi onayı gerekir.",
+      confirmLabel: "Çıkış yap",
+    });
+    if (!ok) return;
     await logoutSession();
     onLogout();
   }
@@ -451,9 +467,17 @@ export function AccountScreen({
               value={name}
               maxLength={PERSON_NAME_MAX}
               autoComplete="name"
+              autoCapitalize="words"
+              enterKeyHint="done"
               onChange={(e) => {
                 setName(e.target.value);
                 setMsg("");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !busy && !nameError && nameChanged) {
+                  e.preventDefault();
+                  void save();
+                }
               }}
               aria-invalid={nameError ? true : undefined}
               className="mt-1 w-full rounded-2xl bg-[var(--paper)] px-3 py-2.5 text-sm ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
@@ -663,10 +687,11 @@ export function AccountScreen({
 
         <HelpLinksCard />
 
-        <button type="button" onClick={() => void out()} className="w-full py-2 text-sm text-[var(--clay)]">
+        <button type="button" onClick={() => void out()} className="min-h-11 w-full py-2 text-sm text-[var(--clay)]">
           Çıkış yap
         </button>
       </main>
+      {confirmDialog}
     </div>
   );
 }

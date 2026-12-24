@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { KomsudanLogo } from "@/components/KomsudanLogo";
+import { BackToApp } from "@/components/info/BackToApp";
 
 export const INFO_LINKS = [
   { href: "/yardim", label: "Yardım / SSS" },
@@ -30,9 +31,7 @@ export function InfoPage({
           <Link href="/" aria-label="Komşudan ana sayfa">
             <KomsudanLogo />
           </Link>
-          <Link href="/" className="text-sm text-[var(--teal)]">
-            Uygulamaya dön
-          </Link>
+          <BackToApp />
         </div>
         <h1 className="mt-6 font-[family-name:var(--font-display)] text-3xl leading-tight">{title}</h1>
         {lead && <p className="mt-2 text-sm text-[var(--muted)]">{lead}</p>}
@@ -45,9 +44,9 @@ export function InfoPage({
           </p>
         )}
         <div className="mt-6 space-y-4">{children}</div>
-        <nav className="mt-10 flex flex-wrap gap-x-4 gap-y-2 border-t border-[var(--line)] pt-4 text-xs text-[var(--muted)]">
+        <nav className="mt-10 flex flex-wrap gap-x-4 gap-y-1 border-t border-[var(--line)] pt-4 text-xs text-[var(--muted)]">
           {INFO_LINKS.map((l) => (
-            <Link key={l.href} href={l.href} className="underline-offset-2 hover:underline">
+            <Link key={l.href} href={l.href} className="inline-flex min-h-10 items-center underline-offset-2 hover:underline">
               {l.label}
             </Link>
           ))}

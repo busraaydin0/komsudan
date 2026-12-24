@@ -6,6 +6,7 @@ import type { Map as MaplibreMap } from "maplibre-gl";
 import { acquireLocation } from "@/lib/permissions";
 import { fetchDoorRoute } from "@/lib/api";
 import { formatDistance, formatDuration, type DoorRoute } from "@/lib/laundry/routeGuide";
+import { useBackClose } from "@/lib/useBackClose";
 
 const STYLE = "https://tiles.openfreemap.org/styles/liberty";
 
@@ -23,6 +24,7 @@ export function DoorRouteSheet({
   const [route, setRoute] = useState<DoorRoute | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(true);
+  useBackClose(true, onClose);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,7 +101,11 @@ export function DoorRouteSheet({
             <p className="text-[11px] font-medium tracking-[0.14em] text-[var(--teal)] uppercase">Yol tarifi</p>
             <h2 className="font-[family-name:var(--font-display)] text-2xl">{title}</h2>
           </div>
-          <button type="button" onClick={onClose} className="text-sm text-[var(--muted)]">
+          <button
+            type="button"
+            onClick={onClose}
+            className="-mr-2 min-h-11 shrink-0 rounded-full px-3 text-sm text-[var(--muted)]"
+          >
             Kapat
           </button>
         </div>

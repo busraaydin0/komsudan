@@ -56,7 +56,7 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
   return (
     <div className="p-4 pt-2">
       {onEditDiscovery && (
-        <button type="button" onClick={onEditDiscovery} className="k-press text-xs text-[var(--muted)]">
+        <button type="button" onClick={onEditDiscovery} className="k-press -my-2 -ml-2 inline-flex min-h-11 items-center px-2 text-sm text-[var(--muted)]">
           ← Hizmet al / ver
         </button>
       )}
@@ -118,7 +118,7 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
         <div role="alert" className="mb-3 flex items-center gap-2 rounded-2xl bg-[var(--paper)] px-3 py-2 text-xs text-[var(--clay)] ring-1 ring-[var(--clay)]">
           <span className="flex-1">Hizmet verenler yüklenemedi. {err}</span>
           {onRetry ? (
-            <button type="button" onClick={onRetry} className="k-press rounded-full px-3 py-1 ring-1 ring-[var(--line)]">
+            <button type="button" onClick={onRetry} className="k-press min-h-9 rounded-full px-3 py-1.5 ring-1 ring-[var(--line)]">
               Tekrar dene
             </button>
           ) : null}
@@ -131,7 +131,7 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
             <button
               type="button"
               onClick={onClearFilters}
-              className="k-press mt-3 rounded-full bg-[var(--ink)] px-4 py-1.5 text-xs text-[var(--paper)]"
+              className="k-press mt-3 min-h-10 rounded-full bg-[var(--ink)] px-4 py-2 text-xs text-[var(--paper)]"
             >
               Filtreleri kaldır
             </button>
@@ -189,13 +189,14 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
                       ))}
                     </span>
                   </span>
-                  <span className="shrink-0 text-right text-sm">
+                  <span className="max-w-[40%] shrink-0 text-right text-sm">
                     <span className="block tabular-nums">
                       {p.reviews > 0 ? (
                         <>
                           ⭐ {p.rating.toFixed(1)}
-                          <span className="ml-1 text-xs font-normal text-[var(--muted)]">
-                            · {p.reviews} değerlendirme
+                          {/* Dar ekranda tek satıra sığmayınca isim sütununu ezmesin: sayı alt satırda. */}
+                          <span className="block text-xs font-normal text-[var(--muted)]">
+                            {p.reviews} değerlendirme
                           </span>
                         </>
                       ) : (

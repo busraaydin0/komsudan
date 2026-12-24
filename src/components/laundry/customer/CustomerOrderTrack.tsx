@@ -119,7 +119,7 @@ export function CustomerOrderTrack({
   return (
     <div className="p-4 pt-2">
       {confirmDialog}
-      <button type="button" onClick={onBack} className="k-press text-xs text-[var(--muted)]">
+      <button type="button" onClick={onBack} className="k-press -my-2 -ml-2 inline-flex min-h-11 items-center px-2 text-sm text-[var(--muted)]">
         ← {backLabel}
       </button>
       <h2 className="mt-2 font-[family-name:var(--font-display)] text-2xl">
