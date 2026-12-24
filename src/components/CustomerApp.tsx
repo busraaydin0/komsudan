@@ -492,8 +492,12 @@ export function CustomerApp({
         <div className="flex flex-col items-start">
         <button
           type="button"
-          aria-label="Ana sayfa"
+          aria-label={pane === "map" ? "Hizmet al veya ver" : "Ana sayfa"}
           onClick={() => {
+            if (pane === "map" && onEditDiscovery) {
+              onEditDiscovery();
+              return;
+            }
             setSheet("list");
             setSelectedId(null);
             setSheetSnap("mid");
