@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   canListForExpress,
   checkoutPlaceState,
+  orderLimitCopy,
   closedOrderExplanation,
   expressBlockReason,
   priceBreakdown,
@@ -100,13 +101,22 @@ describe("checkout", () => {
     expect(checkoutPlaceState({ ...base, delivery: null }).reason).toBe("Teslim penceresi seç");
     expect(checkoutPlaceState({ ...base, walletBalance: 100 })).toEqual({ reason: "Bakiye yetersiz", shortfall: 116 });
     expect(checkoutPlaceState(base)).toEqual({ reason: null, shortfall: 0 });
+    expect(checkoutPlaceState({ ...base, address: " " }).reason).toBe("Kapı adresini yaz");
+    expect(checkoutPlaceState({ ...base, address: "Cadde 5, D:3" }).reason).toBeNull();
+  });
+
+  it("sipariş limiti iç kod göstermez, makine sayısıyla anlatır (O16)", () => {
+    const copy = orderLimitCopy(8, 10);
+    expect(copy).not.toMatch(/BR-/);
+    expect(copy).toContain("≈4 makine");
+    expect(copy).toContain("≈5 makine");
   });
 });
 
 describe("kapanan sipariş açıklaması", () => {
   it("cancelReason'a göre metin ve başka veren önerisi", () => {
     expect(closedOrderExplanation("rejected", "expired")).toMatch(/süresinde yanıt vermedi/);
-    expect(closedOrderExplanation("rejected", "provider_declined")).toMatch(/kabul etmedi/);
+    expect(closedOrderExplanation("rejected", "provider_declined")).toMatch(/reddetti/);
     expect(suggestsOtherProvider("rejected", "expired")).toBe(true);
     expect(suggestsOtherProvider("cancelled", "customer_cancelled")).toBe(false);
   });

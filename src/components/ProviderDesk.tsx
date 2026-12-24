@@ -218,7 +218,7 @@ export function ProviderDesk({
         <h2 className="k-rise mt-8 font-[family-name:var(--font-display)] text-xl">Kapasite</h2>
         <ProviderCapacityPanel onSaved={() => void reloadAll()} />
         <LaundryProfile me={me?.card ?? undefined} onChanged={() => void reloadAll()} />
-        <h2 className="k-rise mt-8 font-[family-name:var(--font-display)] text-xl">Kazanç</h2>
+        <h2 className="k-rise mt-8 font-[family-name:var(--font-display)] text-xl">Bakiye ve kazanç</h2>
         <ProviderPayoutPanel refreshKey={refreshKey} />
 
       </main>

@@ -24,6 +24,7 @@ import { openDispute } from "./disputeService";
 import { createReview } from "./reviewService";
 import { authorizePayment } from "./paymentService";
 import { sendOrderMessage } from "./messageService";
+import { openPickupWindowNow } from "@/lib/testing/pickupWindow";
 
 const MINI_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -32,7 +33,7 @@ const MINI_PNG = Buffer.from(
 
 async function login(phone: string) {
   const sent = requestOtp(phone);
-  return (await verifyOtp(phone, sent.demoCode!)).user;
+  return (await verifyOtp(phone, sent.demoCode!, true)).user;
 }
 
 function expectForbidden(fn: () => unknown) {
@@ -125,6 +126,7 @@ describe("K-012 işlem bazlı yetki", () => {
     seedPending("ord-k012-prov", customer.id);
     expectForbidden(() => applyOrderAction("ord-k012-prov", "cancel", provider));
     applyOrderAction("ord-k012-prov", "accept", provider);
+    openPickupWindowNow("ord-k012-prov");
     addPhoto("ord-k012-prov", MINI_PNG, "dropoff");
     confirmPickupAtDoor(provider, "ord-k012-prov", {
       confirmedSize: "kucuk",
@@ -159,6 +161,7 @@ describe("K-012 işlem bazlı yetki", () => {
     seedPending("ord-k012-admin", customer.id);
     applyOrderAction("ord-k012-admin", "accept", admin);
     expect(getOrderRow("ord-k012-admin")!.status).toBe("accepted");
+    openPickupWindowNow("ord-k012-admin");
     addOrderPhoto(admin, "ord-k012-admin", MINI_PNG, "dropoff");
     confirmPickupAtDoor(admin, "ord-k012-admin", {
       confirmedSize: "kucuk",

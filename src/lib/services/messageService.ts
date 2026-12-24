@@ -22,15 +22,17 @@ import {
   type ConversationRow,
   type MessageRow,
 } from "@/lib/db/messages";
-import { moderateMessage } from "@/lib/moderation/messageModeration";
+import { blockedCopy, moderateMessage } from "@/lib/moderation/messageModeration";
 import { collapseSpaces } from "@/lib/moderation/normalize";
 import { isAdminActor, isOrderParty } from "@/lib/orders/orderAuth";
 import { notifyOrderMessage } from "@/lib/services/notificationService";
+import { assertMessagingAllowed } from "@/lib/services/blockService";
 import { ApiError } from "@/lib/errors";
 import { LAUNDRY_PACKAGES } from "@/lib/laundry/packages";
 
 export const MSG_PER_MINUTE = 8;
 export const MSG_PER_HOUR = 40;
+export const BLOCKED_PER_MINUTE = 20;
 export const MSG_MAX = 500;
 export const MSG_BLOCKED_COPY =
   "Bu mesaj gönderilemedi. Lütfen Komşudan üzerinden güvenli ve saygılı iletişim kur.";
@@ -99,12 +101,25 @@ function assertOpen(convo: ConversationRow) {
   }
 }
 
+/** İptal / red edilmiş siparişte yazışma kapanır (Y-N12); geçmiş okunur. */
+function orderClosedForMessages(order: { status: string }) {
+  return order.status === "cancelled" || order.status === "rejected";
+}
+
+/**
+ * Y-N12: engellenen mesajlar normal limite sayılmaz (kullanıcı düzeltip yeniden yazabilsin);
+ * kötüye kullanım için engellenenlerin ayrı, daha geniş bir dakika sınırı var.
+ */
 function assertRateLimit(conversationId: string, senderId: string) {
   const now = Date.now();
-  if (countSenderSince(conversationId, senderId, new Date(now - 60_000).toISOString()) >= MSG_PER_MINUTE) {
+  const minuteAgo = new Date(now - 60_000).toISOString();
+  if (countSenderSince(conversationId, senderId, minuteAgo, "delivered") >= MSG_PER_MINUTE) {
     throw new ApiError(429, "Biraz yavaş, dakikada çok mesaj oldu.", "MESSAGE_RATE_LIMITED");
   }
-  if (countSenderSince(conversationId, senderId, new Date(now - 3_600_000).toISOString()) >= MSG_PER_HOUR) {
+  if (countSenderSince(conversationId, senderId, minuteAgo, "blocked") >= BLOCKED_PER_MINUTE) {
+    throw new ApiError(429, "Çok sayıda mesaj engellendi; biraz bekleyip yeniden yaz.", "MESSAGE_RATE_LIMITED");
+  }
+  if (countSenderSince(conversationId, senderId, new Date(now - 3_600_000).toISOString(), "delivered") >= MSG_PER_HOUR) {
     throw new ApiError(429, "Saatlik mesaj limiti doldu.", "MESSAGE_RATE_LIMITED");
   }
 }
@@ -134,6 +149,7 @@ export function listMessageInbox(user: AuthUser) {
     title: inboxTitle(row),
     status: row.status,
     preview: row.preview?.trim() || "Henüz mesaj yok.",
+    hasMessages: Boolean(row.preview?.trim()),
     unread: Number(row.unread) || 0,
     updatedAt: row.updated_at,
     conversationStatus: (row.conversation_status ?? "open") as OrderConversation["status"],
@@ -143,10 +159,12 @@ export function listMessageInbox(user: AuthUser) {
 }
 
 export function listOrderMessages(user: AuthUser, orderId: string) {
-  requireOrderParty(user, orderId);
+  const order = requireOrderParty(user, orderId);
   const convo = getOrCreateConversation(orderId);
   return {
-    conversation: toPublicConversation(convo),
+    conversation: orderClosedForMessages(order)
+      ? { ...toPublicConversation(convo), status: "closed" as const }
+      : toPublicConversation(convo),
     messages: listVisibleMessages(convo.id).map(toPublicMessage),
     unreadCount: countUnreadForViewer(convo.id, user.id),
   };
@@ -158,6 +176,10 @@ export function sendOrderMessage(
   input: { body: string; clientMessageId?: string },
 ) {
   const order = requireOrderParty(user, orderId);
+  assertMessagingAllowed(order);
+  if (orderClosedForMessages(order)) {
+    throw new ApiError(409, "Sipariş kapandı; yeni mesaj gönderilemez. Sorun varsa Yardım › Destek'e yaz.", "CONVERSATION_CLOSED");
+  }
   const body = collapseSpaces(input.body ?? "");
   if (!body) throw new ApiError(400, "Mesaj boş olamaz.", "MESSAGE_EMPTY");
   if (body.length > MSG_MAX) throw new ApiError(400, "Mesaj en fazla 500 karakter.", "MESSAGE_TOO_LONG");
@@ -171,7 +193,7 @@ export function sendOrderMessage(
     if (dup) {
       if (dup.sender_id !== user.id) throw new ApiError(404, "Sipariş yok.", "NOT_FOUND");
       if (dup.moderation_status === "block") {
-        throw new ApiError(400, MSG_BLOCKED_COPY, "MESSAGE_BLOCKED");
+        throw new ApiError(400, blockedCopy(dup.moderation_reason), "MESSAGE_BLOCKED");
       }
       return { message: toPublicMessage(dup), warning: dup.moderation_status === "warn" };
     }
@@ -204,7 +226,7 @@ export function sendOrderMessage(
       const again = findMessageByClientId(convo.id, clientId);
       if (again) {
         if (again.moderation_status === "block") {
-          throw new ApiError(400, MSG_BLOCKED_COPY, "MESSAGE_BLOCKED");
+          throw new ApiError(400, blockedCopy(again.moderation_reason), "MESSAGE_BLOCKED");
         }
         return { message: toPublicMessage(again), warning: again.moderation_status === "warn" };
       }
@@ -216,7 +238,7 @@ export function sendOrderMessage(
   touchConversation(convo.id, now);
 
   if (verdict.decision === "block") {
-    throw new ApiError(400, MSG_BLOCKED_COPY, "MESSAGE_BLOCKED");
+    throw new ApiError(400, blockedCopy(verdict.reason), "MESSAGE_BLOCKED");
   }
 
   const other = otherPartyId(order, user.id);

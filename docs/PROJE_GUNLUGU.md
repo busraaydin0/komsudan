@@ -6,6 +6,80 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-23 – Alım ve teslimde kapıya yol tarifi
+- Hizmet veren kapı adresini yalnız mesajdan görüyordu; uygulama içi yol yoktu.
+- Alım ve teslimde **Yol tarifi** konum ister, haritada rotayı ve adımları gösterir. Kapı noktası yalnız o siparişin verenine açılır.
+- Test: kabulden sonra veren kapı noktasını görür; manevra Türkçe yazılır.
+
+## 2026-12-23 – İzinler uygulamanın başında
+- Konum, bildirim ve kamera izni girişin sonunda isteniyordu; harita açılınca tekrar sorulabiliyordu.
+- Uygulama açılınca ilk ekran izinlerdir. Sonra telefon girişi gelir. Şimdi değil ile geçilir, Hesap’tan yeniden açılır.
+
+## 2026-12-23 – Hakaret türevleri de engellenir
+- Filtre yalnız düz yazımı yakalıyordu; harfi düşmüş hakaret geçiyordu.
+- Mesajda kök, eksik harf, ek ve aralıklı yazım engellenir. Normal sipariş cümlesi geçer.
+- Test: düşmüş harfli yazım block, gömlek ve saat allow.
+
+## 2026-12-23 – Açık ve koyu renk
+- Görünüm yalnız açık renkteydi.
+- Hesap → Ayarlar → **Renk**: Açık / Koyu. Seçim bu telefonda kalır.
+- Test: varsayılan açık, koyu yazılınca koyu kalır.
+
+## 2026-12-23 – Sesler Hesap ayarından kapanır
+- Ses anahtarı küçük kutuydu; kapatınca telefon bildirimi yine ses çıkarabiliyordu.
+- Hesap → Ayarlar’da **Sesler** Açık / Kapalı. Kapalıyken tıklama, zil ve sistem bildirimi susar.
+- Test: tercih kapalı yazılınca kapalı kalır.
+
+## 2026-12-23 – Uygulama içi ses yumuşak baloncuk
+- Mekanik tık beğenilmedi.
+- Düğme ve klavye kısa, inen baloncuk sesi verir. Bildirim iki vuruşlu zil olarak kalır.
+- Test: baloncuk kısa ve perdesi iner; zil daha uzun.
+
+## 2026-12-23 – Uygulama sesi ile bildirim zili ayrı
+- Tıklama ve bildirim ikisi de kısa bip gibi duyuluyordu.
+- Uygulama içi dokunuş ve klavye mekanik tık. Bildirim iki vuruşlu zil.
+- Test: tık süresi kısa, zil birden fazla nota ve yarım saniyeden uzun.
+
+## 2026-12-23 – Telefonda ses duyulsun
+- Telefonda tıklama ve bildirim sessizdi. Ses bağlamı ilk dokunuşta açılmıyordu; tık da hoparlörde çok kısık ve alçaktı.
+- İlk dokunuşta sessiz tampon çalınır. Tık ve çan yükseltildi; tık telefonun duyacağı perdede.
+- iPhone sessiz anahtarı açıksa tarayıcı sesi yine kısılır.
+
+## 2026-12-23 – Bildirim sesi tıklamadan ayrı
+- Bildirim ile düğme sesi birbirine yakındı; hangisinin çaldığı anlaşılmıyordu.
+- Tıklama kısa alçak tık. Bildirim yükselen üç notalı çan. Klavye tıklamadan da kısa kalır.
+- Test: bildirim süresi ve perdesi tıklamadan ayrı.
+
+## 2026-12-23 – Bildirim ve tuş sesi
+- Sipariş bildirimi sessiz geliyordu; düğme ve klavyede dokunuş sesi yoktu.
+- Bildirim iki ton çalar, telefon titrer. Düğme kısa tık, yazı alanı daha ince tuş sesi verir. Hesap > Ayarlar’dan kapatılır.
+- Test: ses tercihi varsayılan açık, kapatınca kapalı kalır.
+
+## 2026-12-23 – Telefon bildirimi yukarıdan gelsin
+- Sipariş olayları yalnız uygulama içi kartta kalıyordu; `npm run dev` iken service worker da kaydolmuyordu.
+- Web Push: izin verilince abonelik yazılır, yeni sipariş / yıkama / hazır vb. telefonda sistem bildirimi olur. Migration `0014`.
+- iPhone’da bildirim için site Ana Ekrana eklenmeli. Test: abonelik yazılır ve silinir.
+
+## 2026-12-22 – Haritada konumuma ortala
+- Harita Çukurambar merkezinde açılıyordu; kullanıcı kendi noktasına dönemiyordu.
+- **Konumum** taze konumu alır, işaretçiyi oraya koyar ve haritayı ortalar. İzin yoksa Türkçe neden yazılır.
+- Test: `isInsidePilotBounds`.
+
+## 2026-12-19 – Onboarding: yalnız seçili pakete fiyat
+- Üç paket baştan açıktı; yıkama+katlama sunmayan da o kutuya fiyat yazmak zorundaydı.
+- Paketler kapalı başlar. Fiyat yalnız seçili kutuda zorunlu. Devam aynı kuralı kullanır.
+- Test: `selectedOfferPriceIssue`.
+
+## 2026-12-19 – Harita sapı aşağı kayınca sheet iner
+- Paket/ödeme ekranında sap yalnız liste için çalışıyordu; aşağı çekince panel yerinde kalıyordu.
+- Sap parmağı takip eder: aşağı orta/alçak, yukarı açık. Kısa dokunuş aç/kapa.
+- Test: `sheetSnap.test.ts`.
+
+## 2026-12-19 – Prompt 0: README demo senaryosu
+- Jüri turu README’de gerçek akışla uyuşmuyordu: Elif kabulden sonra hemen yıkamaya geçemiyor; hazır siparişte teslim fotoğrafı şart; askı veren Yönetim listesinde kalıyor.
+- Demo 08:00–17:00, `demo:reset` sunumdan hemen önce, `WALLET_PENDING_WAIT_MS` saniye. Kod yok.
+- Sonraki: Prompt 1 (fiyat tek kaynak). Onay beklenir.
+
 ## 2026-12-18 – Güncel arayüz main’e alınıyor
 - Taze klon `main` açtığı için PR #12 squash edilmeden birleştirilir. Sonrası: `git clone` → `.env` → `npm ci` → `npm run demo:reset` → `npm run dev`.
 - `stash@{0}` içindeki alınmamış animasyon parçaları bu makinede yok.

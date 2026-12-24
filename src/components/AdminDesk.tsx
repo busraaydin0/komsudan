@@ -17,6 +17,9 @@ import {
 import { istanbulYearMonth } from "@/lib/capacity/istanbul";
 import { monthLabel } from "@/lib/laundry/orderMonthGroup";
 import { tl } from "@/lib/pricing";
+import { ProviderReportsPanel } from "@/components/ProviderReportsPanel";
+import { SupportInbox } from "@/components/SupportInbox";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 
 function pct(n: number) {
   return `%${Math.round(n * 100)}`;
@@ -40,7 +43,7 @@ function dateTr(iso: string | null) {
   });
 }
 
-export function AdminDesk() {
+export function AdminDesk({ superAdmin = false }: { superAdmin?: boolean }) {
   const [month, setMonth] = useState(istanbulYearMonth);
   const [providers, setProviders] = useState<AdminProviderItem[]>([]);
   const [kpi, setKpi] = useState<AdminKpi | null>(null);
@@ -48,8 +51,10 @@ export function AdminDesk() {
   const [profile, setProfile] = useState<AdminMonthlyProfile | null>(null);
   const [reason, setReason] = useState("");
   const [err, setErr] = useState("");
+  const [actionErr, setActionErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
   const profileRef = useRef<HTMLElement | null>(null);
 
   const reload = useCallback(async () => {
@@ -74,6 +79,7 @@ export function AdminDesk() {
     setProfile(null);
     setReason("");
     setErr("");
+    setActionErr("");
   }
 
   useEffect(() => {
@@ -98,21 +104,29 @@ export function AdminDesk() {
   async function toggleSuspend(item: AdminProviderItem) {
     const why = reason.trim();
     if (!why) {
-      setErr("Askıya alma / açma için neden yaz.");
+      setActionErr(item.suspended ? "Askıyı kaldırmak için neden yaz." : "Askıya almak için neden yaz.");
       return;
     }
-    const question = item.suspended
-      ? `${item.name} için askı kaldırılsın mı? Yeniden haritada görünür.`
-      : `${item.name} askıya alınsın mı? Haritadan düşer, açık işleri sürer.`;
-    if (!window.confirm(question)) return;
+    setActionErr("");
+    const ok = await confirm(
+      item.suspended
+        ? { title: "Askı kaldırılsın mı?", body: `${item.name} yeniden haritada görünür.`, confirmLabel: "Askıyı kaldır" }
+        : {
+            title: "Askıya alınsın mı?",
+            body: `${item.name} haritadan düşer; açık işleri sürer.`,
+            confirmLabel: "Askıya al",
+            tone: "danger",
+          },
+    );
+    if (!ok) return;
     setBusy(true);
     try {
       await postAdminSuspend(item.id, { suspended: !item.suspended, reason: why });
       setReason("");
-      setErr("");
+      setActionErr("");
       await reload();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "İşlem yapılamadı.");
+      setActionErr(e instanceof Error ? e.message : "İşlem yapılamadı.");
     } finally {
       setBusy(false);
     }
@@ -129,7 +143,7 @@ export function AdminDesk() {
             <span className="h-1.5 w-1.5 rounded-full bg-[var(--teal)]" />
             Yönetim
           </p>
-          <p className="text-xs text-[var(--muted)]">Hizmet admini · Çukurambar pilotu</p>
+          <p className="text-xs text-[var(--muted)]">Yönetim paneli · Çukurambar pilotu</p>
         </div>
       </header>
 
@@ -164,7 +178,9 @@ export function AdminDesk() {
           </div>
         )}
 
-        <DecisionQueue onChanged={reload} />
+        <DecisionQueue onChanged={reload} superAdmin={superAdmin} />
+
+        <ProviderReportsPanel />
 
         <h2 className="k-rise mt-8 font-[family-name:var(--font-display)] text-xl">Hizmet verenler</h2>
         {!ready ? (
@@ -213,7 +229,11 @@ export function AdminDesk() {
                       chosen={chosen}
                       profile={shownProfile}
                       reason={reason}
-                      onReason={setReason}
+                      onReason={(v) => {
+                        setReason(v);
+                        if (v.trim()) setActionErr("");
+                      }}
+                      error={actionErr}
                       busy={busy}
                       onToggle={() => void toggleSuspend(chosen)}
                     />
@@ -226,7 +246,9 @@ export function AdminDesk() {
           </ul>
         )}
 
+        <SupportInbox />
       </main>
+      {confirmDialog}
     </div>
   );
 }
@@ -237,6 +259,7 @@ function ProviderProfileCard({
   profile,
   reason,
   onReason,
+  error,
   busy,
   onToggle,
 }: {
@@ -245,6 +268,7 @@ function ProviderProfileCard({
   profile: AdminMonthlyProfile;
   reason: string;
   onReason: (v: string) => void;
+  error: string;
   busy: boolean;
   onToggle: () => void;
 }) {
@@ -267,7 +291,7 @@ function ProviderProfileCard({
         <Stat label="Geç teslim" value={profile.delayed} />
         <Stat label="Geç acil teslim" value={profile.delayedExpress} />
         <Stat
-          label="Puan"
+          label="Bu ayın puanı"
           value={profile.averageRating ? profile.averageRating.toLocaleString("tr-TR") : "—"}
         />
         <Stat label="İtiraz" value={profile.disputeCount} />
@@ -293,6 +317,11 @@ function ProviderProfileCard({
       >
         {chosen.suspended ? "Askıyı kaldır" : "Askıya al"}
       </button>
+      {error ? (
+        <p role="alert" className="mt-2 text-sm text-[var(--clay)]">
+          {error}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -303,20 +332,26 @@ const OPENER_LABEL: Record<string, string> = {
   admin: "Yönetim",
 };
 
-function DecisionQueue({ onChanged }: { onChanged: () => Promise<void> }) {
+function DecisionQueue({ onChanged, superAdmin }: { onChanged: () => Promise<void>; superAdmin: boolean }) {
   const [queue, setQueue] = useState<AdminDecisionQueue | null | undefined>(undefined);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
 
   const load = useCallback(async () => {
+    // Y-N11: hizmet admini kuyruğu hiç istemez (403 konsol hatası yok).
+    if (!superAdmin) {
+      setQueue(null);
+      return;
+    }
     try {
       setQueue(await fetchAdminDecisionQueue());
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Karar kuyruğu alınamadı.");
       setQueue({ overrides: [], disputes: [] });
     }
-  }, []);
+  }, [superAdmin]);
 
   useEffect(() => {
     void load();
@@ -356,7 +391,8 @@ function DecisionQueue({ onChanged }: { onChanged: () => Promise<void> }) {
       <h2 className="font-[family-name:var(--font-display)] text-xl">Kodsuz teslim talepleri</h2>
       {queue === null ? (
         <p className="mt-2 rounded-2xl bg-[var(--card)] px-4 py-3 text-sm text-[var(--muted)] ring-1 ring-[var(--line)]">
-          Yalnız süper admin onaylar. Kodsuz teslim ve itiraz kararları süper admin hesabından verilir.
+          Kodsuz teslim ve itiraz kararlarını yalnız süper admin verir. Bu hesap hizmet admini; kararlar için süper
+          admin hesabıyla giriş yap.
         </p>
       ) : (
         <>
@@ -439,8 +475,13 @@ function DecisionQueue({ onChanged }: { onChanged: () => Promise<void> }) {
                         type="button"
                         disabled={busyId === d.id}
                         onClick={() =>
-                          window.confirm("Hizmet veren haklı: kodsuz teslim onaylanıp sipariş tamamlansın mı?") &&
-                          void run(d.id, () => patchAdminDisputeDecision(d.id, "provider"), "İtiraz kapandı; teslim onaylandı.")
+                          void confirm({
+                            title: "Hizmet veren haklı mı?",
+                            body: "Kodsuz teslim onaylanır, sipariş tamamlanır ve kazanç serbest kalır.",
+                            confirmLabel: "Veren haklı",
+                          }).then((ok) => {
+                            if (ok) void run(d.id, () => patchAdminDisputeDecision(d.id, "provider"), "İtiraz kapandı; teslim onaylandı.");
+                          })
                         }
                         className="k-press rounded-2xl bg-[var(--teal)] py-2.5 text-xs text-white disabled:opacity-50"
                       >
@@ -450,8 +491,19 @@ function DecisionQueue({ onChanged }: { onChanged: () => Promise<void> }) {
                         type="button"
                         disabled={busyId === d.id}
                         onClick={() =>
-                          window.confirm("Müşteri haklı: sipariş kodlu teslime dönsün mü?") &&
-                          void run(d.id, () => patchAdminDisputeDecision(d.id, "customer"), "İtiraz kapandı; sipariş kodlu teslime döndü.")
+                          void confirm({
+                            title: "Müşteri haklı mı?",
+                            body: "Sipariş kodlu teslime döner; hizmet veren teslim kodunu müşteriden almalı.",
+                            confirmLabel: "Müşteri haklı",
+                          }).then((ok) => {
+                            if (ok) {
+                              void run(
+                                d.id,
+                                () => patchAdminDisputeDecision(d.id, "customer"),
+                                "İtiraz kapandı; sipariş kodlu teslime döndü.",
+                              );
+                            }
+                          })
                         }
                         className="k-press rounded-2xl py-2.5 text-xs ring-1 ring-[var(--line)] disabled:opacity-50"
                       >
@@ -463,8 +515,13 @@ function DecisionQueue({ onChanged }: { onChanged: () => Promise<void> }) {
                       type="button"
                       disabled={busyId === d.id}
                       onClick={() =>
-                        window.confirm("İtiraz kapatılsın mı? Bekletilen ödeme serbest kalır.") &&
-                        void run(d.id, () => patchAdminDisputeDecision(d.id, "provider"), "İtiraz kapandı.")
+                        void confirm({
+                          title: "İtiraz kapatılsın mı?",
+                          body: "Bekletilen ödeme hizmet verene serbest kalır.",
+                          confirmLabel: "İtirazı kapat",
+                        }).then((ok) => {
+                          if (ok) void run(d.id, () => patchAdminDisputeDecision(d.id, "provider"), "İtiraz kapandı.");
+                        })
                       }
                       className="k-press mt-3 w-full rounded-2xl py-2.5 text-sm ring-1 ring-[var(--line)] disabled:opacity-50"
                     >
@@ -477,6 +534,7 @@ function DecisionQueue({ onChanged }: { onChanged: () => Promise<void> }) {
           )}
         </>
       )}
+      {confirmDialog}
     </section>
   );
 }

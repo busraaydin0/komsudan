@@ -12,6 +12,15 @@ Klasör adı `katla`, npm paketi `komsudan`. Kod İngilizce, arayüz Türkçe.
 
 Tutar ve sipariş durumu istemciden gelmez; sunucu hesaplar.
 
+## Docker ile hızlı başlangıç
+
+```bash
+cp .env.example .env   # JWT_SECRET doldur: openssl rand -hex 32
+docker compose up --build   # http://localhost:3000, demo verisi ilk açılışta yüklenir
+```
+
+Ayrıntı, telefonda uygulama gibi kullanım (PWA) ve teslim notları: [docs/TESLIM_VE_DOCKER.md](docs/TESLIM_VE_DOCKER.md).
+
 ## Kurulum
 
 Node 20+. `better-sqlite3` native derler: macOS’ta Xcode CLT; Linux’ta `python3`, `make`, `g++` (Debian: `build-essential`).
@@ -52,7 +61,7 @@ npm run build
 JWT_SECRET=<openssl rand -hex 32 çıktısı> npm start
 ```
 
-`NODE_ENV=production` iken `npm run demo:reset` çalışmaz; `JWT_SECRET` örnek (`change-me…`) değerdeyse süreç durur; demo admin (5321100099) ve seed passkey yazılmaz. OTP yanıtında `demoCode` yoktur (`OTP_ECHO=1` ile açılır). Katalog seed’i verenleri kurar; jüri siparişleri ve aylık KPI örnekleri eklenmez.
+`NODE_ENV=production` iken `npm run demo:reset` çalışmaz; `JWT_SECRET` örnek (`change-me…`) değerdeyse süreç durur; demo adminler (5321100099, 5321100098) ve seed passkey yazılmaz. OTP yanıtında `demoCode` yoktur (`OTP_ECHO=1` ile açılır). Katalog seed’i verenleri kurar; jüri siparişleri ve aylık KPI örnekleri eklenmez.
 
 ## Admin hesabı oluşturma
 
@@ -78,8 +87,11 @@ Git’te yok: `data/*.db`, `data/uploads/`, `.env`.
 
 Jüri / savunma için 8–10 dakikalık tur. **Production’da `demo:reset` yok.**
 
+Demo **08:00–17:00** arasında yapılmalı (acil = bugün alım). `demo:reset`’i sunumdan hemen önce çalıştır; seed’deki bekleyen sipariş 45 dk, acil sipariş 2 sa sonra cevapsız düşer.
+
 ```bash
-# .env: WALLET_PENDING_WAIT_MS=60  (bekleyen kazanç 60 sn)
+# .env: WALLET_PENDING_WAIT_MS=60
+# Değer saniyedir: 60 = 60 sn. 60000 yazılırsa bekleme 16 saat olur.
 npm run demo:reset
 npm run dev
 ```
@@ -92,7 +104,8 @@ Geliştirmede OTP yanıtında ve giriş ekranında `demoCode` görünür (5 dk).
 |-----|---------|------------|
 | Müşteri | `5321100090` | Harita, sipariş, cüzdan (~2500 ₺), örnek işler |
 | Hizmet veren (Elif) | `5321100001` | Hizmet masası, gelen işler |
-| Hizmet Admini | `5321100099` | **Yönetim** + Hesap, KPI, askı |
+| Hizmet Admini | `5321100099` | **Yönetim** + Hesap, KPI, askı, destek talepleri (yanıt/kapat) |
+| Süper Admin | `5321100098` | **Yönetim** + kodsuz teslim ve itiraz kararları (yalnız süper admin) |
 
 Kimlik + cihaz kilidi demo hesaplarda işaretli. İzin penceresinde “şimdilik geç”. Keşif yeniden sorulursa “hizmet almak” + Çukurambar.
 
@@ -105,9 +118,10 @@ Kimlik + cihaz kilidi demo hesaplarda işaretli. İzin penceresinde “şimdilik
 1. Müşteri `5321100090` — OTP’yi ekrandan yaz. Harita: Çukurambar iğneleri.
 2. **Acil teslim** aç; kota 0 olan verenler (Merve, Gülşen, Burak) listeden düşer, Elif (1 makine/gün) kalır. Karta bas → sipariş sheet (paket, boy, pencere, tutar).
 3. **Sipariş** sekmesi; **Hesap** → cüzdan. Demo’da geciken acil satırı **Acil iade** (+zam kısmı) görünür.
-4. Çıkış. Elif `5321100001` — **Hizmet**: kapasite kartında **Acil kontenjan (makine/gün)** (0…günlük makine). Kabul / yıkama / hazır. Hazır teslim kodu müşteride `5678`.
-5. Çıkış. Hizmet Admini `5321100099` — **Yönetim**: KPI, veren listesi, Elif “dikkat”, aylık profilde **Geciken acil**. Askıya al → listeden düşer; açınca döner. Harita/sipariş sekmesi yok.
-6. İsteğe bağlı: yeni sipariş → teslim → bekleyen kazanç `WALLET_PENDING_WAIT_MS` sonra bakiye.
+4. Çıkış. Elif `5321100001` — **Hizmet**: kapasite kartında **Acil kontenjan (makine/gün)** (0…günlük makine). Bekleyen siparişi **Kabul et**. Yıkanan siparişte (`demo-live-washing`) **Hazır**’a bas. Hazır siparişte (`demo-live-ready`) önce **Teslim fotoğrafı** yükle, sonra müşteri kodu `5678` ile teslim et. Kabul edilen sipariş yıkamaya geçmeden önce müşteri kapı özetini onaylar ve alım kodunu verir.
+5. Çıkış. Hizmet Admini `5321100099` — **Yönetim**: KPI, veren listesi, Elif “dikkat”, aylık profilde **Geciken acil**. Askıya al → müşteri haritasından düşer, Yönetim listesinde “askıda” etiketiyle kalır; açınca döner. Harita/sipariş sekmesi yok.
+6. Kodsuz teslim: Elif hazır siparişte teslim fotoğrafı + gerekçeyle “Kodsuz teslim bildir”e basar; müşteri 24 saat içinde itiraz edebilir. Çıkış → Süper Admin `5321100098` — **Yönetim › Kodsuz teslim talepleri / İtirazlar**: karar notu yazıp onayla veya reddet.
+7. İsteğe bağlı: yeni sipariş → teslim → bekleyen kazanç `WALLET_PENDING_WAIT_MS` saniye sonra bakiye (`60` = 60 sn). Sayfa kendini yenilemez; teslimden sonra yenile.
 
 ## Test komutları
 

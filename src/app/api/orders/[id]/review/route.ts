@@ -1,4 +1,4 @@
-import { fail } from "@/lib/http/response";
+import { fail, ok } from "@/lib/http/response";
 import { requireAuth } from "@/lib/auth/middleware";
 import { requireAccount } from "@/lib/auth/routeAccount";
 import { addReviewPhoto, assertPhotoBuffer, assertUploadSize, readFormData } from "@/lib/services/photoService";
@@ -50,7 +50,7 @@ export async function POST(req: Request, ctx: Ctx) {
       wouldRepeat: formRepeat(form),
     });
     for (const buf of buffers) addReviewPhoto(review.id, buf);
-    return Response.json({ review: reviewForOrder(id) }, { status: 201 });
+    return ok({ review: reviewForOrder(id) }, 201);
   } catch (e) {
     return fail(e);
   }
@@ -62,7 +62,7 @@ export async function GET(_req: Request, ctx: Ctx) {
     const { id } = await ctx.params;
     const review = reviewForOrder(id);
     if (!review) throw new ApiError(404, "Yorum bulunamadı.", "NOT_FOUND");
-    return Response.json({ review });
+    return ok({ review });
   } catch (e) {
     return fail(e);
   }

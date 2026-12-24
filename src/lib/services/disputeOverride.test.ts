@@ -14,7 +14,7 @@ import { applyOrderAction } from "./orderService";
 import { approvePickupSummary, HANDOFF_LOCKED_MESSAGE, verifyHandoffPin } from "./handoffService";
 import { confirmPickupAtDoor } from "./pickupConfirmService";
 import { adminResolveOverride, requestDeliveryOverride } from "./deliveryOverrideService";
-import { openDispute, resolveDispute } from "./disputeService";
+import { disputeStateForOrder, openDispute, resolveDispute } from "./disputeService";
 import { expireStaleRequests } from "./expireOrdersService";
 import { createReview } from "./reviewService";
 import { authorizePayment } from "./paymentService";
@@ -27,7 +27,7 @@ const MINI_PNG = Buffer.from(
 
 async function customer(phone: string) {
   const sent = requestOtp(phone);
-  return (await verifyOtp(phone, sent.demoCode!)).user;
+  return (await verifyOtp(phone, sent.demoCode!, true)).user;
 }
 
 function superAdmin(phone: string): AuthUser {
@@ -138,6 +138,17 @@ describe("itiraz (Prompt 12.1-2, Y7)", () => {
     resolveDispute(admin, d.id, "customer");
     expect(getOrderRow("ord-dp-1")!.status).toBe("ready");
     expect(getOrderRow("ord-dp-1")!.payment_status).toBe("authorized");
+
+    // Y-N1: karar iki tarafa da (kritik tür) bildirilir.
+    const resolvedFor = (uid: string) =>
+      db()
+        .prepare(`SELECT body FROM notifications WHERE user_id = ? AND order_id = ? AND type = 'dispute_resolved'`)
+        .all(uid, "ord-dp-1") as { body: string }[];
+    expect(resolvedFor(user.id)).toHaveLength(1);
+    expect(resolvedFor(user.id)[0].body).toContain("haklı buldu");
+    expect(resolvedFor("elif")).toHaveLength(1);
+    // Y-N4: müşteri kazandıktan sonra hazır siparişte yeni itiraz açılmaz.
+    expect(disputeStateForOrder(getOrderRow("ord-dp-1")!).canOpen).toBe(false);
   });
 
   it("süresi dolmuş kodsuz teslimde ve iptal edilmiş siparişte itiraz açılamaz", async () => {

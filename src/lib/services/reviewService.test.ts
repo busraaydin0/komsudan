@@ -82,7 +82,7 @@ function seedOrder(id: string, userId: string, status: string, providerId = "eli
 
 async function customer(phone: string) {
   const sent = requestOtp(phone);
-  return (await verifyOtp(phone, sent.demoCode!)).user;
+  return (await verifyOtp(phone, sent.demoCode!, true)).user;
 }
 
 describe("yorum kırılımı", () => {
@@ -173,5 +173,14 @@ describe("yorum yazma kuralları", () => {
       createReview(user, "ord-rev-open", { rating: 3, body: "Bitmeyen siparişe yorum yok." }),
     ).toThrow(ApiError);
   });
-});
 
+  it("yalnız yıldız geçerli; kısa metin anlamlı uzunlukta olmalı (D14)", async () => {
+    const user = await customer("5550000302");
+    seedOrder("ord-rev-star", user.id, "completed");
+    seedOrder("ord-rev-short", user.id, "completed");
+    const starOnly = createReview(user, "ord-rev-star", { rating: 4, body: "" });
+    expect(starOnly.rating).toBe(4);
+    expect(starOnly.body).toBe("");
+    expect(() => createReview(user, "ord-rev-short", { rating: 5, body: "iyi" })).toThrow(ApiError);
+  });
+});

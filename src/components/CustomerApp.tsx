@@ -4,10 +4,17 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PILOT_AREA } from "@/lib/laundry/pilot";
 import { kmBetween } from "@/lib/geo";
-import { isInsecureGeoContext, LOCATION_COPY, rankByDistance } from "@/lib/geo/locationOrigin";
+import { isInsecureGeoContext, LOCATION_COPY, locationFeedback, rankByDistance } from "@/lib/geo/locationOrigin";
 import { machineUnitsFor, type LaundrySize, type OrderAddonLine } from "@/lib/laundryModel";
 import { isoDateInIstanbul } from "@/lib/capacity/istanbul";
-import { postOrder, fetchWallet, isInsufficientBalance, useCatalog, useOrders } from "@/lib/api";
+import {
+  postOrder,
+  fetchWallet,
+  isInsufficientBalance,
+  useCatalog,
+  useNotifications,
+  useOrders,
+} from "@/lib/api";
 import {
   canListForExpress,
   expressBlockReason,
@@ -18,14 +25,16 @@ import {
   quoteForProvider,
   welcomeHeadline,
 } from "@/lib/laundry/customerUi";
-import { readLocationIfGranted, subscribeLocation } from "@/lib/permissions";
+import { acquireLocation, readLocationIfGranted, subscribeLocation } from "@/lib/permissions";
 import { pickTrackedOrderId, sortOrdersForChips } from "@/lib/orders/pickTrackedOrder";
+import { sheetSnapAfterDrag, type SheetSnap } from "@/lib/laundry/sheetSnap";
 import { statusMeta } from "@/lib/status";
 import { KomsudanLogo } from "@/components/KomsudanLogo";
 import { CustomerNearbyList } from "@/components/laundry/customer/CustomerNearbyList";
 import { CustomerProviderSheet } from "@/components/laundry/customer/CustomerProviderSheet";
 import { CustomerCheckoutSheet } from "@/components/laundry/customer/CustomerCheckoutSheet";
 import { CustomerOrderTrack } from "@/components/laundry/customer/CustomerOrderTrack";
+import { deliveryWindowStillOpen, pickupWindowStillOpen } from "@/components/AppointmentCalendar";
 import type { LngLat, MapMode, AppointmentWindow, Order, PackageId } from "@/lib/types";
 
 const MapCanvas = dynamic(() => import("./MapCanvas").then((m) => m.MapCanvas), {
@@ -78,17 +87,38 @@ export function CustomerApp({
 }: Props) {
   const { providers, ready, err: catalogErr, reload: reloadCatalog } = useCatalog();
   const { orders, reload: reloadOrders } = useOrders();
+  // D7: kabul/red bildirimi gelince sipariş kartı 12 sn'lik poll'u beklemeden tazelenir.
+  const { notifications } = useNotifications();
+  const newestNotice = notifications[0] ? `${notifications[0].id}:${notifications[0].createdAt}` : "";
+  useEffect(() => {
+    if (newestNotice) void reloadOrders();
+  }, [newestNotice, reloadOrders]);
   const myOrders = useMemo(
     () => orders.filter((o) => !viewerId || o.customerId === viewerId),
     [orders, viewerId],
   );
   const [mode, setMode] = useState<MapMode>("3d");
   const [user, setUser] = useState<LngLat | null>(null);
+  const [meLoc, setMeLoc] = useState<LngLat | null>(null);
+  const [locateTick, setLocateTick] = useState(0);
+  const [locateBusy, setLocateBusy] = useState(false);
+  const [locateNote, setLocateNote] = useState("");
   const [far, setFar] = useState(false);
   const [insecureGeo, setInsecureGeo] = useState(false);
   const [hello, setHello] = useState(true);
+  // Karşılama kartı cihaz başına bir kez (D1): görüldüyse açılışta gösterme, kapanınca işaretle.
+  useEffect(() => {
+    if (localStorage.getItem("komsu_hello_seen") === "1") setHello(false);
+  }, []);
+  useEffect(() => {
+    if (!hello) localStorage.setItem("komsu_hello_seen", "1");
+  }, [hello]);
   const [sheet, setSheet] = useState<Sheet>("list");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
   const [pkg, setPkg] = useState<PackageId>("tam");
   const [size, setSize] = useState<LaundrySize>("orta");
   const [addons, setAddons] = useState<OrderAddonLine[]>([]);
@@ -96,10 +126,13 @@ export function CustomerApp({
   const [delivery, setDelivery] = useState<AppointmentWindow | null>(null);
   const [scheduleStep, setScheduleStep] = useState<"pickup" | "delivery">("pickup");
   const [note, setNote] = useState("");
+  const [address, setAddress] = useState("");
+  /** O7: reddeden/düşen hizmet veren "başka hizmet veren seç" listesinde gösterilmez. */
+  const [avoidProviderId, setAvoidProviderId] = useState<string | null>(null);
   const [dryerOnly, setDryerOnly] = useState(false);
   const [expressWanted, setExpressWanted] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [listTall, setListTall] = useState(false);
+  const [sheetSnap, setSheetSnap] = useState<SheetSnap>("mid");
   const [sheetDragH, setSheetDragH] = useState<number | null>(null);
   const listDrag = useRef<{ y: number; h: number } | null>(null);
   const [err, setErr] = useState("");
@@ -107,6 +140,8 @@ export function CustomerApp({
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
   /** Yeni verilen / bildirimden açılan sipariş: poll'da varsayılana yenilmez (03-K3). */
   const pendingFocus = useRef<string | null>(null);
+  /** O7: "Başka hizmet veren seç" → önceki alım/teslim penceresi, yeni verende de açıksa korunur. */
+  const carryWindows = useRef<{ pickup: AppointmentWindow; delivery: AppointmentWindow | null } | null>(null);
 
   const home = useMemo(
     () => (homeLat != null && homeLng != null ? { lat: homeLat, lng: homeLng } : null),
@@ -118,16 +153,17 @@ export function CustomerApp({
     const filtered = providers
       .filter((p) => (dryerOnly ? p.hasDryer : true))
       .filter((p) => (expressWanted ? canListForExpress(p, units) : true))
-      .filter((p) => !viewerId || p.id !== viewerId);
+      .filter((p) => !viewerId || p.id !== viewerId)
+      .filter((p) => p.id !== avoidProviderId);
     return rankByDistance(filtered, origin).map(({ item, km }) => ({ p: item, km }));
-  }, [origin, dryerOnly, expressWanted, providers, units, viewerId]);
+  }, [origin, dryerOnly, expressWanted, providers, units, viewerId, avoidProviderId]);
   const available = ranked.filter(({ p }) => p.capacity?.configured && p.capacity.weekTone !== "full").length;
 
   // Açık kart filtreden bağımsız: "Kurutucu var" / acil filtresi sheet'i boşaltmaz (03-O7).
   const selected = selectedId && selectedId !== viewerId ? providers.find((p) => p.id === selectedId) : undefined;
   const active = myOrders.find((o) => o.id === activeId) ?? myOrders[0];
   const chipOrders = useMemo(() => sortOrdersForChips(myOrders), [myOrders]);
-  const filtersActive = dryerOnly || expressWanted;
+  const filtersActive = dryerOnly || expressWanted || Boolean(avoidProviderId);
   const pickupDate = pickup?.date ?? isoDateInIstanbul(new Date());
   const express = Boolean(expressWanted && selected?.express);
   const quote = quoteForProvider(selected, {
@@ -139,11 +175,67 @@ export function CustomerApp({
   });
   const expressBlock = selected ? expressBlockReason(selected, units) : null;
 
+  // Y1: bakiye Hesap'ta yüklenip haritaya dönülünce, sekme/pencere odağı gelince de tazelenir.
   useEffect(() => {
-    void fetchWallet(quote.total)
-      .then((data) => setWalletBalance(data.wallet.balance))
-      .catch(() => setWalletBalance(null));
-  }, [quote.total, sheet, placing]);
+    if (!mapActive) return;
+    let alive = true;
+    const pull = () =>
+      void fetchWallet(quote.total)
+        .then((data) => {
+          if (alive) setWalletBalance(data.wallet.balance);
+        })
+        .catch(() => {
+          if (alive) setWalletBalance(null);
+        });
+    pull();
+    const onVisible = () => {
+      if (!document.hidden) pull();
+    };
+    window.addEventListener("focus", pull);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      alive = false;
+      window.removeEventListener("focus", pull);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [quote.total, sheet, placing, mapActive]);
+
+  // Y10: kapı adresi son siparişten önerilir (müşteri değiştirebilir).
+  const lastAddress = myOrders.find((o) => o.doorAddress)?.doorAddress ?? "";
+  useEffect(() => {
+    if (lastAddress) setAddress((cur) => cur || lastAddress);
+  }, [lastAddress]);
+
+  // D15: tarayıcı geri tuşu açık sheet'i kapatır (önce checkout → paket, sonra liste).
+  const sheetHistory = useRef(false);
+  const mapActiveRef = useRef(mapActive);
+  useEffect(() => {
+    mapActiveRef.current = mapActive;
+  }, [mapActive]);
+  useEffect(() => {
+    const inSheet = pane === "map" && (sheet === "provider" || sheet === "checkout");
+    if (inSheet && !sheetHistory.current) {
+      window.history.pushState({ kSheet: true }, "", window.location.href);
+      sheetHistory.current = true;
+    } else if (!inSheet && sheetHistory.current) {
+      sheetHistory.current = false;
+      if ((window.history.state as { kSheet?: boolean } | null)?.kSheet) window.history.back();
+    }
+  }, [sheet, pane]);
+  useEffect(() => {
+    function onPop() {
+      if (!sheetHistory.current || !mapActiveRef.current) return;
+      sheetHistory.current = false;
+      setErr("");
+      setSheet((cur) => {
+        if (cur === "checkout") return "provider";
+        setSelectedId(null);
+        return "list";
+      });
+    }
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   useEffect(() => {
     function apply(loc: LngLat | null) {
@@ -153,6 +245,7 @@ export function CustomerApp({
       }
       const dist = kmBetween(loc, PILOT_AREA.center);
       setFar(dist > PILOT_AREA.radiusKm);
+      setMeLoc(loc);
       setUser(dist > PILOT_AREA.radiusKm ? PILOT_AREA.center : loc);
     }
 
@@ -169,6 +262,7 @@ export function CustomerApp({
     if (pane === "map") {
       setSheet("list");
       setSelectedId(null);
+      setSheetSnap("mid");
     }
   }, [pane]);
 
@@ -176,7 +270,7 @@ export function CustomerApp({
     if (homeTick === 0) return;
     setSheet("list");
     setSelectedId(null);
-    setListTall(false);
+    setSheetSnap("mid");
     setHello(false);
   }, [homeTick]);
 
@@ -202,24 +296,56 @@ export function CustomerApp({
       setPickup(null);
       setDelivery(null);
       setScheduleStep("pickup");
+      const carry = carryWindows.current;
+      if (carry && carry.pickup.date >= isoDateInIstanbul(new Date())) {
+        const providerId = selected.id;
+        const nextPkg = selected.packages.some((x) => x.id === pkg) ? pkg : (selected.packages[0]?.id ?? "tam");
+        void (async () => {
+          const pickupOk = await pickupWindowStillOpen(providerId, carry.pickup, { units, express: false });
+          if (!pickupOk || selectedIdRef.current !== providerId) return;
+          setPickup(carry.pickup);
+          setScheduleStep("delivery");
+          if (!carry.delivery) return;
+          const deliveryOk = await deliveryWindowStillOpen(
+            providerId,
+            { pickup: carry.pickup, packageId: nextPkg, size, addons, express: false },
+            carry.delivery,
+          );
+          if (deliveryOk && selectedIdRef.current === providerId) setDelivery(carry.delivery);
+        })();
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
+
+  /** D6: boy/ek değişince teslim seçimi, hâlâ açıksa korunur. */
+  function recheckDelivery(nextSize: LaundrySize, nextAddons: OrderAddonLine[]) {
+    if (!selected || !pickup || !delivery) return;
+    const keep = delivery;
+    void deliveryWindowStillOpen(
+      selected.id,
+      { pickup, packageId: pkg, size: nextSize, addons: nextAddons, express },
+      keep,
+    ).then((open) => {
+      if (!open) setDelivery((cur) => (cur === keep ? null : cur));
+    });
+  }
 
   function openProvider(id: string) {
     setErr("");
     setSelectedId(id);
     setSheet("provider");
+    setSheetSnap("tall");
     setHello(false);
   }
 
   function onListScroll(e: React.UIEvent<HTMLDivElement>) {
-    if (pane !== "map" || sheet !== "list") return;
-    if (!listTall && e.currentTarget.scrollTop > 8) setListTall(true);
+    if (pane !== "map") return;
+    if (sheetSnap !== "tall" && e.currentTarget.scrollTop > 8) setSheetSnap("tall");
   }
 
   function sheetPeekPx() {
-    return 48;
+    return 72;
   }
 
   function sheetMaxPx() {
@@ -229,9 +355,11 @@ export function CustomerApp({
   }
 
   function onSheetPointerDown(e: React.PointerEvent<HTMLButtonElement>) {
-    if (pane !== "map" || sheet !== "list") return;
+    if (pane !== "map") return;
     const section = e.currentTarget.closest("section");
-    const h = section?.getBoundingClientRect().height ?? (listTall ? sheetMaxPx() : window.innerHeight * 0.38);
+    const fallback =
+      sheetSnap === "tall" ? sheetMaxPx() : sheetSnap === "mid" ? window.innerHeight * 0.38 : sheetPeekPx();
+    const h = section?.getBoundingClientRect().height ?? fallback;
     listDrag.current = { y: e.clientY, h };
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -251,12 +379,7 @@ export function CustomerApp({
     const dy = listDrag.current.y - e.clientY;
     listDrag.current = null;
     setSheetDragH(null);
-    if (Math.abs(dy) < 12) {
-      setListTall((open) => !open);
-      return;
-    }
-    if (dy > 12) setListTall(true);
-    else setListTall(false);
+    setSheetSnap((current) => sheetSnapAfterDrag(current, dy));
   }
 
   function onSheetPointerCancel() {
@@ -264,13 +387,37 @@ export function CustomerApp({
     setSheetDragH(null);
   }
 
+  async function centerOnMe() {
+    setLocateBusy(true);
+    setLocateNote(locationFeedback("loading").message);
+    try {
+      const result = await acquireLocation();
+      if (result.status !== "ok") {
+        setLocateNote(locationFeedback(result.status).message);
+        return;
+      }
+      const dist = kmBetween(result.loc, PILOT_AREA.center);
+      setMeLoc(result.loc);
+      setFar(dist > PILOT_AREA.radiusKm);
+      setUser(dist > PILOT_AREA.radiusKm ? PILOT_AREA.center : result.loc);
+      setLocateTick((n) => n + 1);
+      setLocateNote(dist > PILOT_AREA.radiusKm ? locationFeedback("outside-pilot").message : "");
+    } finally {
+      setLocateBusy(false);
+    }
+  }
+
   function pickOther(order: Order) {
+    // O7: paket/boy/ekler ve (yeni verende hâlâ açıksa) alım/teslim penceresi korunur; reddeden listede çıkmaz.
+    carryWindows.current = order.pickup ? { pickup: order.pickup, delivery: order.delivery ?? null } : null;
     setPkg(order.packageId);
-    setSize(order.size);
+    setSize(order.confirmedSize ?? order.size);
     setAddons(order.addons);
     setExpressWanted(false);
+    setAvoidProviderId(order.providerId);
     setSelectedId(null);
     setSheet("list");
+    setSheetSnap("tall");
     setErr("");
     onBackToMap?.();
   }
@@ -299,6 +446,7 @@ export function CustomerApp({
           pickup,
           delivery,
           express,
+          address,
         }),
       );
       await Promise.all([reloadOrders(), reloadCatalog()]);
@@ -306,6 +454,10 @@ export function CustomerApp({
       pendingFocus.current = order.id;
       setActiveId(order.id);
       setNote("");
+      // Y2: checkout'taki acil anahtarı harita filtresini de açıyordu; sipariş sonrası liste filtresiz döner.
+      setExpressWanted(false);
+      setAvoidProviderId(null);
+      carryWindows.current = null;
       setSheet("track");
       onPlacedOrder?.();
     } catch (e) {
@@ -326,7 +478,9 @@ export function CustomerApp({
       <MapCanvas
         mode={mode}
         selectedId={selectedId}
-        user={user}
+        user={meLoc ?? user}
+        locateAt={meLoc}
+        locateTick={locateTick}
         meAvatar={meAvatar}
         providers={ranked.map(({ p }) => p)}
         visible={mapActive}
@@ -335,13 +489,14 @@ export function CustomerApp({
       <div className="k-map-vignette pointer-events-none absolute inset-x-0 top-0 bottom-[var(--tabbar)] z-[1]" />
 
       <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between px-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-4">
+        <div className="flex flex-col items-start">
         <button
           type="button"
           aria-label="Ana sayfa"
           onClick={() => {
             setSheet("list");
             setSelectedId(null);
-            setListTall(false);
+            setSheetSnap("mid");
             setHello(false);
             onBackToMap?.();
           }}
@@ -350,6 +505,64 @@ export function CustomerApp({
           <KomsudanLogo size="md" />
           <p className="mt-1 text-[11px] text-[var(--muted)]">{PILOT_AREA.label}</p>
         </button>
+        {pane === "map" && sheet === "list" && sheetSnap !== "tall" && (
+        <div className="pointer-events-none mt-2">
+        <div className="k-rise pointer-events-auto flex flex-wrap gap-1.5" style={{ animationDelay: "90ms" }}>
+          <button
+            type="button"
+            onClick={() => setDryerOnly((v) => !v)}
+            className={`k-chip rounded-full px-3 py-1.5 text-xs ring-1 backdrop-blur ${
+              dryerOnly
+                ? "bg-[var(--teal)] text-white ring-[var(--teal)]"
+                : "k-glass ring-[var(--line)]"
+            }`}
+          >
+            Kurutucu var
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setExpressWanted((v) => !v);
+              setErr("");
+              setPickup(null);
+              setDelivery(null);
+              setScheduleStep("pickup");
+            }}
+            className={`k-chip rounded-full px-3 py-1.5 text-xs ring-1 backdrop-blur ${
+              expressWanted
+                ? "bg-[var(--teal)] text-white ring-[var(--teal)]"
+                : "k-glass ring-[var(--line)]"
+            }`}
+          >
+            Acil teslim
+          </button>
+          <button
+            type="button"
+            disabled={locateBusy}
+            onClick={() => void centerOnMe()}
+            className="k-chip k-glass rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)] backdrop-blur disabled:opacity-60"
+          >
+            {locateBusy ? "Konum alınıyor…" : "Konumum"}
+          </button>
+        </div>
+        {locateNote && (
+          <p className="k-glass k-rise pointer-events-auto mt-2 max-w-[16rem] rounded-xl px-3 py-2 text-xs text-[var(--muted)] ring-1 ring-[var(--line)]">
+            {locateNote}
+          </p>
+        )}
+        {far && (
+          <p className="k-glass k-rise pointer-events-auto mt-2 max-w-[16rem] rounded-xl px-3 py-2 text-xs text-[var(--muted)] ring-1 ring-[var(--line)]">
+            {LOCATION_COPY["outside-pilot"]}
+          </p>
+        )}
+        {insecureGeo && !far && (
+          <p className="k-glass k-rise pointer-events-auto mt-2 max-w-[16rem] rounded-xl px-3 py-2 text-xs text-[var(--muted)] ring-1 ring-[var(--line)]">
+            {LOCATION_COPY.insecure}
+          </p>
+        )}
+      </div>
+      )}
+        </div>
         <div className="k-rise pointer-events-auto mr-12 flex items-center gap-2" style={{ animationDelay: "60ms" }}>
           <div
             className="k-glass relative grid grid-cols-2 rounded-full p-1 ring-1 ring-[var(--line)]"
@@ -380,51 +593,6 @@ export function CustomerApp({
         </div>
       </header>
 
-      {pane === "map" && (
-      <div className="pointer-events-none absolute top-[calc(env(safe-area-inset-top)+5rem)] left-3 z-10">
-        <div className="k-rise pointer-events-auto flex flex-wrap gap-1.5" style={{ animationDelay: "90ms" }}>
-          <button
-            type="button"
-            onClick={() => setDryerOnly((v) => !v)}
-            className={`k-chip rounded-full px-3 py-1.5 text-xs ring-1 backdrop-blur ${
-              dryerOnly
-                ? "bg-[var(--teal)] text-white ring-[var(--teal)]"
-                : "k-glass ring-[var(--line)]"
-            }`}
-          >
-            Kurutucu var
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setExpressWanted((v) => !v);
-              setErr("");
-              setPickup(null);
-              setDelivery(null);
-              setScheduleStep("pickup");
-            }}
-            className={`k-chip rounded-full px-3 py-1.5 text-xs ring-1 backdrop-blur ${
-              expressWanted
-                ? "bg-[var(--teal)] text-white ring-[var(--teal)]"
-                : "k-glass ring-[var(--line)]"
-            }`}
-          >
-            Acil teslim
-          </button>
-        </div>
-        {far && (
-          <p className="k-glass k-rise pointer-events-auto mt-2 max-w-[16rem] rounded-xl px-3 py-2 text-xs text-[var(--muted)] ring-1 ring-[var(--line)]">
-            {LOCATION_COPY["outside-pilot"]}
-          </p>
-        )}
-        {insecureGeo && !far && (
-          <p className="k-glass k-rise pointer-events-auto mt-2 max-w-[16rem] rounded-xl px-3 py-2 text-xs text-[var(--muted)] ring-1 ring-[var(--line)]">
-            {LOCATION_COPY.insecure}
-          </p>
-        )}
-      </div>
-      )}
-
       {hello && sheet === "list" && pane === "map" && (
         <>
           <button
@@ -436,7 +604,7 @@ export function CustomerApp({
           <div className="absolute inset-x-0 top-[26%] z-20 mx-auto max-w-md px-4">
             <div className="k-welcome k-glass rounded-3xl p-5 shadow-[var(--shadow-pop)] ring-1 ring-[var(--line)]">
               <p className="text-[11px] font-medium tracking-[0.14em] text-[var(--teal)] uppercase">
-                Bırak · işlensin · al
+                Kapında ver · yıkansın · kapında al
               </p>
               <h1 className="mt-1.5 font-[family-name:var(--font-display)] text-3xl leading-tight">
                 {ready ? welcomeHeadline(available) : "Çevrendeki hizmet verenler yükleniyor…"}
@@ -469,9 +637,11 @@ export function CustomerApp({
                 pane === "orders"
                   ? "top-[calc(env(safe-area-inset-top)+4.25rem)] bottom-[var(--tabbar)]"
                   : `bottom-[var(--tabbar)] ${
-                      sheet === "list" && !listTall
-                        ? "h-[38vh] max-h-[38vh]"
-                        : "h-[calc(100dvh-var(--tabbar)-5.5rem)] max-h-[calc(100dvh-var(--tabbar)-5.5rem)]"
+                      sheetSnap === "low"
+                        ? "h-[72px] max-h-[72px]"
+                        : sheetSnap === "mid"
+                          ? "h-[38vh] max-h-[38vh]"
+                          : "h-[calc(100dvh-var(--tabbar)-5.5rem)] max-h-[calc(100dvh-var(--tabbar)-5.5rem)]"
                     }`
               }`
         }`}
@@ -483,8 +653,8 @@ export function CustomerApp({
           <div className="sticky top-0 z-10 flex justify-center bg-[var(--card)] pt-2 pb-1">
             <button
               type="button"
-              aria-label={listTall ? "Listeyi küçült" : "Listeyi aç"}
-              aria-expanded={listTall}
+              aria-label={sheetSnap === "tall" ? "Listeyi küçült" : "Listeyi aç"}
+              aria-expanded={sheetSnap === "tall"}
               className="flex h-7 w-full touch-none items-center justify-center"
               onPointerDown={onSheetPointerDown}
               onPointerMove={onSheetPointerMove}
@@ -494,13 +664,13 @@ export function CustomerApp({
               <span className="h-1 w-10 rounded-full bg-[var(--line)]" />
             </button>
           </div>
-          <div key={sheet} className="k-sheet">
+          <div key={sheet} className={`k-sheet ${pane === "map" && sheetSnap === "low" ? "hidden" : ""}`}>
             {sheet === "list" && pane === "map" && (
               <CustomerNearbyList
                 ranked={ranked}
                 ready={ready}
                 onPick={openProvider}
-                onSortChange={() => setListTall(true)}
+                onSortChange={() => setSheetSnap("tall")}
                 onEditDiscovery={onEditDiscovery}
                 err={catalogErr}
                 onRetry={() => void reloadCatalog()}
@@ -516,9 +686,17 @@ export function CustomerApp({
                     ? () => {
                         setDryerOnly(false);
                         setExpressWanted(false);
+                        setAvoidProviderId(null);
                       }
                     : undefined
                 }
+                activeFilters={[
+                  ...(dryerOnly ? ["Kurutucu var"] : []),
+                  ...(expressWanted ? ["Acil teslim"] : []),
+                  ...(avoidProviderId
+                    ? [`${providers.find((p) => p.id === avoidProviderId)?.name ?? "Önceki hizmet veren"} hariç`]
+                    : []),
+                ]}
                 onTrack={
                   myOrders[0]
                     ? () => {
@@ -540,10 +718,17 @@ export function CustomerApp({
                   setErr("");
                   setSheet("list");
                   setSelectedId(null);
+                  setSheetSnap("mid");
+                }}
+                onBlocked={() => {
+                  setSheet("list");
+                  setSelectedId(null);
+                  void reloadCatalog();
                 }}
                 onNext={() => {
                   setErr("");
                   setSheet("checkout");
+                  setSheetSnap("tall");
                 }}
               />
             )}
@@ -555,13 +740,13 @@ export function CustomerApp({
                 onSize={(s) => {
                   setErr("");
                   setSize(s);
-                  setDelivery(null);
+                  recheckDelivery(s, addons);
                 }}
                 addons={addons}
                 onAddons={(a) => {
                   setErr("");
                   setAddons(a);
-                  setDelivery(null);
+                  recheckDelivery(size, a);
                 }}
                 express={express}
                 expressBlock={expressBlock}
@@ -591,6 +776,8 @@ export function CustomerApp({
                 maxPickupDate={express ? isoDateInIstanbul(new Date()) : undefined}
                 note={note}
                 onNote={setNote}
+                address={address}
+                onAddress={setAddress}
                 quote={quote}
                 walletBalance={walletBalance}
                 err={err}
@@ -598,6 +785,7 @@ export function CustomerApp({
                 onBack={() => {
                   setErr("");
                   setSheet("provider");
+                  setSheetSnap("tall");
                 }}
                 onPlace={() => void place()}
                 onTopUp={onOpenWallet}
@@ -625,6 +813,7 @@ export function CustomerApp({
                   </div>
                 )}
                 <CustomerOrderTrack
+                key={active.id}
                 order={active}
                 provider={providers.find((p) => p.id === active.providerId)}
                 viewerId={viewerId}
@@ -646,7 +835,7 @@ export function CustomerApp({
                 <p className="mt-2 text-sm text-[var(--muted)]">
                   {orders.some((o) => o.providerId === viewerId)
                     ? "Gelen onaylar Hizmet sekmesinde. Kabul veya red oradan."
-                    : "Henüz sipariş yok. Haritadan bir hizmet veren seç, çamaşırını kapında bırak."}
+                    : "Henüz sipariş yok. Haritadan bir hizmet veren seç; kapına gelip çamaşırını yüz yüze alır."}
                 </p>
                 <button
                   type="button"

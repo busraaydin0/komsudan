@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Map as MaplibreMap, Marker as MaplibreMarker } from "maplibre-gl";
-import { PILOT_AREA } from "@/lib/laundry/pilot";
+import { isInsidePilotBounds, PILOT_AREA } from "@/lib/laundry/pilot";
 import { initials } from "@/lib/avatar";
 import { providerLoadDisplay } from "@/lib/capacity/display";
 import type { LngLat, MapMode, Provider } from "@/lib/types";
@@ -18,6 +18,9 @@ type Props = {
   providers: Provider[];
   onSelect: (id: string) => void;
   visible?: boolean;
+  /** Konumum düğmesi: her artışta harita bu noktaya gider. */
+  locateAt?: LngLat | null;
+  locateTick?: number;
 };
 
 function tightBounds(): [[number, number], [number, number]] {
@@ -41,6 +44,8 @@ export function MapCanvas({
   providers,
   onSelect,
   visible = true,
+  locateAt = null,
+  locateTick = 0,
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MaplibreMap | null>(null);
@@ -222,12 +227,7 @@ export function MapCanvas({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !user) return;
-    const inPilot =
-      user.lng >= PILOT_AREA.bounds.west &&
-      user.lng <= PILOT_AREA.bounds.east &&
-      user.lat >= PILOT_AREA.bounds.south &&
-      user.lat <= PILOT_AREA.bounds.north;
-    if (!inPilot) return;
+    if (!isInsidePilotBounds(user) && !locateAt) return;
     const Marker = MarkerRef.current;
     if (!Marker) return;
     if (!userMarker.current) {
@@ -263,7 +263,19 @@ export function MapCanvas({
         el.innerHTML = `<span></span>`;
       }
     }
-  }, [user, meAvatar]);
+  }, [user, meAvatar, locateAt]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !locateAt || locateTick === 0) return;
+    if (!isInsidePilotBounds(locateAt)) map.setMaxBounds(null);
+    map.easeTo({
+      center: [locateAt.lng, locateAt.lat],
+      zoom: Math.max(map.getZoom(), 16),
+      duration: 650,
+      essential: true,
+    });
+  }, [locateAt, locateTick]);
 
   return (
     <div className="absolute inset-x-0 top-0 bottom-[var(--tabbar)] z-0 isolate">

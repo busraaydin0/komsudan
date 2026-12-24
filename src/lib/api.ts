@@ -29,7 +29,8 @@ export function useVisiblePolling(reload: () => void | Promise<void>, intervalMs
 import { errorMessageFromBody, readJson, unwrapEnvelope } from "@/lib/http/client";
 import { useNotificationsStore } from "@/lib/notificationsStore";
 import type { LaundrySize } from "./laundryModel";
-import type { Account, AppNotification, CreateOrderInput, MessageInboxThread, Order, OrderConversation, OrderMessage, Provider, Review, WalletActivity, WalletSnapshot, WorkPhoto } from "./types";
+import type { DoorRoute } from "./laundry/routeGuide";
+import type { Account, AppNotification, CreateOrderInput, LngLat, MessageInboxThread, Order, OrderConversation, OrderMessage, Provider, Review, WalletActivity, WalletSnapshot, WorkPhoto } from "./types";
 
 export type Catalog = {
   providers: Provider[];
@@ -135,6 +136,20 @@ export function useMyProvider() {
   return { me, state, reload };
 }
 
+export async function fetchDoorRoute(orderId: string, from: LngLat): Promise<DoorRoute> {
+  const data = unwrapEnvelope(
+    await readJson<{ data?: { route: DoorRoute }; route?: DoorRoute }>(
+      await fetch(`/api/orders/${orderId}/door-route`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(from),
+      }),
+    ),
+  );
+  return data.route!;
+}
+
 /** Tek sipariş (fotoğraf, randevu, ekler dahil); liste hafif gelir. */
 export async function fetchOrderDetail(orderId: string): Promise<Order> {
   const data = unwrapEnvelope(
@@ -179,6 +194,7 @@ export function useInbox() {
   const [threads, setThreads] = useState<MessageInboxThread[]>([]);
   const [unreadTotal, setUnreadTotal] = useState(0);
   const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const reload = useCallback(async () => {
     try {
@@ -191,17 +207,24 @@ export function useInbox() {
       );
       setThreads(data.threads ?? []);
       setUnreadTotal(data.unreadTotal ?? 0);
+      setFailed(false);
       setReady(true);
     } catch {
-      setThreads([]);
-      setUnreadTotal(0);
+      // Çevrimdışı / hata: eldeki liste korunur; boş liste "konuşma yok" diye yanıltmasın (O20).
+      setFailed(true);
       setReady(true);
     }
   }, []);
 
   useVisiblePolling(reload, 12000);
 
-  return { threads, unreadTotal, ready, reload };
+  useEffect(() => {
+    const onOnline = () => void reload();
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [reload]);
+
+  return { threads, unreadTotal, ready, failed, reload };
 }
 
 export async function markNotificationRead(id: string) {
@@ -266,7 +289,11 @@ export async function postWalletTopup(method: string, amount: number) {
   return { wallet: data.wallet!, activity: data.activity ?? [] };
 }
 
-export async function postWalletPayout(method: string, amount: number) {
+export async function postWalletPayout(
+  method: string,
+  amount: number,
+  dest: { iban?: string; holder?: string; paparaNo?: string } = {},
+) {
   const data = unwrapEnvelope(
     await readJson<{
       data?: { wallet: WalletSnapshot; activity: WalletActivity[] };
@@ -276,7 +303,7 @@ export async function postWalletPayout(method: string, amount: number) {
       await fetch("/api/me/wallet/payout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ method, amount }),
+        body: JSON.stringify({ method, amount, ...dest }),
       }),
     ),
   );
@@ -358,17 +385,31 @@ export async function patchOrder(
   id: string,
   action: "accept" | "reject" | "advance" | "deliver" | "cancel",
   code?: string,
+  reason?: string,
 ) {
   const data = unwrapEnvelope(
     await readJson<{ data?: { order: Order }; order?: Order }>(
       await fetch(`/api/orders/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, code }),
+        body: JSON.stringify({ action, code, reason: reason?.trim() || undefined }),
       }),
     ),
   );
   return data.order!;
+}
+
+/** Y3: hizmet veren teslimi 24–72 saat erteler (gerekçe zorunlu; toplam ≤ 72 sa). */
+export async function postOrderDelay(id: string, extendHours: number, reason: string) {
+  unwrapEnvelope(
+    await readJson<{ data?: { orderId: string }; orderId?: string }>(
+      await fetch(`/api/orders/${id}/delay`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ extendHours, reason: reason.trim() }),
+      }),
+    ),
+  );
 }
 
 export type OrderThread = {
@@ -460,12 +501,12 @@ export async function requestOtp(phone: string) {
   );
 }
 
-export async function verifyOtp(phone: string, code: string) {
+export async function verifyOtp(phone: string, code: string, acceptTerms = false) {
   const data = await readJson<{ account: Account }>(
     await fetch("/api/auth/verify", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phone, code }),
+      body: JSON.stringify({ phone, code, acceptTerms }),
       signal: AbortSignal.timeout(8000),
     }),
   );
@@ -492,12 +533,45 @@ export async function postPasskey(credentialId: string, assert = false) {
   );
 }
 
+/** Yüz/parmak izi yoksa: SMS kodu iste veya kodla cihazı onayla. */
+export async function postDeviceSms(code?: string) {
+  return unwrapEnvelope(
+    await readJson<{
+      data?: { sms?: string; demoCode?: string; account?: Account; resendInSec?: number };
+      sms?: string;
+      demoCode?: string;
+      resendInSec?: number;
+      account?: Account;
+    }>(
+      await fetch("/api/auth/device-sms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(code ? { code } : {}),
+      }),
+    ),
+  );
+}
+
 export async function logoutSession() {
   await readJson<{ ok: boolean }>(await fetch("/api/auth/session", { method: "DELETE" }));
 }
 
-export async function deleteMyAccount() {
-  await readJson<{ data?: { ok: boolean }; ok?: boolean }>(await fetch("/api/me", { method: "DELETE" }));
+/** Y-N15: hesap silme engeli (pilot veren, açık iş, bekleyen tutar); yoksa null. */
+export async function fetchDeletionBlock(): Promise<string | null> {
+  const data = unwrapEnvelope(
+    await readJson<{ data?: { deletionBlock?: string | null }; deletionBlock?: string | null }>(await fetch("/api/me")),
+  );
+  return data.deletionBlock ?? null;
+}
+
+export async function deleteMyAccount(opts: { forfeitBalance?: boolean } = {}) {
+  await readJson<{ data?: { ok: boolean }; ok?: boolean }>(
+    await fetch("/api/me", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(opts),
+    }),
+  );
 }
 
 export async function fetchMyPhotos() {
@@ -562,10 +636,12 @@ export async function postReview(
   if (input.communication != null) body.append("communication", String(input.communication));
   if (input.wouldRepeat != null) body.append("wouldRepeat", input.wouldRepeat ? "yes" : "no");
   for (const file of input.files) body.append("file", file);
-  const data = await readJson<{ review: Review }>(
-    await fetch(`/api/orders/${orderId}/review`, { method: "POST", body }),
+  const data = unwrapEnvelope(
+    await readJson<{ data?: { review: Review }; review?: Review }>(
+      await fetch(`/api/orders/${orderId}/review`, { method: "POST", body }),
+    ),
   );
-  return data.review;
+  return data.review!;
 }
 
 export async function patchPreferences(body: {

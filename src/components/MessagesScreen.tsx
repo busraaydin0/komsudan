@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { OrderThread } from "@/components/OrderThread";
 import { useInbox, useSession } from "@/lib/api";
+import type { MessageInboxThread } from "@/lib/types";
 
 export function MessagesScreen({
   openOrderId,
@@ -12,7 +13,7 @@ export function MessagesScreen({
   onOpenThread: (orderId: string | null) => void;
 }) {
   const { account } = useSession();
-  const { threads, ready, reload } = useInbox();
+  const { threads, ready, failed, reload } = useInbox();
   const [picked, setPicked] = useState<string | null>(openOrderId ?? null);
 
   useEffect(() => {
@@ -60,40 +61,87 @@ export function MessagesScreen({
             <li className="k-skel h-16 rounded-3xl" />
             <li className="k-skel h-16 rounded-3xl" />
           </ul>
+        ) : threads.length === 0 && failed ? (
+          <div className="k-rise rounded-3xl bg-[var(--card)] px-4 py-4 text-sm ring-1 ring-[var(--line)]">
+            <p>Konuşmalar yüklenemedi.</p>
+            <p className="mt-1 text-xs text-[var(--muted)]">Bağlantı gelince kendiliğinden yenilenir.</p>
+            <button type="button" onClick={() => void reload()} className="mt-2 text-xs text-[var(--clay)]">
+              Tekrar dene
+            </button>
+          </div>
         ) : threads.length === 0 ? (
           <p className="k-rise text-sm text-[var(--muted)]">
             Henüz konuşma yok. Sipariş verdiğinde hizmet verenle buradan yazışırsın.
           </p>
         ) : (
-          <ul className="space-y-2">
-            {threads.map((t) => (
-              <li key={t.orderId}>
-                <button
-                  type="button"
-                  onClick={() => open(t.orderId)}
-                  className="k-press flex w-full items-start justify-between gap-3 rounded-3xl bg-[var(--card)] px-4 py-3 text-left ring-1 ring-[var(--line)]"
-                >
-                  <span>
-                    <span className="block text-sm font-medium">
-                      {t.peerName}
-                      {t.unread > 0 ? (
-                        <span className="ml-2 rounded-full bg-[var(--clay)] px-1.5 py-0.5 text-[10px] font-medium text-white">
-                          {t.unread > 9 ? "9+" : t.unread}
-                        </span>
-                      ) : null}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-[var(--muted)]">{t.title}</span>
-                    <span className="mt-1 line-clamp-2 block text-sm">{t.preview}</span>
-                  </span>
-                  <span className="shrink-0 text-[11px] text-[var(--muted)]">
-                    {new Date(t.updatedAt).toLocaleDateString("tr-TR", { day: "numeric", month: "short" })}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <>
+            {failed ? (
+              <p className="mb-2 text-xs text-[var(--muted)]">Bağlantı yok; liste son yüklenen hâliyle duruyor.</p>
+            ) : null}
+            {threads.some((t) => t.hasMessages || t.unread > 0) ? (
+              <ThreadList threads={threads.filter((t) => t.hasMessages || t.unread > 0)} onOpen={open} />
+            ) : (
+              <p className="text-sm text-[var(--muted)]">Henüz yazışma yok. Aşağıdan bir sipariş seçip yazabilirsin.</p>
+            )}
+            {threads.some((t) => !t.hasMessages && t.unread === 0) ? (
+              <details className="group mt-4">
+                <summary className="flex cursor-pointer list-none items-center justify-between rounded-2xl px-1 py-2 text-xs text-[var(--muted)] [&::-webkit-details-marker]:hidden">
+                  <span>Mesajsız siparişler ({threads.filter((t) => !t.hasMessages && t.unread === 0).length})</span>
+                  <span aria-hidden className="transition-transform group-open:rotate-180">⌄</span>
+                </summary>
+                <ThreadList
+                  threads={threads.filter((t) => !t.hasMessages && t.unread === 0)}
+                  onOpen={open}
+                  compact
+                />
+              </details>
+            ) : null}
+          </>
         )}
       </main>
     </div>
+  );
+}
+
+function ThreadList({
+  threads,
+  onOpen,
+  compact,
+}: {
+  threads: MessageInboxThread[];
+  onOpen: (orderId: string) => void;
+  compact?: boolean;
+}) {
+  if (threads.length === 0) return null;
+  return (
+    <ul className={compact ? "mt-1 space-y-1.5" : "space-y-2"}>
+      {threads.map((t) => (
+        <li key={t.orderId}>
+          <button
+            type="button"
+            onClick={() => onOpen(t.orderId)}
+            className={`k-press flex w-full items-start justify-between gap-3 rounded-3xl bg-[var(--card)] text-left ring-1 ring-[var(--line)] ${
+              compact ? "px-4 py-2.5" : "px-4 py-3"
+            }`}
+          >
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">
+                {t.peerName}
+                {t.unread > 0 ? (
+                  <span className="ml-2 rounded-full bg-[var(--clay)] px-1.5 py-0.5 text-[10px] font-medium text-white">
+                    {t.unread > 9 ? "9+" : t.unread}
+                  </span>
+                ) : null}
+              </span>
+              <span className="mt-0.5 block text-xs text-[var(--muted)]">{t.title}</span>
+              {compact ? null : <span className="mt-1 line-clamp-2 block text-sm">{t.preview}</span>}
+            </span>
+            <span className="shrink-0 text-[11px] text-[var(--muted)]">
+              {new Date(t.updatedAt).toLocaleDateString("tr-TR", { day: "numeric", month: "short" })}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

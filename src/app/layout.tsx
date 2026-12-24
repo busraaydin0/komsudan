@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Source_Sans_3 } from "next/font/google";
 import "./globals.css";
+import { THEME_BOOT_SCRIPT } from "@/lib/theme";
+import { SoundBridge } from "@/components/SoundBridge";
 
 const display = Fraunces({
   variable: "--font-display",
@@ -34,8 +36,18 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="tr" className={`${display.variable} ${body.variable} h-full antialiased`}>
-      <body className="min-h-full">{children}</body>
+    <html
+      lang="tr"
+      className={`${display.variable} ${body.variable} h-full antialiased`}
+      suppressHydrationWarning
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
+      <body className="min-h-full">
+        <SoundBridge />
+        {children}
+      </body>
     </html>
   );
 }

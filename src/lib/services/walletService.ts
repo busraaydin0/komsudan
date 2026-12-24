@@ -230,6 +230,20 @@ export function withdrawWallet(userId: string, method: PayoutMethodId, amount: n
   const when = nowIso(at);
   ensureWalletRow(userId, when);
   releaseMaturedEarnings(userId, when);
+  if (!Number.isInteger(amount) || amount <= 0) {
+    throw new ApiError(400, "Çekilecek tutar 0 ₺’den büyük olmalı.", "VALIDATION_ERROR");
+  }
+  const available = getWalletRow(userId)?.balance ?? 0;
+  if (available <= 0) {
+    throw new ApiError(402, "Çekilebilir bakiyen yok.", "INSUFFICIENT_PAYOUT");
+  }
+  if (amount > available) {
+    throw new ApiError(
+      402,
+      `Çekilebilir bakiyen ₺${available}; en fazla bu kadar çekebilirsin.`,
+      "INSUFFICIENT_PAYOUT",
+    );
+  }
   const ok = db().transaction(() => {
     const gate = tryDebit(userId, amount, when);
     if (gate === 0) return false;

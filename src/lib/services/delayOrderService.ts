@@ -44,7 +44,7 @@ export function delayOrder(user: AuthUser, orderId: string, reason: string, exte
   if (nextDate > maxDate) {
     throw new ApiError(
       400,
-      "Teslim, ilk söz verilen tarihten en fazla 72 saat ileri alınabilir.",
+      "Teslim, ilk söz verilen tarihten en fazla 72 saat (3 gün) ertelenebilir.",
       "DELAY_LIMIT",
     );
   }
@@ -59,6 +59,7 @@ export function delayOrder(user: AuthUser, orderId: string, reason: string, exte
       delayCount,
       updatedAt: now,
       cancelFreeHours: 72,
+      reason: note.slice(0, 200),
     });
     // Teslim randevusu yeni güne taşınır (aynı saat penceresi).
     moveAppointmentDate(orderId, "delivery", nextDate);

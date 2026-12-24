@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { AppNotification } from "@/lib/types";
 import { useNotifications } from "@/lib/api";
 import { showAppNotification } from "@/lib/permissions";
+import { playNotice } from "@/lib/uiSound";
 
 const FRESH_MS = 20_000;
 
@@ -23,10 +24,8 @@ export function AppNotice({ onOpen }: { onOpen: (n: AppNotification) => void }) 
     if (!fresh.length) return;
     const newest = fresh[0]!;
     setToast(newest);
-    const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
-    if (hidden || newest.type === "nudge") {
-      showAppNotification(newest.title, newest.body, newest.id);
-    }
+    playNotice();
+    void showAppNotification(newest.title, newest.body, newest.id);
   }, [notifications]);
 
   useEffect(() => {

@@ -1,11 +1,15 @@
-export const TOPUP_METHODS = [
+const ALL_TOPUP_METHODS = [
   { id: "kart", label: "Banka / kredi kartı", hint: "Simülasyon — anında bakiye" },
   { id: "havale", label: "Havale / EFT", hint: "Simülasyon — anında onay" },
   { id: "papara", label: "Papara", hint: "Simülasyon — anında bakiye" },
-  { id: "hediye", label: "Hediye bakiyesi", hint: "Pilot: kod gerekmez" },
+  { id: "hediye", label: "Hediye bakiyesi", hint: "Yalnız geliştirme: kod gerekmez" },
 ] as const;
 
-export type TopupMethodId = (typeof TOPUP_METHODS)[number]["id"];
+export type TopupMethodId = (typeof ALL_TOPUP_METHODS)[number]["id"];
+
+/** "Hediye bakiyesi" (kodsuz bedava bakiye) yalnız geliştirmede; production'da ne listede ne API'de. */
+export const TOPUP_METHODS: readonly (typeof ALL_TOPUP_METHODS)[number][] =
+  process.env.NODE_ENV === "production" ? ALL_TOPUP_METHODS.filter((m) => m.id !== "hediye") : ALL_TOPUP_METHODS;
 
 export const TOPUP_PRESETS = [100, 250, 500, 1000] as const;
 

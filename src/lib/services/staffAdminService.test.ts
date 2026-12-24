@@ -21,7 +21,7 @@ import { topupWallet, withdrawWallet } from "./walletService";
 
 async function login(phone: string) {
   const sent = requestOtp(phone);
-  return (await verifyOtp(phone, sent.demoCode!)).user;
+  return (await verifyOtp(phone, sent.demoCode!, true)).user;
 }
 
 function windows(providerId = "elif") {
@@ -62,7 +62,7 @@ describe("K-013 rol ve admin:create", () => {
       otpVerifySchema,
     );
     expect(parsed).toEqual({ phone, code: sent.demoCode });
-    const session = await verifyOtp(parsed.phone, parsed.code);
+    const session = await verifyOtp(parsed.phone, parsed.code, true);
     expect(session.user.role).toBe("customer");
     expect(getUserById(session.user.id)?.super_admin).toBeFalsy();
     expect(parseValue({ fullName: "Ayşe Deneme", role: "admin" }, mePatchSchema)).toEqual({
@@ -213,7 +213,7 @@ describe("K-013 rol ve admin:create", () => {
   it("super_admin provider rotasını geçemez", async () => {
     const superA = createOrSetStaffAdmin("5550009128", "super_admin");
     const sent = requestOtp(superA.phone);
-    const session = await verifyOtp(superA.phone, sent.demoCode!);
+    const session = await verifyOtp(superA.phone, sent.demoCode!, true);
     const req = new Request("http://localhost/api/providers/me/profile", {
       headers: { authorization: `Bearer ${session.accessToken}` },
     });

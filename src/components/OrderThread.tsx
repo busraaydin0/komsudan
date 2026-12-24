@@ -9,6 +9,7 @@ import {
   reportOrderMessage,
 } from "@/lib/api";
 import type { OrderMessage } from "@/lib/types";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 
 /** Balon saati: İstanbul saatiyle HH:mm. */
 function hhmm(iso: string) {
@@ -32,6 +33,7 @@ export function OrderThread({
 }) {
   const [messages, setMessages] = useState<OrderMessage[]>([]);
   const [unread, setUnread] = useState(0);
+  const [closed, setClosed] = useState(false);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -40,6 +42,7 @@ export function OrderThread({
   const [reportReason, setReportReason] = useState("");
   const [reportedIds, setReportedIds] = useState<string[]>([]);
   const listRef = useRef<HTMLUListElement | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
   const lastId = messages[messages.length - 1]?.id;
 
   // Yeni mesaj gelince (veya ilk yüklemede) listeyi en alta kaydır.
@@ -53,6 +56,7 @@ export function OrderThread({
       const data = await fetchOrderMessages(orderId);
       setMessages(data.messages ?? []);
       setUnread(data.unreadCount ?? 0);
+      setClosed(data.conversation?.status === "closed" || data.conversation?.status === "blocked");
     } catch {
       /* oturum yoksa sessiz */
     }
@@ -112,7 +116,15 @@ export function OrderThread({
   }
 
   return (
-    <div className={fill ? "" : compact ? "mt-3" : "mt-5"}>
+    <div
+      className={
+        fill
+          ? "flex h-[calc(100dvh-var(--tabbar)-9rem-env(safe-area-inset-top))] min-h-64 flex-col"
+          : compact
+            ? "mt-3"
+            : "mt-5"
+      }
+    >
       {!fill && (
       <div className="flex items-center gap-2">
         <h3 className="text-sm font-medium">Mesaj</h3>
@@ -124,13 +136,17 @@ export function OrderThread({
       </div>
       )}
       {messages.length === 0 ? (
-        <p className="mt-2 rounded-2xl bg-[var(--paper)] px-3 py-3 text-sm text-[var(--muted)] ring-1 ring-[var(--line)]">
+        <p
+          className={`mt-2 rounded-2xl bg-[var(--paper)] px-3 py-3 text-sm text-[var(--muted)] ring-1 ring-[var(--line)] ${
+            fill ? "mb-auto" : ""
+          }`}
+        >
           Henüz mesaj yok. Alım saati veya kapı tarifi için yaz.
         </p>
       ) : (
       <ul
         ref={listRef}
-        className={`mt-2 space-y-1.5 overflow-y-auto ${fill ? "max-h-[min(28rem,52dvh)]" : "max-h-48"}`}
+        className={`mt-2 space-y-1.5 overflow-y-auto ${fill ? "min-h-0 flex-1" : "max-h-48"}`}
       >
         {messages.map((m) => {
           const mine = m.senderId === selfId;
@@ -151,10 +167,17 @@ export function OrderThread({
                   <button
                     type="button"
                     onClick={() => {
-                      if (!window.confirm("Mesaj kaldırılsın mı? Karşı taraf “Bu mesaj kaldırıldı” görür.")) return;
-                      void deleteOrderMessage(orderId, m.id)
-                        .then(() => reload())
-                        .catch((e) => setErr(e instanceof Error ? e.message : "Kaldırılamadı."));
+                      void confirm({
+                        title: "Mesaj kaldırılsın mı?",
+                        body: "Karşı taraf “Bu mesaj kaldırıldı” görür.",
+                        confirmLabel: "Kaldır",
+                        tone: "danger",
+                      }).then((ok) => {
+                        if (!ok) return;
+                        void deleteOrderMessage(orderId, m.id)
+                          .then(() => reload())
+                          .catch((e) => setErr(e instanceof Error ? e.message : "Kaldırılamadı."));
+                      });
                     }}
                   >
                     Kaldır
@@ -208,8 +231,13 @@ export function OrderThread({
       )}
       {warn && <p className="mt-2 text-xs text-[var(--muted)]">{warn}</p>}
       {err && <p className="mt-2 text-sm text-[var(--clay)]">{err}</p>}
+      {closed ? (
+        <p className={`mt-2 text-xs text-[var(--muted)] ${fill ? "shrink-0 pt-1" : ""}`}>
+          Bu sipariş kapandı; yeni mesaj gönderilemez. Sorun varsa Yardım › Destek’e yaz.
+        </p>
+      ) : (
       <form
-        className="mt-2 flex gap-2"
+        className={`mt-2 flex gap-2 ${fill ? "shrink-0 pt-1" : ""}`}
         onSubmit={(e) => {
           e.preventDefault();
           void send();
@@ -229,6 +257,8 @@ export function OrderThread({
           {busy ? "…" : "Gönder"}
         </button>
       </form>
+      )}
+      {confirmDialog}
     </div>
   );
 }

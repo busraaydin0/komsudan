@@ -1,7 +1,7 @@
 import { sortKeyFreeSpace } from "@/lib/capacity/display";
 import { listPrice } from "@/lib/laundry/customerUi";
 import { bayesianRating } from "@/lib/rating";
-import type { Provider } from "@/lib/types";
+import type { PackageId, Provider } from "@/lib/types";
 
 export type NearbySort = "near" | "priceHigh" | "priceLow" | "rating" | "reviews" | "space";
 
@@ -10,16 +10,44 @@ export const NEARBY_SORTS: { id: NearbySort; label: string }[] = [
   { id: "near", label: "Yakından uzağa" },
   { id: "priceHigh", label: "Fiyat çoktan aza" },
   { id: "priceLow", label: "Fiyat azdan çoğa" },
-  { id: "rating", label: "En çok puanlanan" },
+  { id: "rating", label: "En güvenilir puan" },
   { id: "reviews", label: "En çok yorum" },
 ];
 
+/**
+ * O9: fiyat sıralamasında herkes aynı paketle karşılaştırılır — listede en çok verenin sunduğu paket
+ * (eşitlikte yıkama + katlama, sonra sadece yıkama, sonra tam paket).
+ */
+export function comparisonPackage(rows: { p: Provider }[]): PackageId | null {
+  const order: PackageId[] = ["katlama", "yikama", "tam"];
+  let best: PackageId | null = null;
+  let bestCount = 0;
+  for (const id of order) {
+    const n = rows.filter((r) => r.p.packages.some((x) => x.id === id) && r.p.laundryPrices?.sizes[id]?.orta != null).length;
+    if (n > bestCount) {
+      best = id;
+      bestCount = n;
+    }
+  }
+  return best;
+}
+
+function comparablePrice(p: Provider, pkg: PackageId | null): number | null {
+  if (!pkg || !p.packages.some((x) => x.id === pkg)) return null;
+  return p.laundryPrices?.sizes[pkg]?.orta ?? null;
+}
+
 export function sortNearby(rows: { p: Provider; km: number }[], sort: NearbySort) {
   const copy = [...rows];
+  const cmp = comparisonPackage(rows);
   copy.sort((a, b) => {
     if (sort === "priceHigh" || sort === "priceLow") {
-      const pa = listPrice(a.p);
-      const pb = listPrice(b.p);
+      // Ortak paketi sunmayanlar sona, kendi aralarında liste fiyatıyla.
+      const ca = comparablePrice(a.p, cmp);
+      const cb = comparablePrice(b.p, cmp);
+      if ((ca == null) !== (cb == null)) return ca == null ? 1 : -1;
+      const pa = ca ?? listPrice(a.p);
+      const pb = cb ?? listPrice(b.p);
       if (pa == null && pb == null) return a.km - b.km;
       if (pa == null) return 1;
       if (pb == null) return -1;

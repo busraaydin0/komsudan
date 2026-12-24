@@ -4,12 +4,16 @@ import {
   ADDON_KINDS,
   ADDON_VARIANTS,
   LAUNDRY_SIZES,
+  halfUnitsToMachines,
+  machineUnitsFor,
   SIZE_LABELS,
   type LaundrySize,
   type OrderAddonLine,
 } from "@/lib/laundryModel";
 import { addonQty, setAddonQty } from "@/lib/laundry/addonLines";
 import {
+  ADDRESS_MAX,
+  ADDRESS_MIN,
   ADDON_KIND_LABELS,
   ADDON_VARIANT_LABELS,
   addonUnitPrice,
@@ -19,6 +23,7 @@ import {
   placeBlockReason,
   priceBreakdown,
   priceBreakdownText,
+  sizeExceedsLimit,
   sizeUnitPrice,
   windowLineTr,
 } from "@/lib/laundry/customerUi";
@@ -46,6 +51,8 @@ export function CustomerCheckoutSheet({
   maxPickupDate,
   note,
   onNote,
+  address,
+  onAddress,
   quote,
   walletBalance,
   err,
@@ -73,6 +80,9 @@ export function CustomerCheckoutSheet({
   maxPickupDate?: string;
   note: string;
   onNote: (s: string) => void;
+  /** Y10: kapı adresi (bina / daire / kapı notu); verene kabulden sonra görünür. */
+  address: string;
+  onAddress: (s: string) => void;
   quote: {
     total: number;
     subtotal: number;
@@ -94,6 +104,7 @@ export function CustomerCheckoutSheet({
     delivery,
     total: quote.total,
     walletBalance,
+    address,
   });
   const breakdown = priceBreakdownText(priceBreakdown(p, { pkg, size, addons, express }, quote), quote.total);
 
@@ -106,14 +117,20 @@ export function CustomerCheckoutSheet({
       <h2 className="mt-2 font-[family-name:var(--font-display)] text-2xl">Boy</h2>
       <p className="mt-1 text-xs text-[var(--muted)]">
         Küçük / orta / büyük veya 3–5 makine. Renk ayrımı standart; ek ücret yok.
+        {p.capacity?.configured
+          ? ` Bu hizmet veren tek siparişte en fazla ≈${halfUnitsToMachines(p.capacity.maxUnitsPerOrder)} makine alır.`
+          : ""}
       </p>
       <div className="mt-3 grid grid-cols-2 gap-2">
-        {LAUNDRY_SIZES.map((s) => (
+        {LAUNDRY_SIZES.map((s) => {
+          const tooBig = sizeExceedsLimit(p, machineUnitsFor(s, []));
+          return (
           <button
             key={s}
             type="button"
+            disabled={tooBig && size !== s}
             onClick={() => onSize(s)}
-            className={`k-chip rounded-2xl px-4 py-3 text-left ring-1 ${
+            className={`k-chip rounded-2xl px-4 py-3 text-left ring-1 disabled:cursor-not-allowed disabled:opacity-40 ${
               size === s ? "bg-[var(--teal)] text-white ring-[var(--teal)]" : "ring-[var(--line)]"
             }`}
           >
@@ -123,9 +140,12 @@ export function CustomerCheckoutSheet({
                 <span className="text-xs tabular-nums">{tl(sizeUnitPrice(p, pkg, s)!)}</span>
               ) : null}
             </span>
-            <span className="mt-0.5 block text-xs opacity-90">{SIZE_LABELS[s].hint}</span>
+            <span className="mt-0.5 block text-xs opacity-90">
+              {tooBig ? "Bu hizmet verenin tek sipariş sınırını aşar" : SIZE_LABELS[s].hint}
+            </span>
           </button>
-        ))}
+          );
+        })}
       </div>
       <h3 className="mt-5 text-sm font-medium">Ekler</h3>
       <p className="mt-1 text-xs text-[var(--muted)]">Yorgan / battaniye · her ek ≈ 1 makine</p>
@@ -185,7 +205,9 @@ export function CustomerCheckoutSheet({
           aşılırsa acil ücreti iade edilir.
         </p>
       ) : null}
-      <p className="mt-2 text-sm text-[var(--muted)]">Kapıda bırak · hazır olunca yine kapında al.</p>
+      <p className="mt-2 text-sm text-[var(--muted)]">
+        Hizmet veren alım penceresinde kapına gelir, çamaşırı yüz yüze alır; hazır olunca yine kapına getirir.
+      </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button
           type="button"
@@ -205,7 +227,11 @@ export function CustomerCheckoutSheet({
         </button>
       </div>
       {!pickup ? <p className="mt-2 text-xs text-[var(--muted)]">{CALENDAR_COPY.pickupFirst}</p> : null}
-      {scheduleStep === "pickup" || !pickup ? (
+      {blockReason ? (
+        <p className="mt-3 rounded-2xl bg-[var(--paper)] px-3 py-2 text-xs text-[var(--muted)] ring-1 ring-[var(--line)]">
+          Takvim, seçim bu hizmet verenin sınırına sığınca açılır.
+        </p>
+      ) : scheduleStep === "pickup" || !pickup ? (
         <AppointmentCalendar
           providerId={p.id}
           title="Alım penceresi (2 saat)"
@@ -224,6 +250,27 @@ export function CustomerCheckoutSheet({
           onPick={onDelivery}
         />
       )}
+      <label className="mt-4 block text-sm font-medium" htmlFor="checkout-address">
+        Kapı adresi
+      </label>
+      <p className="text-xs text-[var(--muted)]">
+        Sokak, bina, daire. Hizmet veren yalnız siparişi kabul edince görür.
+      </p>
+      <textarea
+        id="checkout-address"
+        value={address}
+        onChange={(e) => onAddress(e.target.value)}
+        maxLength={ADDRESS_MAX}
+        autoComplete="street-address"
+        placeholder="Örn. Cevizlidere Cad. 12/5, B blok, kapı kodu 1907"
+        className="mt-1 w-full resize-none rounded-2xl bg-[var(--paper)] px-3 py-2 text-sm ring-1 ring-[var(--line)] outline-none transition-[box-shadow] duration-200 focus:ring-[var(--teal)]"
+        rows={2}
+      />
+      {address.trim().length > 0 && address.trim().length < ADDRESS_MIN ? (
+        <p className="mt-1 text-xs text-[var(--clay)]">
+          Adres çok kısa: en az {ADDRESS_MIN} karakter yaz (sokak, bina, daire).
+        </p>
+      ) : null}
       <textarea
         value={note}
         onChange={(e) => onNote(e.target.value)}
@@ -259,7 +306,7 @@ export function CustomerCheckoutSheet({
           onClick={onPlace}
           className="k-press k-cta mt-3 w-full rounded-full bg-[var(--clay)] py-3 text-sm font-medium text-white shadow-[0_8px_20px_rgba(196,92,38,0.22)] disabled:opacity-40"
         >
-          {placing ? "Gönderiliyor…" : (placeState.reason ?? "Siparişi bırak")}
+          {placing ? "Gönderiliyor…" : (placeState.reason ?? "Siparişi ver")}
         </button>
       </div>
     </div>

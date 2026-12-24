@@ -11,6 +11,7 @@ import {
 import { PhotoStrip, RatingBreakdownView, ReviewList } from "@/components/Photos";
 import { Avatar } from "@/components/Avatar";
 import type { PackageId, Provider } from "@/lib/types";
+import { ProviderSafetyMenu } from "./ProviderSafetyMenu";
 
 export function CustomerProviderSheet({
   p,
@@ -19,6 +20,7 @@ export function CustomerProviderSheet({
   onPkg,
   onBack,
   onNext,
+  onBlocked,
 }: {
   p: Provider;
   km: number;
@@ -26,22 +28,27 @@ export function CustomerProviderSheet({
   onPkg: (id: PackageId) => void;
   onBack: () => void;
   onNext: () => void;
+  onBlocked?: () => void;
 }) {
-  const loadMeta = providerLoadDisplay(p);
+  const loadMeta = providerLoadDisplay(p, pkg);
   const tone = loadMeta.tone;
   const canNext = catalogOfferCount(p) > 0;
   return (
     <div className="flex min-h-full flex-col">
       <div className="flex-1 p-4 pt-2 pb-3">
-      <button type="button" onClick={onBack} className="k-press text-xs text-[var(--muted)]">
-        ← Liste
-      </button>
+      <div className="flex items-center justify-between">
+        <button type="button" onClick={onBack} className="k-press text-xs text-[var(--muted)]">
+          ← Liste
+        </button>
+        {onBlocked ? <ProviderSafetyMenu providerId={p.id} providerName={p.name} onBlocked={onBlocked} /> : null}
+      </div>
       <div className="mt-2 flex items-start gap-3">
         <Avatar name={p.name} url={p.avatarUrl} size="lg" />
         <div className="min-w-0">
           <h2 className="font-[family-name:var(--font-display)] text-2xl">{p.name}</h2>
           <p className="text-sm text-[var(--muted)]">
-            {p.neighborhood} · {formatKm(km)} · ⭐ {p.rating} · {p.reviews} değerlendirme ·{" "}
+            {p.neighborhood} · {formatKm(km)} ·{" "}
+            {p.reviews > 0 ? `⭐ ${p.rating} · ${p.reviews} değerlendirme` : "Yeni komşu · henüz değerlendirme yok"} ·{" "}
             <span
               className={
                 tone === "full"

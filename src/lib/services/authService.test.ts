@@ -33,7 +33,7 @@ describe("OTP request/verify", () => {
     const sent = requestOtp(phone);
     expect(sent.phone).toBe("5550000101");
     expect(sent.demoCode).toMatch(/^\d{6}$/);
-    const session = await verifyOtp(phone, sent.demoCode!);
+    const session = await verifyOtp(phone, sent.demoCode!, true);
     expect(session.user.phone).toBe("5550000101");
     expect(session.accessToken).toBeTruthy();
     expect(session.refreshToken).toBeTruthy();
@@ -43,7 +43,7 @@ describe("OTP request/verify", () => {
     const phone = "5550000102";
     const sent = requestOtp(phone);
     const wrong = sent.demoCode === "000000" ? "111111" : "000000";
-    await expect(verifyOtp(phone, wrong)).rejects.toMatchObject({ code: "INVALID_OTP" });
+    await expect(verifyOtp(phone, wrong, true)).rejects.toMatchObject({ code: "INVALID_OTP" });
   });
 
   it("aynı numaraya dakikada ikinci kodu keser", () => {

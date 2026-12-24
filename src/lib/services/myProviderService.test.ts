@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { setProviderSuspended } from "@/lib/db/admin";
-import { loadUser } from "./authService";
+import { loadUser, updateProfile } from "./authService";
 import { providersLive } from "./catalogService";
 import { getMyProviderView } from "./myProviderService";
 
@@ -26,5 +26,12 @@ describe("verenin kendi kartı (04-K1/O1)", () => {
     const view = getMyProviderView(loadUser("elif")!);
     expect(view).toMatchObject({ suspended: true, suspendedReason: "Geciken teslimler", suspendedAt: at });
     expect(view.card?.id).toBe("elif");
+  });
+
+  it("ad değişikliği müşterinin gördüğü karta kısa adla yansır (Y7)", () => {
+    const ayse = loadUser("ayse")!;
+    updateProfile(ayse, "Ayşe Nur Kılıç");
+    expect(getMyProviderView(loadUser("ayse")!).card?.name).toBe("Ayşe Nur K.");
+    expect(providersLive(null).find((p) => p.id === "ayse")?.name).toBe("Ayşe Nur K.");
   });
 });

@@ -135,8 +135,7 @@ export function ProviderCapacityPanel({ onSaved }: { onSaved?: () => void }) {
     setOk("");
     setWorkingDays((prev) => {
       const has = prev.includes(iso);
-      const next = has ? prev.filter((d) => d !== iso) : [...prev, iso].sort();
-      return next.length ? next : prev;
+      return has ? prev.filter((d) => d !== iso) : [...prev, iso].sort();
     });
   }
 
@@ -145,6 +144,10 @@ export function ProviderCapacityPanel({ onSaved }: { onSaved?: () => void }) {
     setErr("");
     setOk("");
     if (check.dailyError || check.quotaError || check.halfUnitsPerDay == null) return;
+    if (workingDays.length === 0) {
+      setErr("En az bir çalışma günü seç; hiç gün seçmezsen sipariş gelmez.");
+      return;
+    }
     setBusy(true);
     try {
       const saved = await saveCapacity({
@@ -247,6 +250,11 @@ export function ProviderCapacityPanel({ onSaved }: { onSaved?: () => void }) {
           );
         })}
       </div>
+      {workingDays.length === 0 ? (
+        <p role="alert" className="mt-1 text-xs text-[var(--clay)]">
+          En az bir çalışma günü seç; hiç gün seçmezsen sipariş gelmez.
+        </p>
+      ) : null}
 
       <div className="mt-4 rounded-2xl bg-[var(--paper)] p-3 ring-1 ring-[var(--line)]">
         <label className="flex items-center justify-between gap-3 text-sm">
@@ -323,10 +331,12 @@ export function ProviderCapacityPanel({ onSaved }: { onSaved?: () => void }) {
       {ok ? <p className="mt-2 text-xs text-[var(--teal)]">{ok}</p> : null}
       <button
         type="button"
-        disabled={busy || loadState !== "ready" || Boolean(check.dailyError || check.quotaError)}
+        disabled={
+          busy || loadState !== "ready" || workingDays.length === 0 || Boolean(check.dailyError || check.quotaError)
+        }
         onClick={() => void save()}
-        className={`k-press mt-4 w-full rounded-2xl py-3 text-sm font-medium text-white disabled:opacity-50 ${
-          configured ? "bg-[var(--ink)]" : "bg-[var(--clay)]"
+        className={`k-press mt-4 w-full rounded-2xl py-3 text-sm font-medium disabled:opacity-50 ${
+          configured ? "bg-[var(--ink)] text-[var(--paper)]" : "bg-[var(--clay)] text-white"
         }`}
       >
         {busy ? "Kaydediliyor…" : "Kapasiteyi kaydet"}

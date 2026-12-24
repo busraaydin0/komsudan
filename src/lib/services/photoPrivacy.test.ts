@@ -17,7 +17,7 @@ const MINI_PNG = Buffer.from(
 
 async function login(phone: string) {
   const sent = requestOtp(phone);
-  return verifyOtp(phone, sent.demoCode!);
+  return verifyOtp(phone, sent.demoCode!, true);
 }
 
 function seedWashing(id: string, userId: string) {

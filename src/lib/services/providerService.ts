@@ -1,4 +1,6 @@
+import { publicPersonName } from "@/lib/validation/personName";
 import { ApiError } from "@/lib/errors";
+import { blockedIdsFor } from "@/lib/services/blockService";
 import { LAUNDRY_PACKAGES } from "@/lib/laundry/packages";
 import { PILOT_AREA } from "@/lib/laundry/pilot";
 import { dryingBlurb, hasDryerFrom } from "@/lib/drying";
@@ -114,7 +116,8 @@ function bbox(lat: number, lng: number, radiusKm: number) {
   };
 }
 
-export function listNearby(query: NearbyQuery) {
+export function listNearby(query: NearbyQuery, viewerId?: string | null) {
+  const blocked = blockedIdsFor(viewerId);
   const lat = query.lat ?? PILOT_AREA.center.lat;
   const lng = query.lng ?? PILOT_AREA.center.lng;
   const radius = query.radius ?? PILOT_AREA.radiusKm;
@@ -122,7 +125,7 @@ export function listNearby(query: NearbyQuery) {
   const rows = listProfilesInBox(bbox(lat, lng, radius));
   return rows
     .map((row) => toPublic(row, origin))
-    .filter((p) => (p.distanceKm ?? Infinity) <= radius)
+    .filter((p) => (p.distanceKm ?? Infinity) <= radius && !blocked.has(p.id))
     .sort((a, b) => (a.distanceKm ?? 0) - (b.distanceKm ?? 0));
 }
 
@@ -301,7 +304,7 @@ function ensureDirectoryEntry(
   const drops: DropMethod[] = ["kapi"];
   const payload: Provider = {
     id: user.id,
-    name: user.name || "Komşu",
+    name: publicPersonName(user.name || "Komşu"),
     neighborhood,
     loc: { lat: input.lat, lng: input.lng },
     rating: 0,

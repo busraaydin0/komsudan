@@ -1,7 +1,13 @@
 import { loadLabel, weekTone, type LoadTone } from "./loadTone";
-import type { Provider } from "@/lib/types";
+import { PACKAGE_SHORT_LABELS } from "@/lib/laundry/packages";
+import { listOrtaPriceInfo } from "@/lib/laundry/priceGrid";
+import type { PackageId, Provider } from "@/lib/types";
 
-export function providerLoadDisplay(p: Provider): {
+/**
+ * O9/D4: "En erken teslim (paket): gün" — paket, kartta fiyatı gösterilen paket (ya da fiyat
+ * sıralamasındaki ortak paket); etiket sabit "(yıkama + katlama)" değil.
+ */
+export function providerLoadDisplay(p: Provider, pkg?: PackageId): {
   tone: LoadTone;
   loadLabel: string | null;
   barFillPct: number;
@@ -28,9 +34,20 @@ export function providerLoadDisplay(p: Provider): {
     tone,
     loadLabel: loadLabel(tone),
     barFillPct: Math.max(tone === "full" ? 100 : 8, Math.round(avgUsed * 100)),
-    deliveryLine: cap.earliestDeliveryLabel ? `En erken teslim: ${cap.earliestDeliveryLabel}` : null,
+    deliveryLine: deliveryLineFor(p, pkg),
     weekBars: cap.weekLoad.map((d) => Math.round(d.usedRatio * 100)),
   };
+}
+
+function deliveryLineFor(p: Provider, pkg?: PackageId): string | null {
+  const cap = p.capacity;
+  if (!cap) return null;
+  const offered = (id: PackageId) => p.packages.some((x) => x.id === id);
+  const shown: PackageId =
+    pkg && offered(pkg) ? pkg : (listOrtaPriceInfo(p)?.packageId ?? p.packages[0]?.id ?? "katlama");
+  const byPkg = cap.earliestDeliveryByPackage;
+  const label = byPkg ? byPkg[shown] : cap.earliestDeliveryLabel;
+  return label ? `En erken teslim (${PACKAGE_SHORT_LABELS[shown]}): ${label}` : null;
 }
 
 export function sortKeyFreeSpace(p: Provider) {

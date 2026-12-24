@@ -19,7 +19,7 @@ afterEach(() => {
 
 async function customer(phone: string) {
   const sent = requestOtp(phone);
-  return (await verifyOtp(phone, sent.demoCode!)).user;
+  return (await verifyOtp(phone, sent.demoCode!, true)).user;
 }
 
 function windows(providerId = "elif") {

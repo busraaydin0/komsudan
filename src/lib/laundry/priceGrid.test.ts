@@ -3,6 +3,7 @@ import {
   defaultSizePricesFromOrta,
   packageOrderWarning,
   parsePriceText,
+  selectedOfferPriceIssue,
   sizePriceRangeLabel,
 } from "./priceGrid";
 
@@ -26,5 +27,13 @@ describe("priceGrid", () => {
     expect(packageOrderWarning({ yikama: 108, katlama: 156, tam: 216 })).toBeNull();
     expect(packageOrderWarning({ yikama: 200, tam: 180 })).toContain("Sadece yıkama");
     expect(packageOrderWarning({ katlama: 156, tam: null })).toBeNull();
+  });
+
+  it("yalnız seçili paketin fiyatı zorunlu", () => {
+    expect(selectedOfferPriceIssue([], { tam: "216" })).toBe("En az bir paket seç.");
+    expect(selectedOfferPriceIssue(["tam"], { yikama: "", katlama: "", tam: "216" })).toBeNull();
+    expect(selectedOfferPriceIssue(["katlama", "tam"], { katlama: "", tam: "216" })).toContain(
+      "Yıkama + katlama",
+    );
   });
 });

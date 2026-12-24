@@ -172,7 +172,8 @@ export function LaundryProfile({
         <div className="min-w-0">
           <h2 className="font-[family-name:var(--font-display)] text-2xl">{me.name}</h2>
           <p className="text-sm text-[var(--muted)]">
-            {me.neighborhood} · {trustLabel(me.trust)} · {me.rating} ({me.reviews} yorum) ·{" "}
+            {me.neighborhood} · {trustLabel(me.trust)} ·{" "}
+            {me.reviews > 0 ? `⭐ ${me.rating} · ${me.reviews} değerlendirme` : "Yeni komşu · henüz değerlendirme yok"} ·{" "}
             <span
               className={
                 tone === "full"

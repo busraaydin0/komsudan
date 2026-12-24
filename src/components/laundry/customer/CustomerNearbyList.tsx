@@ -4,12 +4,9 @@ import { memo, useMemo, useState } from "react";
 import { providerLoadDisplay } from "@/lib/capacity/display";
 import { dryingListLabel } from "@/lib/drying";
 import { formatKm } from "@/lib/geo";
-import {
-  listEmptyPriceLabel,
-  listPrice,
-  listPricedTag,
-} from "@/lib/laundry/customerUi";
-import { NEARBY_SORTS, sortNearby, type NearbySort } from "@/lib/laundry/nearbySort";
+import { listPriceTag } from "@/lib/laundry/customerUi";
+import { comparisonPackage, NEARBY_SORTS, sortNearby, type NearbySort } from "@/lib/laundry/nearbySort";
+import { PACKAGE_SHORT_LABELS } from "@/lib/laundry/packages";
 import { trustLabel } from "@/lib/laundry/pilot";
 import { Avatar } from "@/components/Avatar";
 import type { Provider } from "@/lib/types";
@@ -25,6 +22,7 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
   onRetry,
   emptyText,
   onClearFilters,
+  activeFilters = [],
 }: {
   ranked: { p: Provider; km: number }[];
   ready: boolean;
@@ -39,9 +37,16 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
   emptyText?: string;
   /** Filtre açıkken boş liste → "Filtreleri kaldır". */
   onClearFilters?: () => void;
+  /** Y2: açık filtreler liste başında görünür ve tek dokunuşla kaldırılır. */
+  activeFilters?: string[];
 }) {
   const [sort, setSort] = useState<NearbySort>("near");
   const sorted = useMemo(() => sortNearby(ranked, sort), [ranked, sort]);
+  // O9: fiyat sıralamasında kartlar aynı paketin fiyatını ve teslim gününü gösterir.
+  const pricePkg = useMemo(
+    () => (sort === "priceLow" || sort === "priceHigh" ? comparisonPackage(ranked) : null),
+    [ranked, sort],
+  );
 
   function pickSort(id: NearbySort) {
     setSort(id);
@@ -86,6 +91,29 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
           </button>
         ))}
       </div>
+      {pricePkg ? (
+        <p className="-mt-1 mb-3 text-[11px] text-[var(--muted)]">
+          Fiyatlar aynı pakette karşılaştırılıyor: orta boy · {PACKAGE_SHORT_LABELS[pricePkg]}. Bu paketi sunmayanlar
+          sonda.
+        </p>
+      ) : null}
+      {activeFilters.length > 0 && onClearFilters ? (
+        <div className="mb-3 flex flex-wrap items-center gap-1.5 text-xs" aria-label="Açık filtreler">
+          <span className="text-[var(--muted)]">Filtre:</span>
+          {activeFilters.map((f) => (
+            <span key={f} className="rounded-full bg-[var(--sand)] px-2.5 py-1">
+              {f}
+            </span>
+          ))}
+          <button
+            type="button"
+            onClick={onClearFilters}
+            className="k-press rounded-full px-2.5 py-1 text-[var(--teal)] ring-1 ring-[var(--line)]"
+          >
+            Temizle ×
+          </button>
+        </div>
+      ) : null}
       {err ? (
         <div role="alert" className="mb-3 flex items-center gap-2 rounded-2xl bg-[var(--paper)] px-3 py-2 text-xs text-[var(--clay)] ring-1 ring-[var(--clay)]">
           <span className="flex-1">Hizmet verenler yüklenemedi. {err}</span>
@@ -119,7 +147,7 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
       ) : (
         <ul className="space-y-2">
           {sorted.map(({ p, km }, i) => {
-            const loadMeta = providerLoadDisplay(p);
+            const loadMeta = providerLoadDisplay(p, pricePkg ?? undefined);
             const tone = loadMeta.tone;
             const load = loadMeta.loadLabel;
             const tag =
@@ -128,7 +156,6 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
                 : tone === "low"
                   ? "text-[var(--load-low)]"
                   : "";
-            const price = listPrice(p);
             return (
               <li key={p.id} className="k-rise" style={{ animationDelay: `${i * 45}ms` }}>
                 <button
@@ -164,14 +191,18 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
                   </span>
                   <span className="shrink-0 text-right text-sm">
                     <span className="block tabular-nums">
-                      ⭐ {p.rating.toFixed(1)}
-                      <span className="ml-1 text-xs font-normal text-[var(--muted)]">
-                        · {p.reviews} değerlendirme
-                      </span>
+                      {p.reviews > 0 ? (
+                        <>
+                          ⭐ {p.rating.toFixed(1)}
+                          <span className="ml-1 text-xs font-normal text-[var(--muted)]">
+                            · {p.reviews} değerlendirme
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-xs font-medium text-[var(--teal)]">Yeni komşu</span>
+                      )}
                     </span>
-                    <span className="text-xs text-[var(--muted)]">
-                      {price == null ? listEmptyPriceLabel() : listPricedTag(price)}
-                    </span>
+                    <span className="block max-w-[9rem] text-xs text-[var(--muted)]">{listPriceTag(p, pricePkg ?? undefined)}</span>
                   </span>
                 </button>
               </li>

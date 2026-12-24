@@ -68,7 +68,7 @@ describe("sistem teslim günü (Prompt 4)", () => {
   it("acil: teslim penceresi alım + 24 sa'yi aşarsa sipariş reddedilir", async () => {
     vi.useFakeTimers({ now: new Date("2026-06-15T08:40:00+03:00") });
     const sent = requestOtp("5550008801");
-    const user = (await verifyOtp("5550008801", sent.demoCode!)).user;
+    const user = (await verifyOtp("5550008801", sent.demoCode!, true)).user;
     topupWallet(user.id, "kart", 3000);
     const day = computeDeliveryDay("elif", {
       ...base,
@@ -127,7 +127,7 @@ describe("acil iade: seçilen teslim penceresinin bitişi", () => {
 
   it("alım + 24 sa dolmadan ama seçilen pencere bitişi geçtiyse iade edilir", async () => {
     const sent = requestOtp("5550008802");
-    const user = (await verifyOtp("5550008802", sent.demoCode!)).user;
+    const user = (await verifyOtp("5550008802", sent.demoCode!, true)).user;
     topupWallet(user.id, "kart", 280);
     seed("ord-ex-window-late", user.id, 140);
     seed("ord-ex-window-ok", user.id, 140);

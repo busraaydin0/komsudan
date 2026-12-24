@@ -45,6 +45,10 @@ export type OrderRow = {
   original_promised_date: string | null;
   /** İptal/red gerekçesi (serbest metin). */
   cancel_note: string | null;
+  /** Müşterinin kapı adresi (bina / daire / kapı notu); 0011. */
+  door_address: string | null;
+  /** Son erteleme gerekçesi (0013). */
+  delay_reason?: string | null;
 };
 
 export type InsertOrderInput = {
@@ -68,6 +72,7 @@ export type InsertOrderInput = {
   estimated_delivery_date?: string | null;
   respond_by?: string | null;
   public_code?: string | null;
+  door_address?: string | null;
 };
 
 export function getOrderRow(id: string): OrderRow | undefined {
@@ -130,12 +135,12 @@ export function insertOrderRow(input: InsertOrderInput) {
         id, provider_id, package_id, express, drop_method, slot, note, total, commission,
         status, created_at, updated_at, payment_status, user_id, delivery_mode,
         scheduled_window_start, size, machine_units, price_change,
-        estimated_delivery_date, respond_by, public_code
+        estimated_delivery_date, respond_by, public_code, door_address
       ) VALUES (
         @id, @provider_id, @package_id, @express, @drop_method, @slot, @note, @total, @commission,
         @status, @created_at, @updated_at, 'authorized', @user_id, @delivery_mode,
         @scheduled_window_start, @size, @machine_units, 'none',
-        @estimated_delivery_date, @respond_by, @public_code
+        @estimated_delivery_date, @respond_by, @public_code, @door_address
       )`,
     )
     .run({
@@ -143,6 +148,7 @@ export function insertOrderRow(input: InsertOrderInput) {
       respond_by: input.respond_by ?? null,
       public_code: input.public_code ?? null,
       ...input,
+      door_address: input.door_address ?? null,
     });
 }
 
@@ -333,7 +339,11 @@ export function updateOrderDelay(input: {
   delayCount: number;
   updatedAt: string;
   cancelFreeHours?: number;
+  reason?: string;
 }) {
+  if (input.reason != null) {
+    db().prepare(`UPDATE orders SET delay_reason = ? WHERE id = ?`).run(input.reason, input.id);
+  }
   if (input.cancelFreeHours != null) {
     db()
       .prepare(
@@ -357,4 +367,9 @@ export function updateOrderDelay(input: {
 
 export function runOrderTx<T>(fn: () => T): T {
   return db().transaction(fn)();
+}
+
+/** Hesap silme: müşterinin kapı adresleri siparişlerden temizlenir (KVKK). */
+export function clearDoorAddressesForCustomer(userId: string) {
+  db().prepare("UPDATE orders SET door_address = NULL WHERE user_id = ?").run(userId);
 }

@@ -7,6 +7,7 @@ import {
   fetchOrderMessages,
   patchOrder,
   postDeliveryOverride,
+  postOrderDelay,
   postPickupConfirm,
   uploadOrderPhoto,
 } from "@/lib/api";
@@ -24,17 +25,35 @@ import {
   doorStage,
   formatDayTr,
   formatMachines,
+  formatSlotTr,
   formatWindowTr,
   hasPhotoKind,
   lastPhotoId,
   paymentLabel,
   providerNextStep,
+  remainingDelayDays,
   respondCountdown,
 } from "@/lib/laundry/providerOrderView";
+import { isoDateInIstanbul } from "@/lib/capacity/istanbul";
 import type { Order } from "@/lib/types";
 import { PhotoAdd, PhotoStrip } from "@/components/Photos";
+import { DoorRouteSheet } from "@/components/laundry/provider/DoorRouteSheet";
 
-type ActBusy = "accept" | "reject" | "advance" | "deliver" | "pickup" | "override" | null;
+type ActBusy = "accept" | "reject" | "advance" | "deliver" | "pickup" | "override" | "delay" | null;
+
+const DELAY_OPTIONS = [24, 48, 72] as const;
+const DELAYABLE = new Set(["accepted", "dropped_off", "washing", "ironing", "ready"]);
+
+function timeTr(iso: string) {
+  return new Date(iso).toLocaleString("tr-TR", {
+    timeZone: "Europe/Istanbul",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 type PhotoBusy = "work" | "dropoff" | "delivery" | null;
 
 /** Liste hafif gelir (foto/randevu/ek yok); kart ayrıntıyı kendisi tamamlar. */
@@ -50,6 +69,11 @@ function mergeDetail(order: Order, detail: Order | null): Order {
     review: detail.review,
     customerName: detail.customerName,
     customerNeighborhood: detail.customerNeighborhood,
+    doorAddress: detail.doorAddress,
+    pickupOpensAt: detail.pickupOpensAt,
+    dispute: detail.dispute,
+    customerLat: detail.customerLat,
+    customerLng: detail.customerLng,
   };
 }
 
@@ -73,8 +97,14 @@ export function ProviderOrderCard({
   const [overrideNote, setOverrideNote] = useState("");
   const [deliveryPhotoId, setDeliveryPhotoId] = useState<string | null>(null);
   const [confirmReject, setConfirmReject] = useState(false);
+  const [rejectReason, setRejectReason] = useState("");
+  const [delayOpen, setDelayOpen] = useState(false);
+  const [delayHours, setDelayHours] = useState<number>(24);
+  const [delayReason, setDelayReason] = useState("");
+  const [delayDone, setDelayDone] = useState("");
   const [unread, setUnread] = useState(0);
   const [detail, setDetail] = useState<Order | null>(null);
+  const [routeOpen, setRouteOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
   const order = mergeDetail(listOrder, detail);
@@ -98,6 +128,15 @@ export function ProviderOrderCard({
   const nextStep = isProvider ? providerNextStep(order) : null;
   const countdown = st === "pending" ? respondCountdown(order.respondBy, now) : null;
   const pay = paymentLabel(order.paymentStatus);
+  // O15: kapı kontrolü pencere başlamadan kapalı (sunucu da reddeder); kodsuz teslim teslim gününden önce yok.
+  const doorLocked = Boolean(order.pickupOpensAt) && now < Date.parse(order.pickupOpensAt!);
+  const codelessLocked = Boolean(order.delivery?.date) && isoDateInIstanbul(new Date(now)) < order.delivery!.date;
+  const delayDaysLeft = remainingDelayDays(
+    order.originalPromisedDate,
+    order.promisedDeliveryDate ?? order.estimatedDeliveryDate,
+  );
+  const canDelay = isProvider && DELAYABLE.has(st) && !order.express && !order.adminHold && delayDaysLeft > 0;
+  const needsRejectReason = st === "accepted";
   const heldAmount = order.payment?.amount;
 
   const loadDetail = useCallback(async () => {
@@ -113,10 +152,10 @@ export function ProviderOrderCard({
   }, [loadDetail, listOrder.updatedAt, listOrder.status]);
 
   useEffect(() => {
-    if (st !== "pending" || !order.respondBy) return;
+    if (st !== "pending" && st !== "accepted" && st !== "ready") return;
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
-  }, [st, order.respondBy]);
+  }, [st]);
 
   useEffect(() => {
     let alive = true;
@@ -144,9 +183,10 @@ export function ProviderOrderCard({
     setErr("");
     try {
       const pin = action === "deliver" || (action === "advance" && needsPickupCode) ? code : undefined;
-      await patchOrder(order.id, action, pin);
+      await patchOrder(order.id, action, pin, action === "reject" ? rejectReason : undefined);
       setCode("");
       setConfirmReject(false);
+      setRejectReason("");
       await refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "İşlem alınamadı.");
@@ -178,6 +218,23 @@ export function ProviderOrderCard({
       await refresh();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Doğrulama kaydedilemedi.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function submitDelay() {
+    if (busy) return;
+    setBusy("delay");
+    setErr("");
+    try {
+      await postOrderDelay(order.id, Math.min(delayHours, delayDaysLeft * 24), delayReason);
+      setDelayOpen(false);
+      setDelayReason("");
+      setDelayDone("Teslim ertelendi; müşteriye bildirildi.");
+      await refresh();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Erteleme kaydedilemedi.");
     } finally {
       setBusy(null);
     }
@@ -223,7 +280,7 @@ export function ProviderOrderCard({
         {pack ? ` · ${pack.title}` : ""}
       </p>
       <div className="mt-1 space-y-0.5 text-sm text-[var(--muted)]">
-        <p>Alım: {order.pickup ? formatWindowTr(order.pickup) : order.slot}</p>
+        <p>Alım: {order.pickup ? formatWindowTr(order.pickup) : formatSlotTr(order.slot)}</p>
         {(order.delivery || promised) && (
           <p>
             Teslim:{" "}
@@ -236,18 +293,42 @@ export function ProviderOrderCard({
             {order.customerName
               ? `Müşteri: ${order.customerName}${order.customerNeighborhood ? ` · ${order.customerNeighborhood}` : ""}`
               : null}
-            {order.customerName ? " · " : ""}
-            Adres: Mesajlardan
           </p>
         )}
+        {isProvider && order.doorAddress && (
+          <p className="text-[var(--ink)]">Kapı adresi: {order.doorAddress}</p>
+        )}
+        {isProvider && detail && !order.doorAddress && ["accepted", "dropped_off", "washing", "ironing", "ready"].includes(st) && (
+          <p className="text-xs">Kapı adresi girilmemiş; Mesajlar’dan sor.</p>
+        )}
+        {isProvider && st === "pending" && (
+          <p className="text-xs">Kapı adresi kabul edince görünür.</p>
+        )}
+        {isProvider && (st === "accepted" || st === "ready") && order.customerLat != null && order.customerLng != null && (
+          <button
+            type="button"
+            onClick={() => setRouteOpen(true)}
+            className="k-press mt-2 rounded-full bg-[var(--teal)] px-3 py-1.5 text-xs font-medium text-white"
+          >
+            {st === "ready" ? "Teslim için yol tarifi" : "Alım için yol tarifi"}
+          </button>
+        )}
       </div>
+      {routeOpen && (
+        <DoorRouteSheet
+          orderId={order.id}
+          title={st === "ready" ? "Müşteri kapısına teslim" : "Müşteri kapısından alım"}
+          onClose={() => setRouteOpen(false)}
+        />
+      )}
       {order.note && <p className="mt-1 text-sm">Not: {order.note}</p>}
       {order.photos.length > 0 && !needsPickup && <PhotoStrip photos={order.photos} size="sm" />}
       <p className="mt-2 text-sm tabular-nums">
         {order.priceChange === "pending" && heldAmount && heldAmount !== order.total ? (
           <span className="mr-1 text-[var(--muted)] line-through">{tl(heldAmount)}</span>
         ) : null}
-        {tl(order.total)} · Net kazancın {tl(order.total - order.commission)}
+        {tl(order.total)}
+        {st === "cancelled" || st === "rejected" ? "" : ` · Net kazancın ${tl(order.total - order.commission)}`}
         {pay ? ` · ${pay}` : ""}
       </p>
       {nextStep && (
@@ -273,25 +354,7 @@ export function ProviderOrderCard({
             >
               {busy === "accept" ? "…" : "Kabul et"}
             </button>
-            {confirmReject ? (
-              <>
-                <button
-                  type="button"
-                  disabled={busy !== null}
-                  onClick={() => void act("reject")}
-                  className="k-press rounded-full bg-[var(--clay)] px-3 py-1.5 text-xs text-white disabled:opacity-50"
-                >
-                  {busy === "reject" ? "…" : "Emin misin? Müşteriye bildirilir."}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmReject(false)}
-                  className="k-press rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)]"
-                >
-                  Vazgeç
-                </button>
-              </>
-            ) : (
+            {!confirmReject ? (
               <button
                 type="button"
                 disabled={busy !== null}
@@ -300,8 +363,54 @@ export function ProviderOrderCard({
               >
                 Reddet
               </button>
-            )}
+            ) : null}
           </>
+        )}
+        {isProvider && st === "accepted" && order.canProviderReject && !confirmReject && (
+          <button
+            type="button"
+            disabled={busy !== null}
+            onClick={() => setConfirmReject(true)}
+            className="k-press rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)]"
+          >
+            Alamayacağım · iptal et
+          </button>
+        )}
+        {isProvider && confirmReject && (st === "pending" || order.canProviderReject) && (
+          <div className="w-full rounded-2xl bg-[var(--paper)] p-3 ring-1 ring-[var(--line)]">
+            <label className="text-xs text-[var(--muted)]" htmlFor={`reject-${order.id}`}>
+              {needsRejectReason ? "Gerekçe (müşteriye gösterilir, zorunlu)" : "Gerekçe (isteğe bağlı, müşteriye gösterilir)"}
+            </label>
+            <textarea
+              id={`reject-${order.id}`}
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              rows={2}
+              maxLength={300}
+              placeholder="Örn. Bu hafta makinem arızalı."
+              className="mt-1 w-full resize-none rounded-xl bg-[var(--card)] px-3 py-2 text-xs ring-1 ring-[var(--line)]"
+            />
+            <div className="mt-2 flex gap-2">
+              <button
+                type="button"
+                disabled={busy !== null || (needsRejectReason && rejectReason.trim().length < 3)}
+                onClick={() => void act("reject")}
+                className="k-press rounded-full bg-[var(--clay)] px-3 py-1.5 text-xs text-white disabled:opacity-50"
+              >
+                {busy === "reject" ? "…" : "Reddet · müşteriye bildir"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmReject(false);
+                  setRejectReason("");
+                }}
+                className="k-press rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)]"
+              >
+                Vazgeç
+              </button>
+            </div>
+          </div>
         )}
         {isProvider && stage === "summary_pending" && (
           <p className="w-full text-xs text-[var(--muted)]">Müşteri kapı özetini onaylayınca alım kodu açılır.</p>
@@ -328,7 +437,12 @@ export function ProviderOrderCard({
             {busy === "advance" ? "…" : advanceLabel}
           </button>
         )}
-        {isProvider && needsPickup && (
+        {isProvider && needsPickup && doorLocked && (
+          <p className="mt-1 w-full rounded-2xl bg-[var(--paper)] p-3 text-xs text-[var(--muted)] ring-1 ring-[var(--line)]">
+            Kapı kontrolü alım penceresinde açılır: {timeTr(order.pickupOpensAt!)} itibarıyla.
+          </p>
+        )}
+        {isProvider && needsPickup && !doorLocked && (
           <div className="mt-1 w-full rounded-2xl bg-[var(--paper)] p-3 ring-1 ring-[var(--line)]">
             <p className="text-xs font-medium text-[var(--teal)]">Kapıda doğrula</p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -438,7 +552,10 @@ export function ProviderOrderCard({
             </button>
           </div>
           <div className="mt-3 border-t border-[var(--line)] pt-3">
-            <p className="text-xs text-[var(--muted)]">Müşteri kodu veremiyorsa (evde yok); kapıya bırakma yasak.</p>
+            <p className="text-xs text-[var(--muted)]">
+              Müşteri kodu veremiyorsa (evde yok); kapıya bırakma yasak.
+              {codelessLocked && order.delivery ? ` Kodsuz teslim ${formatDayTr(order.delivery.date)} günü açılır.` : ""}
+            </p>
             <textarea
               value={overrideNote}
               onChange={(e) => setOverrideNote(e.target.value)}
@@ -448,7 +565,13 @@ export function ProviderOrderCard({
             />
             <button
               type="button"
-              disabled={busy !== null || !hasDeliveryPhoto || !overridePhotoId || overrideNote.trim().length < 3}
+              disabled={
+                busy !== null ||
+                codelessLocked ||
+                !hasDeliveryPhoto ||
+                !overridePhotoId ||
+                overrideNote.trim().length < 3
+              }
               className="k-press mt-2 w-full rounded-full py-2 text-xs ring-1 ring-[var(--clay)] disabled:opacity-50"
               onClick={() => void requestOverride()}
             >
@@ -457,6 +580,74 @@ export function ProviderOrderCard({
           </div>
         </form>
       )}
+      {canDelay && !delayOpen && (
+        <button
+          type="button"
+          onClick={() => {
+            setDelayDone("");
+            setDelayHours((h) => Math.min(h, delayDaysLeft * 24));
+            setDelayOpen(true);
+          }}
+          className="k-press mt-3 text-xs text-[var(--muted)] underline underline-offset-2"
+        >
+          Teslimi ertele
+        </button>
+      )}
+      {canDelay && delayOpen && (
+        <div className="mt-3 rounded-2xl bg-[var(--paper)] p-3 ring-1 ring-[var(--line)]">
+          <p className="text-xs font-medium">Teslimi ertele</p>
+          <p className="mt-1 text-[11px] text-[var(--muted)]">
+            Toplam erteleme ilk söz verilen günden
+            {order.originalPromisedDate ?? promised ? ` (${formatDayTr((order.originalPromisedDate ?? promised)!)})` : ""} en
+            fazla 72 saat; kalan hakkın {delayDaysLeft} gün. Müşteriye bildirilir; çamaşır alınmadıysa ücretsiz iptal
+            hakkı doğar.
+          </p>
+          <div className="mt-2 flex gap-1.5" role="group" aria-label="Erteleme süresi">
+            {DELAY_OPTIONS.filter((h) => h <= delayDaysLeft * 24).map((h) => (
+              <button
+                key={h}
+                type="button"
+                aria-pressed={delayHours === h}
+                onClick={() => setDelayHours(h)}
+                className={`k-chip rounded-full px-3 py-1 text-xs ring-1 ${
+                  delayHours === h ? "bg-[var(--ink)] text-[var(--paper)] ring-[var(--ink)]" : "ring-[var(--line)]"
+                }`}
+              >
+                {h / 24} gün
+              </button>
+            ))}
+          </div>
+          <textarea
+            value={delayReason}
+            onChange={(e) => setDelayReason(e.target.value)}
+            rows={2}
+            maxLength={500}
+            placeholder="Gerekçe (müşteriye gösterilir)"
+            className="mt-2 w-full resize-none rounded-xl bg-[var(--card)] px-3 py-2 text-xs ring-1 ring-[var(--line)]"
+          />
+          <div className="mt-2 flex gap-2">
+            <button
+              type="button"
+              disabled={busy !== null || delayReason.trim().length < 3}
+              onClick={() => void submitDelay()}
+              className="k-press rounded-full bg-[var(--clay)] px-3 py-1.5 text-xs text-white disabled:opacity-50"
+            >
+              {busy === "delay" ? "…" : "Ertele · müşteriye bildir"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDelayOpen(false)}
+              className="k-press rounded-full px-3 py-1.5 text-xs ring-1 ring-[var(--line)]"
+            >
+              Vazgeç
+            </button>
+          </div>
+        </div>
+      )}
+      {delayDone && !delayOpen ? <p className="k-rise mt-2 text-xs text-[var(--teal)]">{delayDone}</p> : null}
+      {isProvider && DELAYABLE.has(st) && !order.express && !order.adminHold && order.delayCount > 0 && delayDaysLeft === 0 ? (
+        <p className="mt-3 text-[11px] text-[var(--muted)]">Erteleme hakkı doldu (ilk sözden en fazla 3 gün).</p>
+      ) : null}
       {st === "admin_pending" && order.adminHold && (
         <p className="mt-3 text-xs text-[var(--clay)]">Kodsuz teslim inceleniyor; müşteri itiraz süresi açık.</p>
       )}

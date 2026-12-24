@@ -14,6 +14,7 @@ import { confirmPickupAtDoor } from "./pickupConfirmService";
 import { delayOrder } from "./delayOrderService";
 import { expireStaleRequests } from "./expireOrdersService";
 import { topupWallet } from "./walletService";
+import { openPickupWindowNow } from "@/lib/testing/pickupWindow";
 
 const MINI_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
@@ -22,7 +23,7 @@ const MINI_PNG = Buffer.from(
 
 async function login(phone: string) {
   const sent = requestOtp(phone);
-  return (await verifyOtp(phone, sent.demoCode!)).user;
+  return (await verifyOtp(phone, sent.demoCode!, true)).user;
 }
 
 function windows(express = false) {
@@ -111,6 +112,7 @@ describe("çıkış yolları (Prompt 11, BR-019)", () => {
   it("kapıda doğrulanmış sipariş: veren reddedemez, müşteri ertelenmedikçe iptal edemez", async () => {
     vi.useFakeTimers({ now: MONDAY_10 });
     const { customer, provider, id } = await newOrder("5550007103");
+    openPickupWindowNow(id);
     addPhoto(id, MINI_PNG, "dropoff");
     confirmPickupAtDoor(provider, id, { confirmedSize: "kucuk", addons: [], colorGroups: 1 });
     expect(() => applyOrderAction(id, "reject", provider, undefined, "Vazgeçtim artık")).toThrow(ApiError);

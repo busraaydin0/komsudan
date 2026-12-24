@@ -1,4 +1,6 @@
+import { capitalizeNameTr } from "@/lib/validation/personName";
 import { randomUUID } from "node:crypto";
+import { assertNotBlocked } from "@/lib/services/blockService";
 import { generatePublicCode } from "@/lib/handoff/codegen";
 import {
   checkHandoffPin,
@@ -86,6 +88,7 @@ import {
 } from "@/lib/db/orders";
 import { getProvider } from "@/lib/services/catalogService";
 import { addPhoto, photosForOrder } from "@/lib/services/photoService";
+import { assertPickupWindowStarted, pickupOpensAtIso } from "@/lib/services/pickupTimingService";
 import { reviewForOrder } from "@/lib/services/reviewService";
 import { assertProviderOrderable } from "@/lib/services/providerService";
 import { logger } from "@/lib/logger";
@@ -122,16 +125,40 @@ function assertDeliveryPhoto(orderId: string) {
   }
 }
 
-/** Veren görünümü: kabulden sonra müşterinin adı ve mahallesi (adres değil). */
+const DOOR_ROUTE_STATUSES = new Set(["accepted", "ready"]);
+
+/** Veren görünümü: kabulden sonra müşterinin adı ve mahallesi. Kapı noktası yalnız alım ve teslimde. */
 function customerForProvider(row: OrderRow, viewer: AuthUser | undefined, lean: boolean) {
   if (lean || !viewer || viewer.id !== row.provider_id || !row.user_id) return {};
   if (row.status === "pending" || row.status === "rejected") return {};
   const u = getUserById(row.user_id);
   if (!u) return {};
+  const door = DOOR_ROUTE_STATUSES.has(row.status) && u.home_lat != null && u.home_lng != null;
   return {
-    customerName: (u.full_name || u.name || "").trim() || null,
+    customerName: capitalizeNameTr(u.full_name || u.name || "") || null,
     customerNeighborhood: u.home_neighborhood?.trim() || null,
+    // Adres yalnız iş sürerken: kapanmış siparişte veren adresi görmez.
+    doorAddress: ADDRESS_VISIBLE.has(row.status) ? row.door_address?.trim() || null : null,
+    customerLat: door ? u.home_lat : null,
+    customerLng: door ? u.home_lng : null,
   };
+}
+
+const ADDRESS_VISIBLE = new Set(["accepted", "dropped_off", "washing", "ironing", "ready", "admin_pending"]);
+export function customerDoorForProvider(user: AuthUser, orderId: string): { lat: number; lng: number } {
+  const row = getOrderRow(orderId);
+  assertOrderVisible(user, row);
+  if (!row || user.id !== row.provider_id) {
+    throw new ApiError(403, "Yol tarifi bu siparişin hizmet verenine ait.", "FORBIDDEN");
+  }
+  if (!DOOR_ROUTE_STATUSES.has(row.status)) {
+    throw new ApiError(409, "Yol tarifi alım veya teslim sırasında açılır.", "INVALID_TRANSITION");
+  }
+  const customer = row.user_id ? getUserById(row.user_id) : undefined;
+  if (customer?.home_lat == null || customer.home_lng == null) {
+    throw new ApiError(409, "Müşterinin kapı konumu yok.", "VALIDATION_ERROR");
+  }
+  return { lat: customer.home_lat, lng: customer.home_lng };
 }
 
 function toOrder(
@@ -148,6 +175,11 @@ function toOrder(
   const addons = addonsFromItems(items);
   const size = (row.size ?? items.find((i) => i.kind === "size")?.variant) as LaundrySize;
   const cancelCtx = { pickupConfirmedAt: row.pickup_confirmed_at, delayCount: row.delay_count };
+  const appts = lean ? [] : listAppointmentsForOrder(row.id);
+  const pickupAppt = appts.find((x) => x.kind === "pickup");
+  const pickup = pickupAppt
+    ? { date: pickupAppt.date, windowStart: pickupAppt.window_start, windowEnd: pickupAppt.window_end }
+    : null;
   return {
     id: row.id,
     providerId: row.provider_id,
@@ -159,12 +191,10 @@ function toOrder(
     express: Boolean(row.express),
     drop,
     slot: row.slot,
-    pickup: (() => {
-      const a = lean ? null : listAppointmentsForOrder(row.id).find((x) => x.kind === "pickup");
-      return a ? { date: a.date, windowStart: a.window_start, windowEnd: a.window_end } : null;
-    })(),
+    pickup,
+    pickupOpensAt: pickupOpensAtIso(pickup),
     delivery: (() => {
-      const a = lean ? null : listAppointmentsForOrder(row.id).find((x) => x.kind === "delivery");
+      const a = appts.find((x) => x.kind === "delivery");
       return a ? { date: a.date, windowStart: a.window_start, windowEnd: a.window_end } : null;
     })(),
     respondBy: row.respond_by ?? null,
@@ -186,6 +216,7 @@ function toOrder(
     paidAt: payStatus === "captured" ? (pay?.updatedAt ?? row.paid_at) : row.paid_at,
     payment: pay,
     customerId: row.user_id,
+    ...(isCustomerViewer(viewer, row) ? { doorAddress: row.door_address ?? null } : {}),
     ...customerForProvider(row, viewer, lean),
     deliveryMode: (row.delivery_mode as "door" | "point" | null) ?? deliveryMode(),
     priceChange: row.price_change ?? "none",
@@ -196,14 +227,23 @@ function toOrder(
     promisedDeliveryDate: row.promised_delivery_date ?? null,
     originalPromisedDate: row.original_promised_date ?? row.promised_delivery_date ?? null,
     delayCount: row.delay_count ?? 0,
+    delayReason: row.delay_reason ?? null,
     expressRefund: row.express_refund ?? 0,
     cancelNote: row.cancel_note ?? null,
     canCustomerCancel: canCancel(status, cancelCtx),
     delayFreeCancel: isDelayFreeCancel(status, cancelCtx),
     canProviderReject: canProviderReject(status, cancelCtx),
     dispute: lean ? null : disputeStateForOrder(row),
-    deliveryOverrideStatus: lean ? null : (getDeliveryOverrideByOrder(row.id)?.status ?? null),
+    ...overrideView(lean ? undefined : getDeliveryOverrideByOrder(row.id)),
     updatedAt: row.updated_at,
+  };
+}
+
+/** Kodsuz teslim talebi: durum + verenin gerekçesi (müşteri kartında itiraz kararı için görünür; Y-N6). */
+function overrideView(ov: { status: "pending" | "approved" | "rejected"; note: string } | undefined) {
+  return {
+    deliveryOverrideStatus: ov?.status ?? null,
+    deliveryOverrideNote: ov?.note?.trim() || null,
   };
 }
 
@@ -225,7 +265,9 @@ export function listOrdersFor(user: AuthUser, limit = 100, offset = 0): Order[] 
   const payCache = paymentsForOrders(rows.map((r) => r.id));
   return rows.flatMap((row) => {
     try {
-      return [toOrder(row, user, true, payCache)];
+      // Müşterinin kendi siparişi tam gelir: itiraz, foto, yorum ve randevular takip ekranında
+      // gerekli (K1–K3). Veren kartı ayrıntıyı kendisi çeker; liste onun için hafif kalır.
+      return [toOrder(row, user, row.user_id !== user.id, payCache)];
     } catch (e) {
       logger.error({ err: e, orderId: row.id }, "Sipariş satırı okunamadı.");
       return [];
@@ -245,6 +287,7 @@ export function createOrder(input: CreateOrderInput, userId: string): Order {
   const provider = getProvider(input.providerId);
   if (!provider) throw new ApiError(404, "Hizmet veren bulunamadı.", "NOT_FOUND");
   assertNotSelfOrder(userId, provider.id);
+  assertNotBlocked(userId, provider.id);
   const profile = getProfile(input.providerId);
   if (profile?.suspended) {
     throw new ApiError(409, "Bu hizmet veren askıda; yeni sipariş alınamaz.", "PROVIDER_SUSPENDED");
@@ -333,6 +376,7 @@ function insertPendingOrder(args: {
   pickup: AppointmentWindow;
   delivery: AppointmentWindow;
   note: string;
+  address: string | null;
   quote: { total: number; commission: number; machineUnits: number; sizePrice: number };
   userId: string;
   estimatedDeliveryDate: string | null;
@@ -362,6 +406,7 @@ function insertPendingOrder(args: {
       estimated_delivery_date: args.estimatedDeliveryDate,
       respond_by: args.respondBy,
       public_code: generatePublicCode(),
+      door_address: args.address,
     });
     insertOrderItem({
       order_id: id,
@@ -498,6 +543,7 @@ function createLaundryOrder(input: CreateOrderInput, userId: string, provider: N
     pickup: input.pickup,
     delivery: input.delivery,
     note: (input.note ?? "").trim().slice(0, 500),
+    address: input.address?.trim().slice(0, 200) || null,
     quote,
     userId,
     estimatedDeliveryDate: deliveryDate,
@@ -582,7 +628,10 @@ export function applyStatus(
   const from = orderStatus(row);
   const pack = row.package_id as PackageId;
   assertCanMove(row, from, next, user, pack);
-  if (next === "dropped_off") assertReadyForDroppedOff(row);
+  if (next === "dropped_off") {
+    assertReadyForDroppedOff(row);
+    assertPickupWindowStarted(row);
+  }
 
   const now = new Date().toISOString();
   // Kod kontrolü transaction dışında: yanlış kodda deneme sayacı geri alınmasın.
@@ -779,5 +828,7 @@ export function addOrderPhoto(user: AuthUser, id: string, buf: Buffer, kindRaw?:
   if (!canAddPhotos(orderStatus(row))) {
     throw new ApiError(409, "Bu aşamada fotoğraf eklenmez.", "INVALID_TRANSITION");
   }
-  return addPhoto(id, buf, parsePhotoKind(kindRaw));
+  const kind = parsePhotoKind(kindRaw);
+  if (kind === "dropoff" || kind === "pickup") assertPickupWindowStarted(row);
+  return addPhoto(id, buf, kind);
 }

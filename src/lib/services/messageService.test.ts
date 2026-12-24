@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/errors";
 import { insertOrderItem } from "@/lib/db/orderItems";
 import { insertOrderRow } from "@/lib/db/orders";
+import { db } from "@/lib/db/client";
 import { latestNotificationOfType } from "@/lib/db/notifications";
 import { requestOtp, verifyOtp, loadUser } from "./authService";
 import {
@@ -9,7 +10,6 @@ import {
   inboxTitle,
   listMessageInbox,
   listOrderMessages,
-  MSG_BLOCKED_COPY,
   MSG_PER_MINUTE,
   readOrderMessages,
   reportOrderMessage,
@@ -18,7 +18,7 @@ import {
 
 async function customer(phone: string) {
   const sent = requestOtp(phone);
-  return (await verifyOtp(phone, sent.demoCode!)).user;
+  return (await verifyOtp(phone, sent.demoCode!, true)).user;
 }
 
 function seedOrder(id: string, userId: string, providerId = "elif") {
@@ -84,7 +84,7 @@ describe("sipariş mesajı", () => {
     expect(listOrderMessages(provider, "ord-msg-1").unreadCount).toBe(0);
   });
 
-  it("küfür ve telefon block, 3 adet gömlek allow, WhatsApp warn", async () => {
+  it("küfür ve telefon block (nedeniyle), 3 adet gömlek allow, WhatsApp anma warn", async () => {
     const user = await customer("5550000403");
     seedOrder("ord-msg-2", user.id);
     expect(() => sendOrderMessage(user, "ord-msg-2", { body: "siktir et bunu" })).toThrow(ApiError);
@@ -93,11 +93,12 @@ describe("sipariş mesajı", () => {
     } catch (e) {
       expect(e).toBeInstanceOf(ApiError);
       expect((e as ApiError).code).toBe("MESSAGE_BLOCKED");
-      expect((e as ApiError).message).toBe(MSG_BLOCKED_COPY);
+      expect((e as ApiError).message).toContain("telefon");
     }
     const ok = sendOrderMessage(user, "ord-msg-2", { body: "3 adet gömlek bırakacağım" });
     expect(ok.message.body).toContain("gömlek");
-    const warn = sendOrderMessage(user, "ord-msg-2", { body: "WhatsApp'tan yaz" });
+    expect(() => sendOrderMessage(user, "ord-msg-2", { body: "WhatsApp'tan yaz" })).toThrow(/başka uygulamaya/);
+    const warn = sendOrderMessage(user, "ord-msg-2", { body: "WhatsApp kullanmıyorum, burada konuşalım mı?" });
     expect(warn.warning).toBe(true);
     expect(listOrderMessages(user, "ord-msg-2").messages.some((m) => m.body.includes("siktir"))).toBe(false);
   });
@@ -129,6 +130,30 @@ describe("sipariş mesajı", () => {
     } catch (e) {
       expect((e as ApiError).code).toBe("MESSAGE_RATE_LIMITED");
     }
+  });
+
+  it("Y-N12: engellenen mesajlar dakika limitine sayılmaz", async () => {
+    const user = await customer("5550000407");
+    seedOrder("ord-msg-6", user.id);
+    for (let i = 0; i < MSG_PER_MINUTE; i++) {
+      expect(() => sendOrderMessage(user, "ord-msg-6", { body: `salak ${i}` })).toThrow(
+        expect.objectContaining({ code: "MESSAGE_BLOCKED" }),
+      );
+    }
+    expect(sendOrderMessage(user, "ord-msg-6", { body: "Pardon, yarın 10:00 uygun mu?" }).message.id).toBeTruthy();
+  });
+
+  it("Y-N12: iptal/red edilmiş siparişe yeni mesaj yok, konuşma kapalı görünür", async () => {
+    const user = await customer("5550000408");
+    seedOrder("ord-msg-7", user.id);
+    sendOrderMessage(user, "ord-msg-7", { body: "Kapıda olacağım." });
+    db().prepare(`UPDATE orders SET status = 'rejected' WHERE id = ?`).run("ord-msg-7");
+    expect(() => sendOrderMessage(user, "ord-msg-7", { body: "Neden reddettin?" })).toThrow(
+      expect.objectContaining({ code: "CONVERSATION_CLOSED" }),
+    );
+    const thread = listOrderMessages(user, "ord-msg-7");
+    expect(thread.conversation.status).toBe("closed");
+    expect(thread.messages).toHaveLength(1);
   });
 
   it("gelen kutusu yalnız sipariş taraflarını listeler", async () => {

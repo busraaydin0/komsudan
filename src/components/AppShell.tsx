@@ -1,9 +1,11 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AccountScreen } from "@/components/AccountScreen";
 import { AppNotice } from "@/components/AppNotice";
 import { NoticeCenter } from "@/components/NoticeCenter";
+import { OfflineBanner } from "@/components/OfflineBanner";
 import { CustomerApp } from "@/components/CustomerApp";
 import { LoginGate } from "@/components/LoginGate";
 import { OnboardingFlow } from "@/components/OnboardingFlow";
@@ -14,6 +16,7 @@ import { ProviderDesk } from "@/components/ProviderDesk";
 import { TabBar, type AppTab } from "@/components/TabBar";
 import { tabForNotice } from "@/lib/noticeTab";
 import { useSession } from "@/lib/api";
+import { enablePhonePush } from "@/lib/push/client";
 import { permissionAsked } from "@/lib/permissions";
 import type { PreferredIntent } from "@/lib/types";
 
@@ -40,13 +43,15 @@ function readTab(intent?: PreferredIntent | null, staff = false): AppTab {
 export function AppShell() {
   const [tab, setTab] = useState<AppTab | null>(null);
   const [homeTick, setHomeTick] = useState(0);
-  const [askPerms, setAskPerms] = useState(false);
+  const [permTick, setPermTick] = useState(0);
+  const [permReady, setPermReady] = useState(false);
   const [editDiscovery, setEditDiscovery] = useState(false);
   const [discoveryDone, setDiscoveryDone] = useState(false);
   const [chatOrderId, setChatOrderId] = useState<string | null>(null);
   const [focusOrder, setFocusOrder] = useState<{ id: string; tick: number } | null>(null);
   const [offerPreset, setOfferPreset] = useState(false);
   const { account, ready, reload } = useSession();
+  const router = useRouter();
 
   useEffect(() => {
     const staff = isStaffRole(account?.role);
@@ -55,10 +60,10 @@ export function AppShell() {
       if (staff && next !== "yonetim" && next !== "hesap") return "yonetim";
       return next;
     });
-    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
-      void navigator.serviceWorker.register("/sw.js");
+    if (account && "serviceWorker" in navigator) {
+      void navigator.serviceWorker.register("/sw.js").then(() => enablePhonePush()).catch(() => false);
     }
-  }, [account?.preferredIntent, account?.role]);
+  }, [account, account?.preferredIntent, account?.role]);
 
   useEffect(() => {
     if (!account?.identityVerified || !account.passkeyEnabled) {
@@ -69,9 +74,8 @@ export function AppShell() {
   }, [account?.identityVerified, account?.passkeyEnabled, account?.onboardingCompletedAt]);
 
   useEffect(() => {
-    if (!ready || !account?.identityVerified || !account.passkeyEnabled) return;
-    if (!permissionAsked()) setAskPerms(true);
-  }, [ready, account]);
+    setPermReady(true);
+  }, []);
 
   function go(next: AppTab) {
     const staff = isStaffRole(account?.role);
@@ -85,6 +89,10 @@ export function AppShell() {
   }
 
   function openNotice(n: { type: string; orderId?: string | null }) {
+    if (n.type.startsWith("support_")) {
+      router.push("/yardim#taleplerim");
+      return;
+    }
     if (isStaffRole(account?.role)) {
       go("yonetim");
       return;
@@ -99,8 +107,18 @@ export function AppShell() {
     }
   }
 
-  if (!ready) {
+  if (!ready || !permReady) {
     return <div className="h-dvh bg-[var(--paper)]" />;
+  }
+
+  if (!permissionAsked()) {
+    return (
+      <div className="flex h-dvh flex-col bg-[var(--paper)] px-5 pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center">
+          <PermissionPrompt key={permTick} variant="card" onDone={() => setPermTick((n) => n + 1)} />
+        </div>
+      </div>
+    );
   }
 
   const locked = !account || !account.identityVerified || !account.passkeyEnabled;
@@ -114,12 +132,12 @@ export function AppShell() {
       <OnboardingFlow
         account={account}
         presetOffer={offerPreset}
-        onDone={async (intent) => {
+        onDone={async (intent, offerAdded) => {
           setEditDiscovery(false);
           setOfferPreset(false);
           setDiscoveryDone(true);
           await reload();
-          const next = intent === "offer" ? "hizmet" : "harita";
+          const next = intent === "offer" || offerAdded ? "hizmet" : "harita";
           setTab(next);
           window.history.replaceState(null, "", next === "harita" ? "/" : `/?tab=${next}`);
         }}
@@ -136,7 +154,7 @@ export function AppShell() {
 
   return (
     <div className="relative h-dvh overflow-hidden bg-[var(--paper)]">
-      {askPerms && <PermissionPrompt onDone={() => setAskPerms(false)} />}
+      <OfflineBanner onOnline={() => void reload()} />
       <NoticeCenter onOpen={openNotice} />
       <AppNotice onOpen={openNotice} />
       {!staff && (
@@ -192,7 +210,7 @@ export function AppShell() {
       )}
       {tab === "yonetim" && staff && (
         <div className="absolute inset-0 z-10 overflow-y-auto">
-          <AdminDesk />
+          <AdminDesk superAdmin={Boolean(account?.superAdmin)} />
         </div>
       )}
       {tab === "hesap" && (

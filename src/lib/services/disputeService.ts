@@ -8,6 +8,7 @@ import {
   type OrderRow,
 } from "@/lib/db/orders";
 import { getPendingEarningForOrder, setPendingEarningHeld } from "@/lib/db/wallets";
+import { getDeliveryOverrideByOrder } from "@/lib/db/deliveryOverride";
 import {
   getDispute,
   getOpenDisputeForOrder,
@@ -28,7 +29,7 @@ import {
 import { assertSuperAdmin } from "@/lib/auth/superAdmin";
 import { ApiError } from "@/lib/errors";
 import type { OrderDisputeState } from "@/lib/types";
-import { notifyDisputeOpened } from "@/lib/services/notificationService";
+import { notifyDisputeOpened, notifyDisputeResolved } from "@/lib/services/notificationService";
 import { approveOverrideCompletion, rejectOverrideCompletion } from "@/lib/services/overrideCompletion";
 
 /** Admin kararı: `provider` → kodsuz teslim onaylanır; `customer` → sipariş kodlu teslime (`ready`) döner. */
@@ -76,7 +77,11 @@ type DisputeWindow = { kind: "ready" | "admin_pending" | "completed"; until: str
 
 /** İtiraz yalnız hazır, süresi dolmamış kodsuz teslim ve kazancı henüz bakiyeye geçmemiş tamamlanmış siparişte. */
 function disputeWindow(row: OrderRow, nowMs: number): DisputeWindow | null {
-  if (row.status === "ready") return { kind: "ready", until: null };
+  if (row.status === "ready") {
+    // Y-N4: kodsuz teslim itirazla reddedildiyse (müşteri haklı) sipariş kodlu teslim bekler; yeni itiraz konusu yok.
+    if (getDeliveryOverrideByOrder(row.id)?.status === "rejected") return null;
+    return { kind: "ready", until: null };
+  }
   if (row.status === "admin_pending") {
     if (!row.dispute_window_end || nowMs > Date.parse(row.dispute_window_end)) return null;
     return { kind: "admin_pending", until: row.dispute_window_end };
@@ -193,5 +198,7 @@ export function resolveDispute(user: AuthUser, id: string, outcome: DisputeOutco
     // Tamamlanmış siparişte bloke kalkar; iade gerekiyorsa admin elle yapar (pilot kapsamı).
     if (order.status === "completed") setPendingEarningHeld(order.id, false);
   });
+  const scope = order.status === "disputed" ? "override" : order.status === "completed" ? "completed" : "ready";
+  notifyDisputeResolved(getOrderRow(order.id) ?? order, withdraw ? "withdrawn" : outcome, scope);
   return toPublic({ ...existing, status: "resolved", resolved_at: at });
 }

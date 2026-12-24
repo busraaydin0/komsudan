@@ -28,7 +28,7 @@ export const PROVIDERS: Provider[] = [
     trust: "kurucu",
     drops: ["kapi"],
     slots,
-    bio: "Kurucu hizmet veren. Makine kurutucu var, aynı gün bitirebiliyor.",
+    bio: "Kurucu hizmet veren. Makine kurutucu var; acil teslimde 24 saat içinde bitirebiliyor.",
     workPhotos: [],
     recentReviews: [],
   },

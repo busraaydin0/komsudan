@@ -30,14 +30,14 @@ function stubOrder(id: string, userId: string, status: string) {
 describe("veren sipariş görünümü: müşteri adı ve mahallesi (04-Y4)", () => {
   it("kabulden sonra veren müşteri adını ve mahallesini görür; bekleyende görmez", async () => {
     const sent = requestOtp("5550007301");
-    const customer = (await verifyOtp("5550007301", sent.demoCode!)).user;
+    const customer = (await verifyOtp("5550007301", sent.demoCode!, true)).user;
     updateUserName(customer.id, "Deniz Yılmaz");
     updateUserPreferences(customer.id, {
       preferredCategoryIds: null,
       preferredIntent: null,
       onboardingCompletedAt: null,
-      homeLat: null,
-      homeLng: null,
+      homeLat: 39.90313,
+      homeLng: 32.80286,
       homeNeighborhood: "Çukurambar",
     });
     stubOrder("pov-accepted", customer.id, "accepted");
@@ -47,7 +47,10 @@ describe("veren sipariş görünümü: müşteri adı ve mahallesi (04-Y4)", () 
     const accepted = getOrderFor(elif, "pov-accepted");
     expect(accepted.customerName).toBeTruthy();
     expect(accepted.customerNeighborhood).toBe("Çukurambar");
+    expect(accepted.customerLat).toBe(39.90313);
+    expect(accepted.customerLng).toBe(32.80286);
     expect(getOrderFor(elif, "pov-pending").customerName).toBeUndefined();
+    expect(getOrderFor(elif, "pov-pending").customerLat).toBeUndefined();
     // Müşteri kendi siparişinde bu alanları almaz; liste (hafif) de taşımaz.
     expect(getOrderFor(loadUser(customer.id)!, "pov-accepted").customerName).toBeUndefined();
     expect(listOrdersFor(elif).find((o) => o.id === "pov-accepted")?.customerName).toBeUndefined();

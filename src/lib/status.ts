@@ -58,7 +58,12 @@ export type StatusMeta = {
 };
 
 export const PENDING_CUSTOMER_HINT =
-  "Talebin hizmet verene iletildi. Onay bekleniyor (cevap süresi: 45 dk, acilde 15 dk)";
+  "Talebin hizmet verene iletildi. Onay bekleniyor; süre dolarsa talep kendiliğinden düşer ve tutar iade edilir.";
+
+/** Sipariş türüne göre tek cevap süresi (bildirimde iki süre birden yazmasın). */
+export function pendingCustomerHint(express: boolean) {
+  return `Talebin hizmet verene iletildi. ${express ? "15" : "45"} dakika içinde yanıt gelmezse talep düşer ve tutar iade edilir.`;
+}
 export const ACCEPTED_CUSTOMER_HINT = "Hizmet veren kabul etti";
 
 export const STATUS_META: Record<OrderStatusId, StatusMeta> = {
@@ -112,7 +117,7 @@ export const STATUS_META: Record<OrderStatusId, StatusMeta> = {
   },
   rejected: {
     label: "Reddedildi",
-    trackLabel: "İptal",
+    trackLabel: "Reddedildi",
     tone: "negative",
     badgeClass: "bg-[var(--paper)] text-[var(--muted)]",
   },
@@ -178,9 +183,11 @@ export function providerAdvanceLabel(
 export function customerStatusHint(status: OrderStatusId): string {
   if (status === "pending") return PENDING_CUSTOMER_HINT;
   if (status === "accepted") return ACCEPTED_CUSTOMER_HINT;
-  if (status === "ready" || status === "admin_pending") {
-    return "Hizmet veren kodu girince iş biter ve para geçer.";
+  if (status === "ready") return "Hizmet veren kodu girince iş biter ve para geçer.";
+  if (status === "admin_pending") {
+    return "Kodsuz teslim bildirildi. İtiraz etmezsen süre dolunca teslim tamamlanır ve ödeme geçer.";
   }
+  if (status === "disputed") return "İtirazın yönetimde; karar çıkana kadar ödeme bekletilir.";
   if (status === "completed") return "Teslim bitti. İstersen yorum ve fotoğraf bırak.";
   return STATUS_META[status].trackLabel;
 }

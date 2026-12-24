@@ -7,12 +7,13 @@ import { upsertHandoffCode } from "./handoffCodes";
 import { insertOrderItem } from "./orderItems";
 import { getOrderRow, insertOrderRow, updateOrderCancelReason } from "./orders";
 import { insertPayment } from "./payments";
-import { DEMO_SERVICE_ADMIN_PHONE } from "./seed";
+import { DEMO_SERVICE_ADMIN_PHONE, DEMO_SUPER_ADMIN_PHONE } from "./seed";
 import { addBalance, ensureWalletRow, getWalletRow, insertLedger } from "./wallets";
 import { expressBumpPortion } from "@/lib/pricing";
 import { topupWallet } from "@/lib/services/walletService";
 import { generatePublicCode } from "@/lib/handoff/codegen";
 import { listSlots } from "./providers";
+import { acceptTermsForSeedUsers } from "./terms";
 import { getCapacitySettings, parseWorkingDays } from "./providerCapacity";
 import { pickDeliveryDay, slotWindowsOn, deliveryCalendarFromSlots } from "@/lib/scheduling/deliveryDay";
 import { capRespondBy, EXPRESS_TODAY_LEAD_MS } from "@/lib/scheduling/leadTimes";
@@ -92,6 +93,7 @@ function putUser() {
       lat: PILOT_AREA.center.lat,
       lng: PILOT_AREA.center.lng,
     });
+  acceptTermsForSeedUsers([DEMO_CUSTOMER_ID, "elif"], now);
   updateUserPreferences(DEMO_CUSTOMER_ID, {
     preferredCategoryIds: ["camasir"],
     preferredIntent: "seek",
@@ -100,6 +102,22 @@ function putUser() {
     homeLng: PILOT_AREA.center.lng,
     homeNeighborhood: "Çukurambar",
   });
+}
+
+const DEMO_DOOR_ADDRESS = "Cevizlidere Cad. 12/5, B blok, Çukurambar";
+
+/**
+ * O15: kapı kontrolü alım penceresi başlamadan yapılamaz. Demo'daki kabul edilmiş sipariş
+ * hemen denenebilsin diye penceresi "şu an" etrafında açılır (seed'ler now'a göre üretilir).
+ */
+function windowAroundNow(now: Date): TimeWindow {
+  const hour = Number(
+    now.toLocaleTimeString("en-GB", { timeZone: "Europe/Istanbul", hour: "2-digit", hour12: false }).slice(0, 2),
+  );
+  const start = Math.max(0, hour - 1);
+  const end = start + 3;
+  const pad = (h: number) => `${String(h).padStart(2, "0")}:00`;
+  return { start: pad(start), end: end >= 24 ? "23:59" : pad(end) };
 }
 
 function putOrder(input: {
@@ -147,6 +165,7 @@ function putOrder(input: {
     respond_by:
       input.respondBy ?? new Date(Date.parse(input.createdAt) + DEMO_PENDING_RESPOND_MS).toISOString(),
     public_code: generatePublicCode(),
+    door_address: DEMO_DOOR_ADDRESS,
   });
   insertOrderItem({
     order_id: input.id,
@@ -242,9 +261,9 @@ export function seedDemoScenario() {
   putOrder({
     id: "demo-live-accepted",
     status: "accepted",
-    pickupDate: tomorrow,
+    pickupDate: today,
     deliveryDate: later,
-    pickupWindow: win(tomorrow),
+    pickupWindow: windowAroundNow(nowDate),
     deliveryWindow: win(later),
     total: 200,
     createdAt: ago(1),
@@ -261,8 +280,9 @@ export function seedDemoScenario() {
   putOrder({
     id: "demo-live-ready",
     status: "ready",
-    pickupDate: today,
-    deliveryDate: tomorrow,
+    // Teslim günü bugün: kodsuz teslim (O15: teslim gününden önce yok) demoda denenebilsin.
+    pickupDate: addCalendarDaysIso(today, -1),
+    deliveryDate: today,
     total: 190,
     createdAt: ago(30),
   });
@@ -343,5 +363,6 @@ export function seedDemoScenario() {
 export const DEMO_PHONES = {
   customer: DEMO_CUSTOMER_PHONE,
   serviceAdmin: DEMO_SERVICE_ADMIN_PHONE,
+  superAdmin: DEMO_SUPER_ADMIN_PHONE,
   elif: "5321100001",
 } as const;

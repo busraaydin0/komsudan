@@ -7,7 +7,7 @@ import { listDisputesOnOrder, listMyDisputes, openDispute, resolveDispute } from
 
 async function customer(phone: string) {
   const sent = requestOtp(phone);
-  const session = await verifyOtp(phone, sent.demoCode!);
+  const session = await verifyOtp(phone, sent.demoCode!, true);
   return session.user;
 }
 

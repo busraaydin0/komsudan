@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { SIZE_LABELS } from "@/lib/laundryModel";
+import { LAUNDRY_PACKAGES } from "@/lib/laundry/packages";
 import { tl } from "@/lib/pricing";
 import {
   isInsufficientBalance,
@@ -24,6 +25,7 @@ import {
   trackSteps,
 } from "@/lib/status";
 import { PhotoStrip, ReviewComposer, ReviewList } from "@/components/Photos";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 import type { Order, Provider } from "@/lib/types";
 
 export function CustomerOrderTrack({
@@ -53,17 +55,37 @@ export function CustomerOrderTrack({
   const highlight = trackHighlightStatus(order.status);
   const idx = steps.indexOf(highlight);
   const terminal = order.status === "cancelled" || order.status === "rejected" || order.status === "disputed";
+  const [confirm, confirmDialog] = useConfirm();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [needsTopup, setNeedsTopup] = useState(false);
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [disputeReason, setDisputeReason] = useState("");
-  const [disputeDone, setDisputeDone] = useState("");
   const isCustomer = Boolean(viewerId) && viewerId === order.customerId;
   const closed = order.status === "cancelled" || order.status === "rejected";
   const shownSize = order.confirmedSize ?? order.size;
   const approvedAmount = order.payment?.amount ?? order.total;
   const deliveryFirm = Boolean(order.promisedDeliveryDate) && order.status !== "pending";
+  const packTitle = LAUNDRY_PACKAGES.find((x) => x.id === order.packageId)?.title;
+  const doorPhotos = order.photos.filter((p) => p.kind === "dropoff" || p.kind === "pickup" || !p.kind);
+  const deliveryPhotos = order.photos.filter((p) => p.kind === "delivery");
+  const otherPhotos = order.photos.filter((p) => !doorPhotos.includes(p) && !deliveryPhotos.includes(p));
+  const doorEvidence =
+    doorPhotos.length > 0 ? (
+      <>
+        <p className="mt-3 text-xs font-medium text-[var(--muted)]">Kapı fotoğrafı (dokun, büyüt)</p>
+        <PhotoStrip photos={doorPhotos} size="sm" />
+      </>
+    ) : (
+      <p className="mt-3 text-xs text-[var(--muted)]">Kapı fotoğrafı yüklenmedi.</p>
+    );
+  const approvalCard =
+    isCustomer &&
+    !terminal &&
+    (order.priceChange === "pending" || (Boolean(order.pickupConfirmedAt) && !order.pickupSummaryApprovedAt));
+  const colorLine = order.colorGroups ? (
+    <p className="mt-1 text-xs text-[var(--muted)]">Renk grubu: {order.colorGroups} (ayrı yıkanır, ek ücret yok)</p>
+  ) : null;
 
   async function run(fn: () => Promise<unknown>, fallback: string) {
     setBusy(true);
@@ -96,6 +118,7 @@ export function CustomerOrderTrack({
   ) : null;
   return (
     <div className="p-4 pt-2">
+      {confirmDialog}
       <button type="button" onClick={onBack} className="k-press text-xs text-[var(--muted)]">
         ← {backLabel}
       </button>
@@ -104,6 +127,7 @@ export function CustomerOrderTrack({
       </h2>
       <p className="text-sm text-[var(--muted)]">
         {provider?.name ? `${provider.name} · ` : ""}
+        {packTitle ? `${packTitle} · ` : ""}
         {SIZE_LABELS[shownSize]?.title ?? shownSize} · {tl(order.total)}
       </p>
       {order.express ? (
@@ -121,10 +145,13 @@ export function CustomerOrderTrack({
         ) : null}
         {order.delayCount > 0 && order.promisedDeliveryDate ? (
           <p className="text-xs text-[var(--clay)]">
-            Teslim ileri alındı: yeni tarih {shortDayTr(order.promisedDeliveryDate)}
+            Teslim ertelendi: yeni tarih {shortDayTr(order.promisedDeliveryDate)}
             {order.originalPromisedDate && order.originalPromisedDate !== order.promisedDeliveryDate
               ? ` (ilk söz: ${shortDayTr(order.originalPromisedDate)})`
               : ""}
+            {order.delayReason ? (
+              <span className="block text-[var(--muted)]">Gerekçe: {order.delayReason}</span>
+            ) : null}
           </p>
         ) : null}
         {order.expressRefund > 0 ? (
@@ -133,9 +160,16 @@ export function CustomerOrderTrack({
           </p>
         ) : null}
       </div>
-      <p className="mt-1 text-xs text-[var(--muted)]">
-        Evde yokken kapıya veya komşuya bırakma yok; teslim yalnız yüz yüze ve kodla.
-      </p>
+      {order.doorAddress ? (
+        <p className="mt-1 text-sm">
+          Kapı adresi: <span className="text-[var(--muted)]">{order.doorAddress}</span>
+        </p>
+      ) : null}
+      {!closed ? (
+        <p className="mt-1 text-xs text-[var(--muted)]">
+          Hizmet veren kapına gelir; çamaşır yüz yüze ve kodla el değiştirir, kapıya veya komşuya bırakılmaz.
+        </p>
+      ) : null}
       {isCustomer && order.priceChange === "pending" && !terminal && (
         <div className="k-rise mt-4 rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--clay)]">
           <p className="text-sm font-medium">Kapıda farklı boy veya ek</p>
@@ -146,7 +180,12 @@ export function CustomerOrderTrack({
               ? `Fark ${order.total > approvedAmount ? "+" : "−"}${tl(Math.abs(order.total - approvedAmount))}.`
               : ""}
           </p>
-          <p className="mt-1 text-xs text-[var(--muted)]">Onaylarsan alım kodu açılır; reddedersen sipariş ücretsiz iptal olur.</p>
+          {doorEvidence}
+          {colorLine}
+          <p className="mt-2 text-xs text-[var(--muted)]">
+            Fotoğrafa bak. Onaylarsan yeni tutar ve kapı özeti birlikte onaylanır, alım kodun açılır; reddedersen
+            sipariş ücretsiz iptal olur.
+          </p>
           <div className="mt-3 flex gap-2">
             <button
               type="button"
@@ -190,8 +229,13 @@ export function CustomerOrderTrack({
         !terminal && (
           <div className="k-rise mt-4 rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--teal)]">
             <p className="text-sm font-medium">Kapıdaki özet doğru mu?</p>
-            <p className="mt-1 text-xs text-[var(--muted)]">
-              Boy, ekler ve foto onayından sonra alım kodu açılır; hizmet veren kodu girerek çamaşırı alır.
+            <p className="mt-1 text-sm">
+              {SIZE_LABELS[shownSize]?.title ?? shownSize} · {tl(order.total)}
+            </p>
+            {colorLine}
+            {doorEvidence}
+            <p className="mt-2 text-xs text-[var(--muted)]">
+              Boy, ekler ve fotoğraf doğruysa onayla: alım kodun açılır, hizmet veren kodu girerek çamaşırı alır.
             </p>
             <button
               type="button"
@@ -232,6 +276,9 @@ export function CustomerOrderTrack({
               ? `${new Date(order.disputeWindowEnd).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} tarihine kadar itiraz edebilirsin.`
               : "Yönetim inceliyor."}
           </p>
+          {order.deliveryOverrideNote ? (
+            <p className="mt-1 text-xs">Hizmet verenin notu: “{order.deliveryOverrideNote}”</p>
+          ) : null}
         </div>
       )}
       {isCustomer && order.dispute?.openId ? (
@@ -239,8 +286,7 @@ export function CustomerOrderTrack({
           İtirazın alındı; yönetim inceliyor. Sonuç bildirim olarak gelir.
         </p>
       ) : null}
-      {disputeDone ? <p className="mt-3 text-sm text-[var(--teal)]">{disputeDone}</p> : null}
-      {isCustomer && order.dispute?.canOpen && !order.dispute.openId && !disputeDone && (
+      {isCustomer && order.dispute?.canOpen && !order.dispute.openId && (
         <div className="mt-3">
           {!disputeOpen ? (
             <button
@@ -273,7 +319,6 @@ export function CustomerOrderTrack({
                       await postDispute(order.id, disputeReason.trim());
                       setDisputeOpen(false);
                       setDisputeReason("");
-                      setDisputeDone("İtirazın alındı. Yönetim inceleyip sonucu bildirecek.");
                     }, "İtiraz gönderilemedi.")
                   }
                   className="k-press flex-1 rounded-full bg-[var(--clay)] py-2 text-sm text-white disabled:opacity-40"
@@ -311,12 +356,25 @@ export function CustomerOrderTrack({
             : ""}
         </p>
       )}
-      {order.photos.length > 0 && (
+      {deliveryPhotos.length > 0 && (
         <>
-          <h3 className="mt-4 text-sm font-medium">İş fotoğrafları</h3>
-          <PhotoStrip photos={order.photos} />
+          <h3 className="mt-4 text-sm font-medium">Teslim fotoğrafı</h3>
+          <PhotoStrip photos={deliveryPhotos} />
         </>
       )}
+      {doorPhotos.length > 0 && !approvalCard && (
+        <>
+          <h3 className="mt-4 text-sm font-medium">Kapı fotoğrafı</h3>
+          <PhotoStrip photos={doorPhotos} />
+        </>
+      )}
+      {otherPhotos.length > 0 && (
+        <>
+          <h3 className="mt-4 text-sm font-medium">İş fotoğrafları</h3>
+          <PhotoStrip photos={otherPhotos} />
+        </>
+      )}
+      {closed ? null : (
       <ol className="mt-5">
         {steps.map((s, i) => {
           const done = i < idx;
@@ -350,7 +408,8 @@ export function CustomerOrderTrack({
           );
         })}
       </ol>
-      <p className="mt-2 text-xs text-[var(--muted)]">{customerStatusHint(order.status)}</p>
+      )}
+      {closed ? null : <p className="mt-2 text-xs text-[var(--muted)]">{customerStatusHint(order.status)}</p>}
       {order.status === "pending" ? (
         <p className="mt-1 text-xs text-[var(--muted)]">
           Hizmet veren kabul etmeden ücretsiz iptal edebilirsin; ayrılan tutar bakiyene döner.
@@ -369,9 +428,15 @@ export function CustomerOrderTrack({
         <button
           type="button"
           disabled={busy}
-          onClick={() => {
-            const label = order.delayFreeCancel ? "Teslim tarihi değişti; ücretsiz iptal edilsin mi?" : "Sipariş iptal edilsin mi?";
-            if (!window.confirm(`${label} Ayrılan tutar bakiyene döner.`)) return;
+          onClick={async () => {
+            const ok = await confirm({
+              title: order.delayFreeCancel ? "Teslim tarihi değişti; ücretsiz iptal edilsin mi?" : "Sipariş iptal edilsin mi?",
+              body: "Ayrılan tutar bakiyene döner.",
+              confirmLabel: "İptal et",
+              cancelLabel: "Vazgeç",
+              tone: "danger",
+            });
+            if (!ok) return;
             void run(() => patchOrder(order.id, "cancel"), "İptal alınamadı.");
           }}
           className="k-press mt-4 w-full rounded-full py-2.5 text-sm text-[var(--clay)] ring-1 ring-[var(--line)] disabled:opacity-40"

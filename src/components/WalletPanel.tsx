@@ -5,19 +5,26 @@ import { fetchWallet, postWalletTopup } from "@/lib/api";
 import { tl } from "@/lib/pricing";
 import type { WalletActivity, WalletSnapshot } from "@/lib/types";
 import { TOPUP_METHODS, TOPUP_PRESETS } from "@/lib/walletMethods";
+import { WithdrawForm } from "@/components/WithdrawForm";
 
+/**
+ * O1: liste "kullanılabilir bakiye"ye etkisine göre okunur. Rezervden tahsil ve bekleyen kazanç
+ * bakiyeyi değiştirmez; işaretsiz bilgi satırı olarak gösterilir (eskiden para iki kez düşmüş gibi görünüyordu).
+ */
 function kindLabel(kind: string) {
   if (kind === "topup") return "Yükleme";
-  if (kind === "hold") return "Sipariş";
-  if (kind === "release") return "İade";
-  if (kind === "express_refund") return "Acil iade";
-  if (kind === "capture") return "Tahsil";
+  if (kind === "hold") return "Sipariş için ayrıldı";
+  if (kind === "release") return "Ayrılan tutar geri döndü";
+  if (kind === "express_refund") return "Acil ücreti iadesi";
+  if (kind === "capture") return "Teslimde ödendi (ayrılan tutardan)";
   if (kind === "earn") return "Kazanç";
-  if (kind === "earn_pending") return "Bekleyen kazanç";
-  if (kind === "earn_release") return "Kazanç serbest";
+  if (kind === "earn_pending") return "Kazanç geldi (bekliyor)";
+  if (kind === "earn_release") return "Kazanç kullanılabilir oldu";
   if (kind === "payout") return "Çekim";
   return kind;
 }
+
+const INFO_KINDS = new Set(["capture", "earn_pending"]);
 
 function whenTr(iso: string) {
   return new Date(iso).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
@@ -33,6 +40,7 @@ export function WalletPanel() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
 
   const load = useCallback(async () => {
     const data = await fetchWallet();
@@ -149,18 +157,58 @@ export function WalletPanel() {
         {busy ? "Yükleniyor…" : "Bakiyeyi yükle"}
       </button>
 
+      {/* Y-N9: müşteri de hesabını silmeden kullanılabilir bakiyesini çekebilir. */}
+      {wallet && wallet.balance > 0 ? (
+        <>
+          <button
+            type="button"
+            aria-expanded={withdrawOpen}
+            onClick={() => setWithdrawOpen((v) => !v)}
+            className="k-press mt-3 flex w-full items-center justify-between rounded-2xl px-3 py-2.5 text-sm ring-1 ring-[var(--line)]"
+          >
+            Bakiyeyi çek
+            <span className="text-xs text-[var(--muted)]">{withdrawOpen ? "Kapat" : "Aç"}</span>
+          </button>
+          {withdrawOpen ? (
+            <WithdrawForm
+              balance={wallet.balance}
+              onDone={(data) => {
+                const sent = wallet.balance - data.wallet.balance;
+                setWallet(data.wallet);
+                setActivity(data.activity);
+                if (data.wallet.balance <= 0) {
+                  setWithdrawOpen(false);
+                  setOk(`${tl(sent)} hesabına gönderildi (simülasyon; gerçek para aktarılmaz).`);
+                }
+              }}
+            />
+          ) : null}
+        </>
+      ) : null}
+
       {activity.length > 0 ? (
-        <ul className="mt-4 space-y-1.5 border-t border-[var(--line)] pt-3">
+        <>
+        <p className="mt-4 border-t border-[var(--line)] pt-3 text-[11px] text-[var(--muted)]">
+          Son hareketler · parantezli satırlar kullanılabilir bakiyeyi değiştirmez.
+        </p>
+        <ul className="mt-1.5 space-y-1.5">
           {activity.slice(0, 6).map((row) => (
-            <li key={row.id} className="flex justify-between text-xs text-[var(--muted)]">
+            <li key={row.id} className="flex justify-between gap-3 text-xs text-[var(--muted)]">
               <span>{kindLabel(row.kind)}</span>
-              <span className="tabular-nums">
-                {row.amount > 0 ? "+" : ""}
-                {tl(row.amount)}
-              </span>
+              {INFO_KINDS.has(row.kind) ? (
+                <span className="tabular-nums opacity-70" title="Kullanılabilir bakiyeyi değiştirmez">
+                  ({tl(Math.abs(row.amount))})
+                </span>
+              ) : (
+                <span className="tabular-nums text-[var(--ink)]">
+                  {row.amount > 0 ? "+" : "−"}
+                  {tl(Math.abs(row.amount))}
+                </span>
+              )}
             </li>
           ))}
         </ul>
+        </>
       ) : null}
     </section>
   );

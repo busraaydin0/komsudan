@@ -1,3 +1,4 @@
+import { publicPersonName } from "@/lib/validation/personName";
 import { randomUUID } from "node:crypto";
 import { canReview, isOrderStatus } from "@/lib/status";
 import type { RatingBreakdown, Review } from "@/lib/types";
@@ -125,10 +126,18 @@ export function createReview(user: AuthUser, orderId: string, input: ReviewWrite
     throw new ApiError(400, "Puan 1–5 olmalı.", "VALIDATION_ERROR");
   }
 
-  const body = input.body.trim().slice(0, 400);
-  if (body.length < 8) throw new ApiError(400, "Yorum en az birkaç cümle olsun.", "VALIDATION_ERROR");
+  // Yalnız yıldız da geçerli (D14); metin yazılırsa anlamlı uzunlukta olmalı.
+  const body = (input.body ?? "").trim().slice(0, 400);
+  if (body.length > 0 && body.length < 8) {
+    throw new ApiError(
+      400,
+      "Yorum yazacaksan biraz daha ayrıntı ekle (en az 8 karakter) ya da boş bırak.",
+      "VALIDATION_ERROR",
+    );
+  }
 
-  const authorName = user.name.trim().slice(0, 40) || "Komşu";
+  // Herkese açık yorumda kısa ad ("Ayşe Y."), Türkçe baş harf düzeltmesiyle (Y-N8).
+  const authorName = publicPersonName(user.name || "").slice(0, 40) || "Komşu";
   const now = new Date().toISOString();
   const id = `rev-${randomUUID().slice(0, 8)}`;
   const wouldRepeat = input.wouldRepeat == null ? null : input.wouldRepeat ? 1 : 0;

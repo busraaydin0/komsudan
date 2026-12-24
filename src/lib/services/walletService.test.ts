@@ -14,6 +14,7 @@ import {
   topupWallet,
   withdrawWallet,
 } from "./walletService";
+import { walletPayoutSchema } from "@/lib/validation/wallet.schema";
 
 function stubOrder(id: string) {
   const now = new Date().toISOString();
@@ -40,7 +41,7 @@ function stubOrder(id: string) {
 
 async function userFrom(phone: string) {
   const sent = requestOtp(phone);
-  return (await verifyOtp(phone, sent.demoCode!)).user.id;
+  return (await verifyOtp(phone, sent.demoCode!, true)).user.id;
 }
 
 function laterThan(at: string) {
@@ -98,6 +99,36 @@ describe("bakiye 0/1", () => {
     const next = withdrawWallet(userId, "papara", 90, laterThan(at));
     expect(next.balance).toBe(0);
     expect(getWallet(userId, 1, laterThan(at)).canWithdraw).toBe(0);
+  });
+});
+
+describe("çekim doğrulaması (O19)", () => {
+  it("0 ve bakiye üstü tutarı açık mesajla reddeder", async () => {
+    const userId = await userFrom("5550000899");
+    expect(() => withdrawWallet(userId, "iban", 0)).toThrow(/0 ₺’den büyük/);
+    expect(() => withdrawWallet(userId, "iban", 10)).toThrow(/Çekilebilir bakiyen yok/);
+    topupWallet(userId, "kart", 100);
+    expect(() => withdrawWallet(userId, "iban", 150)).toThrow(/₺100; en fazla/);
+    expect(withdrawWallet(userId, "iban", 100).balance).toBe(0);
+  });
+
+  it("IBAN + hesap sahibi veya Papara no ister", () => {
+    const base = { amount: 100 };
+    const msg = (v: object) => {
+      const r = walletPayoutSchema.safeParse(v);
+      return r.success ? null : r.error.issues[0]?.message;
+    };
+    expect(msg({ ...base, method: "iban" })).toMatch(/IBAN gerekli/);
+    expect(msg({ ...base, method: "iban", iban: "TR34 0006 1005 1978 6457 8413 26", holder: "Ayşe Yılmaz" })).toMatch(
+      /geçersiz/,
+    );
+    expect(msg({ ...base, method: "iban", iban: "TR33 0006 1005 1978 6457 8413 26", holder: "12" })).toMatch(
+      /Hesap sahibi/,
+    );
+    expect(msg({ ...base, method: "iban", iban: "TR33 0006 1005 1978 6457 8413 26", holder: "Ayşe Yılmaz" })).toBeNull();
+    expect(msg({ ...base, method: "papara", paparaNo: "123" })).toMatch(/10 rakam/);
+    expect(msg({ ...base, method: "papara", paparaNo: "1234567890" })).toBeNull();
+    expect(msg({ amount: 0, method: "papara", paparaNo: "1234567890" })).toMatch(/0 ₺’den büyük/);
   });
 });
 

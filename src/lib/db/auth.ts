@@ -75,13 +75,12 @@ export function insertUser(phone: string, role: UserRole = "customer"): UserRow 
   return getUserById(id)!;
 }
 
-/** İsim değişirse "kimlik doğrulandı" rozeti düşer; aynı isim tekrar yazılırsa korunur. */
+/** Ad değişikliği; kimlik rozeti korunur (pilotta kimlik = ad beyanı, yeni ad aynı beyanı yeniler). */
 export function updateUserName(id: string, name: string) {
   const now = new Date().toISOString();
   db()
     .prepare(
       `UPDATE users SET
-         identity_verified = CASE WHEN full_name = @name AND name = @name THEN identity_verified ELSE 0 END,
          name = @name, full_name = @name, updated_at = @now
        WHERE id = @id`,
     )
@@ -199,6 +198,22 @@ export function latestOtp(phone: string): OtpRow | undefined {
     .get(phone) as OtpRow | undefined;
 }
 
+/** Numaraya gelen en son kullanılmış (doğrulanmış) kodun zamanı. */
+export function latestConsumedOtpAt(phone: string): string | null {
+  const row = db()
+    .prepare("SELECT MAX(consumed_at) AS at FROM otp_codes WHERE phone = ? AND consumed_at IS NOT NULL")
+    .get(phone) as { at: string | null } | undefined;
+  return row?.at ?? null;
+}
+
+/** Numaraya gönderilen en son kodun oluşturulma zamanı. */
+export function latestOtpCreatedAt(phone: string): string | null {
+  const row = db().prepare("SELECT MAX(created_at) AS at FROM otp_codes WHERE phone = ?").get(phone) as
+    | { at: string | null }
+    | undefined;
+  return row?.at ?? null;
+}
+
 export function consumeOtp(id: string) {
   db().prepare("UPDATE otp_codes SET consumed_at = ? WHERE id = ?").run(new Date().toISOString(), id);
 }
@@ -301,16 +316,24 @@ export function anonymizeUserRow(userId: string) {
     .run({ id: userId, now });
 }
 
-/** Açık sipariş (müşteri olarak) ve rezerv/bekleyen bakiye sayısı. */
+/** Açık sipariş (müşteri veya hizmet veren olarak), rezerv/bekleyen ve kullanılabilir bakiye. */
 export function countDeletionBlockers(userId: string) {
   const open = db()
     .prepare(
       `SELECT COUNT(*) AS n FROM orders
-       WHERE user_id = ? AND status NOT IN ('completed', 'cancelled', 'rejected')`,
+       WHERE (user_id = @id OR provider_id = @id) AND status NOT IN ('completed', 'cancelled', 'rejected')`,
     )
-    .get(userId) as { n: number };
+    .get({ id: userId }) as { n: number };
   const wallet = db()
-    .prepare("SELECT COALESCE(reserved, 0) AS reserved, COALESCE(pending, 0) AS pending FROM wallets WHERE user_id = ?")
-    .get(userId) as { reserved: number; pending: number } | undefined;
-  return { openOrders: open.n, reserved: wallet?.reserved ?? 0, pending: wallet?.pending ?? 0 };
+    .prepare(
+      `SELECT COALESCE(balance, 0) AS balance, COALESCE(reserved, 0) AS reserved, COALESCE(pending, 0) AS pending
+       FROM wallets WHERE user_id = ?`,
+    )
+    .get(userId) as { balance: number; reserved: number; pending: number } | undefined;
+  return {
+    openOrders: open.n,
+    balance: wallet?.balance ?? 0,
+    reserved: wallet?.reserved ?? 0,
+    pending: wallet?.pending ?? 0,
+  };
 }

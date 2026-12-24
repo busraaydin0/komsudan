@@ -19,6 +19,7 @@ import {
   updateOrderPickupConfirm,
   updateOrderPriceChange,
   updateOrderStatus,
+  updateOrderPickupSummaryApproved,
   recordTransition,
   type OrderRow,
 } from "@/lib/db/orders";
@@ -29,6 +30,7 @@ import { quoteLaundry, type LaundryQuote } from "@/lib/pricing";
 import { isOrderStatus } from "@/lib/status";
 import type { PackageId } from "@/lib/types";
 import { photosForOrder } from "@/lib/services/photoService";
+import { assertPickupWindowStarted } from "@/lib/services/pickupTimingService";
 import { parseAllocations } from "@/lib/db/providerCapacity";
 import {
   releaseOrderCapacity,
@@ -37,6 +39,8 @@ import {
   scheduleLine,
 } from "@/lib/services/capacityService";
 import { authorizePaymentAndHold, voidPayment } from "@/lib/services/paymentService";
+import { activatePickupHandoffCode } from "@/lib/services/handoffService";
+import { notifyPickupSummaryReady } from "@/lib/services/notificationService";
 
 const PRICE_MISSING = () => new ApiError(400, "Bu boy/ek için fiyat tanımlı değil.", "PRICE_MISSING");
 
@@ -145,6 +149,7 @@ export function confirmPickupAtDoor(
   if (!isOrderStatus(row.status) || row.status !== "accepted") {
     throw new ApiError(409, "Kapı doğrulaması yalnızca kabul sonrası.", "INVALID_TRANSITION");
   }
+  assertPickupWindowStarted(row);
   const photos = photosForOrder(orderId);
   if (!photos.some((p) => p.kind === "dropoff" || !p.kind)) {
     throw new ApiError(400, "Kapıda en az bir fotoğraf gerekli.", "VALIDATION_ERROR");
@@ -200,6 +205,8 @@ export function confirmPickupAtDoor(
     }
   });
 
+  // O2: müşteri kapıda uygulamayı açmazsa süreç tıkanmasın.
+  notifyPickupSummaryReady(row, needsApproval ? { total: quote.total } : null);
   return orderId;
 }
 
@@ -229,6 +236,9 @@ export function respondPriceChange(user: AuthUser, orderId: string, action: "app
           userId: row.user_id,
         });
         updateOrderPriceChange(orderId, "approved", now);
+        // Tek adım (O4): yeni boy/tutar onayı kapı özetini de onaylar; alım kodu hemen açılır.
+        updateOrderPickupSummaryApproved(orderId, now);
+        activatePickupHandoffCode(orderId);
       });
     } catch (e) {
       if (e instanceof ApiError && e.code === "INSUFFICIENT_BALANCE") {

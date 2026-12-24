@@ -1,0 +1,22 @@
+# Kullanım: cp .env.example .env  →  JWT_SECRET doldur  →  docker compose up --build
+# Aç: http://localhost:3000
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      # İlk açılışta demo hesapları ve siparişleri yüklenir (veritabanı boşsa).
+      DEMO_SEED: "1"
+      # Gerçek SMS sağlayıcısı yok: giriş kodu ekranda görünsün (yalnız demo/teslim için).
+      OTP_ECHO: "1"
+      # HTTP (localhost) üzerinde çerez Secure olmasın.
+      COOKIE_SECURE: "0"
+      WALLET_PENDING_WAIT_MS: "60"
+    volumes:
+      - komsudan-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  komsudan-data:

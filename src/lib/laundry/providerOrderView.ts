@@ -27,6 +27,25 @@ export function formatWindowTr(w: AppointmentWindow): string {
   return `${formatDayTr(w.date)} ${w.windowStart}–${w.windowEnd}`;
 }
 
+/**
+ * Randevu yokken (liste ucu / eski kayıt) `slot` metni: "2026-12-22 15:00–18:00" → "22 Ara Sal 15:00–18:00".
+ * ISO tarihle başlamayan eski metin olduğu gibi döner.
+ */
+export function formatSlotTr(slot: string): string {
+  const m = /^(\d{4}-\d{2}-\d{2})\s+(.+)$/.exec(slot.trim());
+  return m ? `${formatDayTr(m[1])} ${m[2]}` : slot;
+}
+
+/**
+ * Erteleme hakkı: ilk söz verilen günden en fazla 3 gün (72 sa; sunucu `delayOrderService` ile aynı kural).
+ * Kalan gün sayısı 0–3.
+ */
+export function remainingDelayDays(original: string | null, current: string | null): number {
+  if (!current) return 0;
+  const used = Math.round((Date.parse(`${current}T12:00:00Z`) - Date.parse(`${original ?? current}T12:00:00Z`)) / 86_400_000);
+  return Math.max(0, Math.min(3, 3 - (Number.isFinite(used) ? used : 0)));
+}
+
 /** Cevap süresi geri sayımı: "Cevap için 12 dk" / "1 sa 5 dk" / null (süre yok ya da geçti). */
 export function respondCountdown(respondBy: string | null, now: number): string | null {
   if (!respondBy) return null;
