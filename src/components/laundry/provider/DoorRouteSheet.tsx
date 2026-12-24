@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Map as MaplibreMap } from "maplibre-gl";
-import { acquireLocation } from "@/lib/permissions";
+import type { Map as MaplibreMap, Marker as MaplibreMarker } from "maplibre-gl";
+import { acquireLocation, watchLocation } from "@/lib/permissions";
 import { fetchDoorRoute } from "@/lib/api";
-import { formatDistance, formatDuration, type DoorRoute } from "@/lib/laundry/routeGuide";
+import { formatDistance, formatDuration, shouldRefreshRoute, type DoorRoute } from "@/lib/laundry/routeGuide";
+import type { LngLat } from "@/lib/types";
 
 const STYLE = "https://tiles.openfreemap.org/styles/liberty";
 
@@ -20,12 +21,28 @@ export function DoorRouteSheet({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MaplibreMap | null>(null);
+  const markerRef = useRef<MaplibreMarker | null>(null);
+  const followRef = useRef(true);
+  const lastRouteAt = useRef<LngLat | null>(null);
+  const routeRef = useRef<DoorRoute | null>(null);
   const [route, setRoute] = useState<DoorRoute | null>(null);
+  const [here, setHere] = useState<LngLat | null>(null);
+  const [following, setFollowing] = useState(true);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(true);
 
+  followRef.current = following;
+
+  async function loadRoute(loc: LngLat) {
+    const next = await fetchDoorRoute(orderId, loc);
+    lastRouteAt.current = loc;
+    routeRef.current = next;
+    setRoute(next);
+  }
+
   useEffect(() => {
     let cancelled = false;
+    let stopWatch = () => {};
     void (async () => {
       const loc = await acquireLocation();
       if (cancelled) return;
@@ -34,95 +51,139 @@ export function DoorRouteSheet({
         setBusy(false);
         return;
       }
+      setHere(loc.loc);
       try {
-        const next = await fetchDoorRoute(orderId, loc.loc);
-        if (!cancelled) setRoute(next);
+        await loadRoute(loc.loc);
       } catch (e) {
         if (!cancelled) setErr(e instanceof Error ? e.message : "Yol tarifi alınamadı.");
       } finally {
         if (!cancelled) setBusy(false);
       }
+      if (cancelled) return;
+      stopWatch = watchLocation((next) => {
+        setHere(next);
+        if (!shouldRefreshRoute(next, lastRouteAt.current)) return;
+        void loadRoute(next).catch(() => {});
+      });
     })();
     return () => {
       cancelled = true;
+      stopWatch();
     };
+    // loadRoute sipariş kimliğine bağlı; ilk konumdan sonra izleme başlar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId]);
 
   useEffect(() => {
-    if (!route || !root.current) return;
+    if (!root.current || mapRef.current) return;
     let cancelled = false;
     void import("maplibre-gl").then((ml) => {
-      if (cancelled || !root.current) return;
+      if (cancelled || !root.current || mapRef.current) return;
       ml.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
       const map = new ml.Map({
         container: root.current,
         style: STYLE,
-        center: route.coordinates[0],
+        center: [32.80286, 39.90313],
         zoom: 15,
         attributionControl: { compact: true },
       });
       mapRef.current = map;
-      map.on("load", () => {
+      map.on("dragstart", () => setFollowing(false));
+        map.on("load", () => {
         map.addSource("door-route", {
           type: "geojson",
-          data: {
-            type: "Feature",
-            properties: {},
-            geometry: { type: "LineString", coordinates: route.coordinates },
-          },
+          data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [] } },
         });
         map.addLayer({
           id: "door-route",
           type: "line",
           source: "door-route",
-          paint: { "line-color": "#1a6b63", "line-width": 5 },
+          paint: { "line-color": "#1a6b63", "line-width": 6 },
         });
-        const bounds = route.coordinates.reduce(
-          (acc, point) => acc.extend(point),
-          new ml.LngLatBounds(route.coordinates[0], route.coordinates[0]),
-        );
-        map.fitBounds(bounds, { padding: 36, maxZoom: 16 });
+        const el = document.createElement("div");
+        el.className = "katla-me";
+        el.innerHTML = "<span></span>";
+        markerRef.current = new ml.Marker({ element: el }).setLngLat([32.80286, 39.90313]).addTo(map);
+        map.resize();
+        const ready = routeRef.current;
+        if (ready) {
+          const source = map.getSource("door-route") as { setData?: (data: unknown) => void } | undefined;
+          source?.setData?.({
+            type: "Feature",
+            properties: {},
+            geometry: { type: "LineString", coordinates: ready.coordinates },
+          });
+          const bounds = ready.coordinates.reduce(
+            (acc, point) => acc.extend(point),
+            new ml.LngLatBounds(ready.coordinates[0], ready.coordinates[0]),
+          );
+          map.fitBounds(bounds, { padding: 72, maxZoom: 16 });
+        }
       });
     });
     return () => {
       cancelled = true;
+      markerRef.current?.remove();
+      markerRef.current = null;
       mapRef.current?.remove();
       mapRef.current = null;
     };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !route || !map.getSource("door-route")) return;
+    const source = map.getSource("door-route") as { setData?: (data: unknown) => void } | undefined;
+    source?.setData?.({
+      type: "Feature",
+      properties: {},
+      geometry: { type: "LineString", coordinates: route.coordinates },
+    });
   }, [route]);
+
+  useEffect(() => {
+    if (!here) return;
+    markerRef.current?.setLngLat([here.lng, here.lat]);
+    if (following) mapRef.current?.easeTo({ center: [here.lng, here.lat], duration: 450 });
+  }, [here, following]);
+
+  function recenter() {
+    setFollowing(true);
+    if (here) mapRef.current?.easeTo({ center: [here.lng, here.lat], zoom: 16, duration: 400 });
+  }
+
+  const nextStep = route?.steps.find((step) => step.distanceM > 0) ?? route?.steps[0];
 
   return createPortal(
     <div className="fixed inset-0 z-[60] bg-[var(--paper)]">
-      <div className="mx-auto flex h-full max-w-lg flex-col">
-        <div className="flex items-center justify-between px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2">
-          <div>
-            <p className="text-[11px] font-medium tracking-[0.14em] text-[var(--teal)] uppercase">Yol tarifi</p>
-            <h2 className="font-[family-name:var(--font-display)] text-2xl">{title}</h2>
+      <div ref={root} className="h-full w-full" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+        <div className="pointer-events-auto mx-auto flex max-w-lg items-start justify-between gap-3 rounded-2xl bg-[var(--card)] px-3 py-2.5 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium tracking-[0.14em] text-[var(--teal)] uppercase">Navigasyon</p>
+            <h2 className="truncate font-[family-name:var(--font-display)] text-xl">{title}</h2>
+            {nextStep && <p className="mt-0.5 text-sm">{nextStep.text}</p>}
+            {route && (
+              <p className="text-xs text-[var(--muted)]">
+                {formatDistance(route.distanceM)} · {formatDuration(route.durationS)}
+                {route.fallback ? " · kuş uçuşu" : ""}
+              </p>
+            )}
+            {busy && <p className="text-sm text-[var(--muted)]">Konum isteniyor…</p>}
+            {err && <p className="text-sm text-[var(--clay)]">{err}</p>}
           </div>
-          <button type="button" onClick={onClose} className="text-sm text-[var(--muted)]">
+          <button type="button" onClick={onClose} className="shrink-0 text-sm text-[var(--muted)]">
             Kapat
           </button>
         </div>
-        {busy && <p className="px-4 text-sm text-[var(--muted)]">Konum isteniyor…</p>}
-        {err && <p className="px-4 text-sm text-[var(--clay)]">{err}</p>}
-        {route && (
-          <>
-            <p className="px-4 text-sm">
-              {formatDistance(route.distanceM)} · {formatDuration(route.durationS)}
-              {route.fallback ? " · kuş uçuşu" : ""}
-            </p>
-            <div ref={root} className="mt-2 h-56 w-full" />
-            <ol className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
-              {route.steps.map((step, i) => (
-                <li key={`${step.text}-${i}`} className="rounded-2xl bg-[var(--card)] px-3 py-2 text-sm ring-1 ring-[var(--line)]">
-                  <p>{step.text}</p>
-                  {step.distanceM > 0 && <p className="text-xs text-[var(--muted)]">{formatDistance(step.distanceM)}</p>}
-                </li>
-              ))}
-            </ol>
-          </>
-        )}
       </div>
+      <button
+        type="button"
+        onClick={recenter}
+        className="absolute right-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 rounded-full bg-[var(--card)] px-4 py-2 text-sm font-medium shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]"
+      >
+        Ortala
+      </button>
     </div>,
     document.body,
   );

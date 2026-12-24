@@ -6,6 +6,11 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-24 – Yol tarifi navigasyon ekranı
+- Adım listesi altta duruyordu; yürürken harita takip etmiyordu.
+- Ekran tam harita: rota çizilir, konum ilerledikçe yenilenir, sıradaki yön üstte kalır. **Ortala** haritayı yeniden konuma getirir.
+- Test: 35 metreden kısa yürüyüş rotayı yenilemez.
+
 ## 2026-12-24 – Sipariş verirken sunucu hatası
 - Yeni `handoff` kolonu, sunucu açıkken migration çalışmadığı için yoktu; sipariş 500 dönüyordu.
 - Sunucu yeniden açılınca kolon eklendi. Açık süreç de yeni migration dosyasını uygular.
