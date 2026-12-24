@@ -6,6 +6,21 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-24 – Yol tarifi navigasyon ekranı
+- Adım listesi altta duruyordu; yürürken harita takip etmiyordu.
+- Ekran tam harita: rota çizilir, konum ilerledikçe yenilenir, sıradaki yön üstte kalır. **Ortala** haritayı yeniden konuma getirir.
+- Test: 35 metreden kısa yürüyüş rotayı yenilemez.
+
+## 2026-12-24 – Sipariş verirken sunucu hatası
+- Yeni `handoff` kolonu, sunucu açıkken migration çalışmadığı için yoktu; sipariş 500 dönüyordu.
+- Sunucu yeniden açılınca kolon eklendi. Açık süreç de yeni migration dosyasını uygular.
+- Kontrol: `orders.handoff` var, `0015_order_handoff.sql` işlendi.
+
+## 2026-12-24 – Çamaşırı kim götürür
+- Alım yalnız yıkayanın kapıya gelmesiydi; müşteri bırakmak isterse yol tarifi yanlış kişiye çıkıyordu.
+- Siparişte müşteri seçer: yıkayan alsın, ya da kendisi bıraksın. Yol tarifi giden kişiye çıkar. Teslimde yıkayan yine müşteri kapısına getirir.
+- Test: bırakmalı siparişte hedef yıkayan kapısı ve müşteriye açık; yıkayan alacaksa tersi.
+
 ## 2026-12-24 – Haritada logo hizmet seçimine gider
 - Haritadaki sol üst Komşudan yazısı yalnız haritayı toparlıyordu.
 - Haritadayken logoya basınca “Nasıl başlayalım?” ekranı açılır; hizmet alma ve verme yeniden seçilir.

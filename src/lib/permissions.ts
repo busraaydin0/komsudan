@@ -99,6 +99,22 @@ export async function acquireLocation(): Promise<GeoAcquireResult> {
   });
 }
 
+/** Navigasyon: konum değiştikçe çağrılır. İzin yoksa null döner. */
+export function watchLocation(onLoc: (loc: LngLat) => void): () => void {
+  if (typeof window === "undefined" || !("geolocation" in navigator)) return () => {};
+  if (isInsecureGeoContext(window.isSecureContext)) return () => {};
+  const id = navigator.geolocation.watchPosition(
+    (pos) => {
+      const loc = { lng: pos.coords.longitude, lat: pos.coords.latitude };
+      publishLocation(loc);
+      onLoc(loc);
+    },
+    () => {},
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 },
+  );
+  return () => navigator.geolocation.clearWatch(id);
+}
+
 export async function readLocationIfGranted(): Promise<LngLat | null> {
   if (!("geolocation" in navigator)) return null;
   if (typeof window !== "undefined" && isInsecureGeoContext(window.isSecureContext)) return null;

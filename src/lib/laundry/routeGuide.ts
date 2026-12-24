@@ -50,6 +50,14 @@ export function formatDistance(meters: number): string {
   return `${(meters / 1000).toFixed(1).replace(".", ",")} km`;
 }
 
+/** Yürürken rota, son hesaptan bu kadar uzaklaşınca yeniden çizilir. */
+export function shouldRefreshRoute(from: { lat: number; lng: number }, last: { lat: number; lng: number } | null) {
+  if (!last) return true;
+  const dLat = (from.lat - last.lat) * 111_320;
+  const dLng = (from.lng - last.lng) * 111_320 * Math.cos((from.lat * Math.PI) / 180);
+  return Math.hypot(dLat, dLng) >= 35;
+}
+
 export function formatDuration(seconds: number): string {
   const min = Math.max(1, Math.round(seconds / 60));
   return `${min} dk`;
