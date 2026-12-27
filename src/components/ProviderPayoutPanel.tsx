@@ -9,7 +9,7 @@ import { WithdrawForm } from "@/components/WithdrawForm";
 function kindLabel(kind: string) {
   if (kind === "earn") return "Tahsil";
   if (kind === "earn_pending") return "Bekleyen kazanç";
-  if (kind === "earn_release") return "Kazanç serbest";
+  if (kind === "earn_release") return "Kazanç kullanılabilir oldu";
   if (kind === "payout") return "Çekim";
   if (kind === "topup") return "Yükleme";
   if (kind === "hold") return "Sipariş";
@@ -72,11 +72,11 @@ export function ProviderPayoutPanel({ refreshKey = 0 }: { refreshKey?: number })
       </p>
       <dl className="mt-3 grid gap-1.5 text-sm">
         <div className="flex justify-between">
-          <dt className="text-[var(--muted)]">Rezerv</dt>
+          <dt className="text-[var(--muted)]">Ayrılan tutar (rezerv)</dt>
           <dd className="tabular-nums">{wallet ? tl(wallet.reserved ?? 0) : "—"}</dd>
         </div>
         <div className="flex justify-between">
-          <dt className="text-[var(--muted)]">Bekleyen</dt>
+          <dt className="text-[var(--muted)]">Bekleyen kazanç</dt>
           <dd className="tabular-nums text-right">
             {wallet ? tl(wallet.pending ?? 0) : "—"}
             {wallet?.pending && wallet.pending > 0 && wallet.nextReleaseAt ? (
@@ -88,9 +88,9 @@ export function ProviderPayoutPanel({ refreshKey = 0 }: { refreshKey?: number })
         </div>
       </dl>
       <p className="mt-2 text-xs text-[var(--muted)]">
-        Teslimde net kazanç bekleyene düşer; {waitLabel(wallet?.pendingWaitMs)} sonra kullanılabilir olur. Tek
-        cüzdan: kullanılabilir tutar, müşteri olarak yüklediğin bakiyeyi de içerir. Çekim yalnız kullanılabilir
-        tutardan.
+        Teslimden sonra net kazancın önce “bekleyen”e düşer, {waitLabel(wallet?.pendingWaitMs)} sonra
+        kullanılabilir olur. Ayrılan tutar, müşteri olarak verdiğin siparişler içindir. Tek cüzdan: kullanılabilir
+        tutar yüklediğin bakiyeyi de içerir; çekim yalnız kullanılabilir tutardan.
       </p>
 
       <button
@@ -100,7 +100,9 @@ export function ProviderPayoutPanel({ refreshKey = 0 }: { refreshKey?: number })
         className="k-press mt-4 flex w-full items-center justify-between rounded-2xl px-3 py-2.5 text-sm ring-1 ring-[var(--line)]"
       >
         Para çek
-        <span className="text-xs text-[var(--muted)]">{withdrawOpen ? "Kapat" : "Aç"}</span>
+        <span className="text-xs text-[var(--muted)]">
+          {withdrawOpen ? "Kapat" : wallet && wallet.balance <= 0 ? "Çekilebilir bakiye yok" : "Aç"}
+        </span>
       </button>
       {withdrawOpen && wallet ? (
         <WithdrawForm

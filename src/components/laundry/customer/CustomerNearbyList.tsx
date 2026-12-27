@@ -200,7 +200,8 @@ export const CustomerNearbyList = memo(function CustomerNearbyList({
                           </span>
                         </>
                       ) : (
-                        <span className="text-xs font-medium text-[var(--teal)]">Yeni komşu</span>
+                        // Alt satırda güven etiketi zaten "Yeni komşu" der; burada tekrar etmesin.
+                        <span className="text-xs text-[var(--muted)]">Henüz değerlendirme yok</span>
                       )}
                     </span>
                     <span className="block max-w-[9rem] text-xs text-[var(--muted)]">{listPriceTag(p, pricePkg ?? undefined)}</span>

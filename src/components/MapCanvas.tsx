@@ -151,7 +151,8 @@ export function MapCanvas({
       }
       const rate = document.createElement("span");
       rate.className = "rate";
-      rate.textContent = p.rating.toFixed(1);
+      // Değerlendirmesi olmayan yeni veren "0.0" puanlı görünmesin.
+      rate.textContent = p.reviews > 0 ? p.rating.toFixed(1) : "Yeni";
       const stem = document.createElement("span");
       stem.className = "stem";
       el.append(face, rate, stem);

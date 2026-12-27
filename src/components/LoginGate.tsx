@@ -107,6 +107,8 @@ export function LoginGate({
       const timed =
         e instanceof DOMException || (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError"));
       setErr(timed ? "Sunucu meşguldü. Biraz sonra tekrar dene." : e instanceof Error ? e.message : "Kod doğrulanamadı.");
+      // Yanlış kodu silmek zorunda kalmasın: alan boşalır, yeniden yazabilir.
+      setCode("");
     } finally {
       setBusy(false);
     }
@@ -254,29 +256,34 @@ export function LoginGate({
   }
 
   return (
-    <div className="flex h-dvh flex-col bg-[var(--paper)] px-5 pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+    <div className="flex min-h-dvh flex-col bg-[var(--paper)] px-5 pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       <div className="mx-auto flex w-full max-w-lg flex-1 flex-col">
         <KomsudanLogo size="lg" />
-        <p className="mt-3 font-[family-name:var(--font-display)] text-xl leading-snug">
+        {/* Kısa ekranda (iPhone SE) giriş kartı ilk bakışta görünsün: slogan küçülür / gizlenir. */}
+        <p className="mt-3 font-[family-name:var(--font-display)] text-xl leading-snug [@media(max-height:700px)]:text-lg [@media(max-height:600px)]:hidden">
           Önceliğimiz, kendinizi evinizde gibi güvende hissetmeniz.
         </p>
-        <p className="mt-1.5 text-sm text-[var(--muted)]">
+        <p className="mt-1.5 text-sm text-[var(--muted)] [@media(max-height:700px)]:hidden">
           Çukurambar. Çamaşır kapında; eve kimse girmez.
         </p>
 
-        <ol className="mt-8 flex gap-2 text-[11px] font-medium tracking-wide text-[var(--muted)] uppercase">
+        <ol aria-label="Giriş adımları" className="mt-8 flex [@media(max-height:700px)]:mt-5 gap-2 text-[11px] font-medium tracking-wide text-[var(--muted)] uppercase">
           {(["Telefon", "SMS", "Kimlik", "Yüz"] as const).map((label, i) => {
             const order: Step[] = ["phone", "otp", "identity", "passkey"];
             const on = order.indexOf(step) >= i;
             return (
-              <li key={label} className={on ? "text-[var(--teal)]" : undefined}>
+              <li
+                key={label}
+                aria-current={order.indexOf(step) === i ? "step" : undefined}
+                className={on ? "text-[var(--teal)]" : undefined}
+              >
                 {label}
               </li>
             );
           })}
         </ol>
 
-        <div className="k-rise mt-6 rounded-3xl bg-[var(--card)] p-5 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]">
+        <div className="k-rise mt-6 rounded-3xl bg-[var(--card)] p-5 [@media(max-height:700px)]:mt-4 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]">
           {step !== "phone" && (
             <button
               type="button"
@@ -298,7 +305,7 @@ export function LoginGate({
             >
               <h1 className="font-[family-name:var(--font-display)] text-2xl">Giriş</h1>
               <p className="mt-2 text-sm text-[var(--muted)]">
-                Numara, kimlik ve yüz kilidi bunun için. Komşun işler, sen evindeki gibi durursun.
+                Numaranı yaz; SMS ile gelen 6 haneli kodla giriş yap. Hesabın yoksa ilk girişte açılır.
               </p>
               <label htmlFor="login-phone" className="mt-4 block text-xs text-[var(--muted)]">
                 Cep telefonu
@@ -388,8 +395,15 @@ export function LoginGate({
                   if (v.length === 6 && v !== code) void checkCode(v);
                 }}
                 placeholder="6 haneli kod"
+                aria-invalid={Boolean(err)}
                 className="mt-4 w-full rounded-2xl bg-[var(--paper)] px-3 py-3 text-base tracking-[0.3em] ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
               />
+              {/* Küçük ekranda hata kartın altında kalmasın: kod alanının hemen altında. */}
+              {err ? (
+                <p role="alert" className="mt-2 text-sm text-[var(--clay)]">
+                  {err}
+                </p>
+              ) : null}
               <button
                 type="submit"
                 disabled={busy || code.length < 6}
@@ -421,8 +435,8 @@ export function LoginGate({
             >
               <h1 className="font-[family-name:var(--font-display)] text-2xl">Kimlik</h1>
               <p className="mt-2 text-sm text-[var(--muted)]">
-                Çamaşır yüz yüze ve kodla el değiştirdiği için adın doğrulanır. Pilot: e-Devlet / NFC simülasyonu.
-                TC kimlik numaranı saklamıyoruz.
+                Çamaşır kapıda, yüz yüze ve kodla el değiştirdiği için adını doğruluyoruz. Pilot sürümde e-Devlet
+                doğrulaması simüle edilir; TC kimlik numaranı saklamıyoruz.
               </p>
               <label className="mt-4 block text-xs text-[var(--muted)]">Ad soyad</label>
               <input
@@ -549,20 +563,18 @@ export function LoginGate({
             </>
           )}
 
-          {err && (
+          {err && step !== "otp" && (
             <p role="alert" className="mt-3 text-sm text-[var(--clay)]">
               {err}
             </p>
           )}
-          {me && (step === "identity" || step === "passkey") ? (
+          {/* Kimlik adımında üstteki "Numarayı değiştir" aynı işi yapar; burada yalnız yüz adımında. */}
+          {me && step === "passkey" ? (
             <button type="button" onClick={() => void signOut()} className="mt-2 min-h-11 w-full text-xs text-[var(--muted)]">
               Başka numarayla gir / çıkış yap
             </button>
           ) : null}
         </div>
-        <p className="mt-auto pt-6 text-center text-[11px] text-[var(--muted)]">
-          Çamaşır kapında. Eve kimse girmez.
-        </p>
       </div>
     </div>
   );
