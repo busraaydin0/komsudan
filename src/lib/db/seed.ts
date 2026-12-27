@@ -12,7 +12,7 @@ import {
   upsertProviderUser,
 } from "./providers";
 import { writeProfileRatingsFromReviews } from "./reviews";
-import { istanbulYearMonth } from "@/lib/capacity/istanbul";
+import { isoDateInIstanbul, istanbulYearMonth } from "@/lib/capacity/istanbul";
 import { acceptTermsForSeedUsers } from "./terms";
 
 export const DEMO_SERVICE_ADMIN_PHONE = "5321100099";
@@ -170,7 +170,7 @@ export function seedStaffUsers(database: Database.Database) {
          id, phone, name, full_name, role, identity_verified, passkey_id,
          onboarding_completed_at, super_admin, created_at, updated_at
        ) VALUES (
-         'staff-hizmet-admin', @phone, 'Hizmet Admini', 'Hizmet Admini Demo',
+         'staff-hizmet-admin', @phone, 'Hizmet Admini', 'Hizmet Admini',
          'service_admin', 1, 'demo-staff-passkey', @now, 0, @now, @now
        )
        ON CONFLICT(id) DO UPDATE SET
@@ -185,7 +185,7 @@ export function seedStaffUsers(database: Database.Database) {
          id, phone, name, full_name, role, identity_verified, passkey_id,
          onboarding_completed_at, super_admin, created_at, updated_at
        ) VALUES (
-         'staff-super-admin', @phone, 'Süper Admin', 'Süper Admin Demo',
+         'staff-super-admin', @phone, 'Süper Admin', 'Süper Admin',
          'admin', 1, 'demo-staff-passkey', @now, 1, @now, @now
        )
        ON CONFLICT(id) DO UPDATE SET
@@ -201,16 +201,23 @@ export function seedStaffUsers(database: Database.Database) {
 function seedAdminDemoMonth(database: Database.Database) {
   const exists = database.prepare(`SELECT 1 AS ok FROM orders WHERE id = 'demo-admin-elif-1'`).get();
   if (exists) return;
+  // Örnek ay satırları bu ayın içinde ve geçmişte kalır (ayın 1–3'ünde de gelecek tarihli sipariş olmaz).
+  const nowMs = Date.now();
   const month = istanbulYearMonth();
-  const at = `${month}-12T10:00:00.000+03:00`;
-  const doneAt = `${month}-14T18:00:00.000+03:00`;
-  const promised = `${month}-13`;
-  const now = new Date().toISOString();
+  const monthStartMs = Date.parse(`${month}-01T00:00:00+03:00`);
+  const atMs = Math.max(monthStartMs + 5 * 60_000, nowMs - 50 * 3_600_000);
+  const doneMs = Math.min(nowMs, Math.max(atMs + 60_000, nowMs - 20 * 3_600_000));
+  const at = new Date(atMs).toISOString();
+  const doneAt = new Date(doneMs).toISOString();
+  const day = isoDateInIstanbul(new Date(atMs));
+  // Söz verilen gün tamamlanmadan bir gün önce: Elif'in "geç teslim" örneği yönetimde görünsün.
+  const promised = isoDateInIstanbul(new Date(doneMs - 24 * 3_600_000));
+  const now = new Date(nowMs).toISOString();
 
   // Y-N10: demo müşterilerin adı var (yönetim itirazında "Müşteri" yerine ad görünür).
   for (const [id, phone, fullName] of [
     ["demo-admin-c1", "5321100081", "Can Demir"],
-    ["demo-admin-c2", "5321100082", "Selin Aksoy"],
+    ["demo-admin-c2", "5321100082", "Burcu Aksoy"],
   ] as const) {
     database
       .prepare(
@@ -236,7 +243,7 @@ function seedAdminDemoMonth(database: Database.Database) {
 
   insertOrder.run({
     id: "demo-admin-elif-1",
-    slot: `${month}-12 10:00–12:00`,
+    slot: `${day} 10:00–12:00`,
     public_code: "KL-DM2E",
     provider_id: "elif",
     total: 180,
@@ -251,7 +258,7 @@ function seedAdminDemoMonth(database: Database.Database) {
   });
   insertOrder.run({
     id: "demo-admin-elif-2",
-    slot: `${month}-12 10:00–12:00`,
+    slot: `${day} 10:00–12:00`,
     public_code: "KL-DM3E",
     provider_id: "elif",
     total: 90,
@@ -266,7 +273,7 @@ function seedAdminDemoMonth(database: Database.Database) {
   });
   insertOrder.run({
     id: "demo-admin-elif-3",
-    slot: `${month}-12 10:00–12:00`,
+    slot: `${day} 10:00–12:00`,
     public_code: "KL-DM4E",
     provider_id: "elif",
     total: 120,
@@ -281,17 +288,18 @@ function seedAdminDemoMonth(database: Database.Database) {
   });
   insertOrder.run({
     id: "demo-admin-ayse-1",
-    slot: `${month}-12 10:00–12:00`,
+    slot: `${day} 10:00–12:00`,
     public_code: "KL-DM5A",
     provider_id: "ayse",
     total: 150,
     commission: 15,
     status: "completed",
     created_at: at,
-    updated_at: `${month}-13T12:00:00.000+03:00`,
+    updated_at: doneAt,
     payment_status: "captured",
     user_id: "demo-admin-c2",
-    promised,
+    // Ayşe zamanında teslim etmiş: yönetimde yalnız Elif "dikkat" görünür.
+    promised: isoDateInIstanbul(new Date(doneMs)),
     cancel_reason: null,
   });
 
@@ -305,10 +313,10 @@ function seedAdminDemoMonth(database: Database.Database) {
   database
     .prepare(
       `INSERT INTO reviews (id, order_id, provider_id, rating, body, author, created_at)
-       VALUES ('demo-rev-elif-1', 'demo-admin-elif-1', 'elif', 5, 'Çamaşırlar mis gibi kokuyordu, söz verilen gün geldi.', 'Can D.', ?)
+       VALUES ('demo-rev-elif-1', 'demo-admin-elif-1', 'elif', 5, 'Çamaşırlar mis gibi kokuyordu, katlaması çok düzgündü.', 'Can D.', ?)
        ON CONFLICT(id) DO NOTHING`,
     )
-    .run(at);
+    .run(doneAt);
 
   database
     .prepare(
@@ -316,7 +324,7 @@ function seedAdminDemoMonth(database: Database.Database) {
        VALUES ('demo-disp-elif-1', 'demo-admin-elif-1', 'demo-admin-c1', 'customer', 'Bir gömlek eksik geldi; kontrol eder misiniz?', 'open', ?, NULL)
        ON CONFLICT(id) DO NOTHING`,
     )
-    .run(at);
+    .run(doneAt);
 
   database
     .prepare(
@@ -324,5 +332,14 @@ function seedAdminDemoMonth(database: Database.Database) {
        VALUES ('elif', ?, 8, 4)
        ON CONFLICT(provider_id, date) DO UPDATE SET used_units = excluded.used_units`,
     )
-    .run(`${month}-12`);
+    .run(day);
+
+  // Hizmet Admini panelinde "Destek talepleri" boş görünmesin (yanıtla/kapat denenebilsin).
+  database
+    .prepare(
+      `INSERT INTO support_requests (id, user_id, topic, message, order_code, status, created_at)
+       VALUES ('demo-support-1', 'demo-admin-c2', 'siparis', ?, 'KL-DM5A', 'open', ?)
+       ON CONFLICT(id) DO NOTHING`,
+    )
+    .run("Bir sonraki siparişte teslimi akşam saatine alabilir miyiz? Gündüz evde olmuyorum.", doneAt);
 }

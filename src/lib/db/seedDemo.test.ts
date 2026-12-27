@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { db } from "./client";
 import { getOrderRow } from "./orders";
+import { getAppointment } from "./appointments";
+import { getSizePrice } from "./providerPrices";
 import { pickExpressDemoWindows, seedDemoScenario, DEMO_CUSTOMER_ID } from "./seedDemo";
 import { getOrderFor } from "@/lib/services/orderService";
 import { loadUser } from "@/lib/services/authService";
@@ -27,6 +29,14 @@ describe("demo seed now'a göre", () => {
     seedDemoScenario();
     const pending = getOrderRow("demo-live-pending")!;
     expect(Date.parse(pending.respond_by!) - Date.now()).toBe(6 * 3_600_000);
+
+    // Seed tutarı vitrin fiyatıyla aynı; kabul edilen siparişin 2 saatlik penceresi şu an başlar.
+    expect(pending.total).toBe(getSizePrice("elif", "yikama", "buyuk"));
+    expect(getAppointment("demo-live-accepted", "pickup")).toMatchObject({
+      date: "2026-06-15",
+      window_start: "09:00",
+      window_end: "11:00",
+    });
 
     const customer = loadUser(DEMO_CUSTOMER_ID)!;
     expect(getOrderFor(customer, "demo-live-accepted").pickupHandoffCode).toBe("1234");

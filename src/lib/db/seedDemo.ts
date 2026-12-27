@@ -9,7 +9,10 @@ import { getOrderRow, insertOrderRow, updateOrderCancelReason } from "./orders";
 import { insertPayment } from "./payments";
 import { DEMO_SERVICE_ADMIN_PHONE, DEMO_SUPER_ADMIN_PHONE } from "./seed";
 import { addBalance, ensureWalletRow, getWalletRow, insertLedger } from "./wallets";
-import { expressBumpPortion } from "@/lib/pricing";
+import { expressBumpPortion, quoteLaundry } from "@/lib/pricing";
+import { SIZE_MACHINE_UNITS, type StoredLaundrySize } from "@/lib/laundryModel";
+import type { PackageId } from "@/lib/types";
+import { getSizePrice } from "./providerPrices";
 import { topupWallet } from "@/lib/services/walletService";
 import { generatePublicCode } from "@/lib/handoff/codegen";
 import { listSlots } from "./providers";
@@ -58,6 +61,15 @@ function firstWindowOn(date: string, slots: SlotRow[], workingDays: number[]): T
   return w ?? { start: "10:00", end: "12:00" };
 }
 
+/** `date` veya sonrasındaki ilk çalışma günü (pazar gibi kapalı güne randevu düşmesin). */
+function workingDayFrom(date: string, slots: SlotRow[], workingDays: number[]): string {
+  for (let i = 0; i < 7; i++) {
+    const d = addCalendarDaysIso(date, i);
+    if (slotWindowsOn(d, slots, workingDays, new Date(0)).length > 0) return d;
+  }
+  return date;
+}
+
 export const DEMO_CUSTOMER_PHONE = "5321100090";
 export const DEMO_CUSTOMER_ID = "demo-musteri";
 
@@ -78,7 +90,7 @@ function putUser() {
          onboarding_completed_at, preferred_intent, preferred_category_ids,
          home_lat, home_lng, home_neighborhood, super_admin, created_at, updated_at
        ) VALUES (
-         @id, @phone, 'Demo Müşteri', 'Demo Müşteri', 'customer', 1, 'demo-customer-passkey',
+         @id, @phone, 'Deniz Kaya', 'Deniz Kaya', 'customer', 1, 'demo-customer-passkey',
          @now, 'seek', '["camasir"]', @lat, @lng, 'Çukurambar', 0, @now, @now
        )
        ON CONFLICT(id) DO UPDATE SET
@@ -106,18 +118,27 @@ function putUser() {
 
 const DEMO_DOOR_ADDRESS = "Cevizlidere Cad. 12/5, B blok, Çukurambar";
 
-/**
- * O15: kapı kontrolü alım penceresi başlamadan yapılamaz. Demo'daki kabul edilmiş sipariş
- * hemen denenebilsin diye penceresi "şu an" etrafında açılır (seed'ler now'a göre üretilir).
- */
-function windowAroundNow(now: Date): TimeWindow {
-  const hour = Number(
+function istanbulHour(now: Date): number {
+  return Number(
     now.toLocaleTimeString("en-GB", { timeZone: "Europe/Istanbul", hour: "2-digit", hour12: false }).slice(0, 2),
   );
-  const start = Math.max(0, hour - 1);
-  const end = start + 3;
+}
+
+/**
+ * O15: kapı kontrolü alım penceresi başlamadan yapılamaz. Demo'daki kabul edilmiş sipariş
+ * hemen denenebilsin diye 2 saatlik penceresi içinde bulunulan saatte başlar.
+ */
+function windowAroundNow(now: Date): TimeWindow {
+  const start = istanbulHour(now);
+  const end = start + 2;
   const pad = (h: number) => `${String(h).padStart(2, "0")}:00`;
   return { start: pad(start), end: end >= 24 ? "23:59" : pad(end) };
+}
+
+/** Elif'in fiyat ızgarasından tutar: seed siparişleri vitrindeki fiyatla aynı görünsün. */
+function elifTotal(packageId: PackageId, size: StoredLaundrySize, express = false): number {
+  const sizePrice = getSizePrice("elif", packageId, size) ?? 150;
+  return quoteLaundry({ packageId, size, addons: [], express, sizePrice, addonUnitPrices: {} }).total;
 }
 
 function putOrder(input: {
@@ -129,6 +150,8 @@ function putOrder(input: {
   deliveryDate: string;
   pickupWindow?: TimeWindow;
   deliveryWindow?: TimeWindow;
+  packageId?: PackageId;
+  size?: StoredLaundrySize;
   respondBy?: string;
   /** Kapı özeti yapıldı + müşteri onayladı → alım kodu müşteride görünür. */
   summaryApproved?: boolean;
@@ -142,11 +165,13 @@ function putOrder(input: {
   if (getOrderRow(input.id)) return;
   const commission = input.commission ?? Math.round(input.total * 0.1);
   const pw = input.pickupWindow ?? { start: "10:00", end: "12:00" };
+  const packageId = input.packageId ?? "katlama";
+  const size = input.size ?? "kucuk";
   const dw = input.deliveryWindow ?? { start: "10:00", end: "12:00" };
   insertOrderRow({
     id: input.id,
     provider_id: "elif",
-    package_id: input.express ? "katlama" : "katlama",
+    package_id: packageId,
     express: input.express ? 1 : 0,
     drop_method: "kapi",
     slot: `${input.pickupDate} ${pw.start}–${pw.end}`,
@@ -159,8 +184,8 @@ function putOrder(input: {
     user_id: DEMO_CUSTOMER_ID,
     delivery_mode: "door",
     scheduled_window_start: `${input.pickupDate}T${pw.start}:00+03:00`,
-    size: "kucuk",
-    machine_units: 1,
+    size,
+    machine_units: SIZE_MACHINE_UNITS[size],
     estimated_delivery_date: input.deliveryDate,
     respond_by:
       input.respondBy ?? new Date(Date.parse(input.createdAt) + DEMO_PENDING_RESPOND_MS).toISOString(),
@@ -170,7 +195,7 @@ function putOrder(input: {
   insertOrderItem({
     order_id: input.id,
     kind: "size",
-    variant: "kucuk",
+    variant: size,
     qty: 1,
     unit_price: input.total,
   });
@@ -238,71 +263,90 @@ export function seedDemoScenario() {
 
   const nowDate = new Date();
   const today = isoDateInIstanbul(nowDate);
-  const tomorrow = addCalendarDaysIso(today, 1);
-  const later = addCalendarDaysIso(today, 3);
+  const yesterday = addCalendarDaysIso(today, -1);
   const now = nowDate.toISOString();
   const ago = (hours: number) => new Date(nowDate.getTime() - hours * 3_600_000).toISOString();
+  /** Geçmiş bir günde sabit yerel saat (gece yarısı oluşturulmuş sipariş gibi tuhaf saatler olmasın). */
+  const at = (date: string, hhmm: string) => new Date(`${date}T${hhmm}:00+03:00`).toISOString();
   const settings = getCapacitySettings("elif");
   const workingDays = settings ? parseWorkingDays(settings.working_days) : [];
   const slots = listSlots("elif", true);
   const win = (date: string) => firstWindowOn(date, slots, workingDays);
+  const workday = (date: string) => workingDayFrom(date, slots, workingDays);
+  // Gelecek randevular kapalı güne (pazar) düşmesin.
+  const nextPickup = workday(addCalendarDaysIso(today, 1));
+  const later = workday(addCalendarDaysIso(today, 3));
 
   putOrder({
     id: "demo-live-pending",
     status: "pending",
-    pickupDate: tomorrow,
-    deliveryDate: later,
-    pickupWindow: win(tomorrow),
-    deliveryWindow: win(later),
-    total: 180,
+    packageId: "yikama",
+    size: "buyuk",
+    pickupDate: nextPickup,
+    deliveryDate: workday(addCalendarDaysIso(nextPickup, 2)),
+    pickupWindow: win(nextPickup),
+    deliveryWindow: win(workday(addCalendarDaysIso(nextPickup, 2))),
+    total: elifTotal("yikama", "buyuk"),
     createdAt: now,
     respondBy: new Date(nowDate.getTime() + DEMO_PENDING_RESPOND_MS).toISOString(),
   });
   putOrder({
     id: "demo-live-accepted",
     status: "accepted",
+    packageId: "katlama",
+    size: "kucuk",
     pickupDate: today,
     deliveryDate: later,
     pickupWindow: windowAroundNow(nowDate),
     deliveryWindow: win(later),
-    total: 200,
+    total: elifTotal("katlama", "kucuk"),
     createdAt: ago(1),
     summaryApproved: true,
   });
   putOrder({
     id: "demo-live-washing",
     status: "washing",
-    pickupDate: today,
+    packageId: "yikama",
+    size: "orta",
+    pickupDate: yesterday,
     deliveryDate: later,
-    total: 160,
-    createdAt: ago(6),
+    pickupWindow: { start: "16:00", end: "18:00" },
+    deliveryWindow: win(later),
+    total: elifTotal("yikama", "orta"),
+    createdAt: at(yesterday, "09:20"),
   });
   putOrder({
     id: "demo-live-ready",
     status: "ready",
+    packageId: "katlama",
+    size: "orta",
     // Teslim günü bugün: kodsuz teslim (O15: teslim gününden önce yok) demoda denenebilsin.
-    pickupDate: addCalendarDaysIso(today, -1),
+    pickupDate: addCalendarDaysIso(today, -2),
     deliveryDate: today,
-    total: 190,
-    createdAt: ago(30),
+    total: elifTotal("katlama", "orta"),
+    createdAt: at(addCalendarDaysIso(today, -3), "19:45"),
   });
   putOrder({
     id: "demo-live-completed",
     status: "completed",
+    packageId: "tam",
+    size: "kucuk",
     pickupDate: addCalendarDaysIso(today, -3),
-    deliveryDate: today,
-    total: 220,
-    createdAt: ago(80),
-    completedAt: ago(4),
+    deliveryDate: yesterday,
+    total: elifTotal("tam", "kucuk"),
+    createdAt: at(addCalendarDaysIso(today, -4), "21:10"),
+    completedAt: at(yesterday, "11:05"),
   });
   putOrder({
     id: "demo-live-expired",
     status: "rejected",
     expired: true,
-    pickupDate: tomorrow,
+    packageId: "yikama",
+    size: "kucuk",
+    pickupDate: today,
     deliveryDate: later,
-    total: 140,
-    createdAt: ago(20),
+    total: elifTotal("yikama", "kucuk"),
+    createdAt: at(yesterday, "13:30"),
   });
   // Acil: bugün hâlâ açık pencere varsa; yoksa seed edilmez (sunum saatine dayanıklı, 03-K5).
   const express = pickExpressDemoWindows(slots, workingDays, nowDate);
@@ -311,11 +355,13 @@ export function seedDemoScenario() {
       id: "demo-live-express",
       status: "pending",
       express: true,
+      packageId: "katlama",
+      size: "orta",
       pickupDate: express.pickup.date,
       deliveryDate: express.delivery.date,
       pickupWindow: express.pickup,
       deliveryWindow: express.delivery,
-      total: 250,
+      total: elifTotal("katlama", "orta", true),
       createdAt: now,
       respondBy: capRespondBy(
         new Date(nowDate.getTime() + 15 * 60_000).toISOString(),
@@ -327,13 +373,15 @@ export function seedDemoScenario() {
   const latePickup = addCalendarDaysIso(today, -2);
   const latePickupStart = `${latePickup}T10:00:00+03:00`;
   const lateCompletedAt = new Date(Date.parse(latePickupStart) + 25 * 3_600_000).toISOString();
-  const lateTotal = 140;
+  const lateTotal = elifTotal("yikama", "orta", true);
   const lateBump = expressBumpPortion(lateTotal);
   const lateNet = lateTotal - lateBump;
   putOrder({
     id: "demo-live-express-late",
     status: "completed",
     express: true,
+    packageId: "yikama",
+    size: "orta",
     pickupDate: latePickup,
     deliveryDate: addCalendarDaysIso(latePickup, 1),
     total: lateTotal,
@@ -341,7 +389,7 @@ export function seedDemoScenario() {
     paymentAmount: lateNet,
     expressRefund: lateBump,
     completedAt: lateCompletedAt,
-    createdAt: ago(60),
+    createdAt: at(addCalendarDaysIso(latePickup, -1), "18:40"),
   });
   const alreadyRefunded = db()
     .prepare(
