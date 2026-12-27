@@ -34,11 +34,15 @@ export function MySupportRequests({ reloadKey }: { reloadKey: number }) {
     }
   }, [items]);
 
-  if (!items || items.length === 0) return null;
+  // Giriş yoksa (istek başarısız) hiç gösterme; girişliyse boş liste de görünür ki Hesap › "Taleplerim" bağlantısı boşa düşmesin.
+  if (!items) return null;
 
   return (
     <div id="taleplerim" className="mt-6 scroll-mt-6 border-t border-[var(--line)] pt-4">
       <h3 className="text-sm font-medium">Taleplerim</h3>
+      {items.length === 0 ? (
+        <p className="mt-2 text-sm text-[var(--muted)]">Henüz destek talebin yok. Yazdığın talepler ve yanıtlarımız burada görünür.</p>
+      ) : null}
       <ul className="mt-2 space-y-2">
         {items.map((r) => (
           <li key={r.id} className="rounded-2xl bg-[var(--paper)] p-3 text-sm ring-1 ring-[var(--line)]">

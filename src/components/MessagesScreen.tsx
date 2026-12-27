@@ -5,6 +5,7 @@ import { OrderThread } from "@/components/OrderThread";
 import { useInbox, useSession } from "@/lib/api";
 import { useBackClose } from "@/lib/useBackClose";
 import type { MessageInboxThread } from "@/lib/types";
+import { threadStamp } from "@/lib/timeLabels";
 
 export function MessagesScreen({
   openOrderId,
@@ -89,10 +90,10 @@ export function MessagesScreen({
             {threads.some((t) => t.hasMessages || t.unread > 0) ? (
               <ThreadList threads={threads.filter((t) => t.hasMessages || t.unread > 0)} onOpen={open} />
             ) : (
-              <p className="text-sm text-[var(--muted)]">Henüz yazışma yok. Aşağıdan bir sipariş seçip yazabilirsin.</p>
+              <p className="text-sm text-[var(--muted)]">Henüz yazışma yok. Aşağıdaki siparişlerden birini seçip yazabilirsin.</p>
             )}
             {threads.some((t) => !t.hasMessages && t.unread === 0) ? (
-              <details className="group mt-4">
+              <details className="group mt-4" open={!threads.some((t) => t.hasMessages || t.unread > 0)}>
                 <summary className="flex cursor-pointer list-none items-center justify-between rounded-2xl px-1 py-2 text-xs text-[var(--muted)] [&::-webkit-details-marker]:hidden">
                   <span>Mesajsız siparişler ({threads.filter((t) => !t.hasMessages && t.unread === 0).length})</span>
                   <span aria-hidden className="transition-transform group-open:rotate-180">⌄</span>
@@ -145,7 +146,7 @@ function ThreadList({
               {compact ? null : <span className="mt-1 line-clamp-2 block text-sm">{t.preview}</span>}
             </span>
             <span className="shrink-0 text-[11px] text-[var(--muted)]">
-              {new Date(t.updatedAt).toLocaleDateString("tr-TR", { day: "numeric", month: "short" })}
+              {threadStamp(t.updatedAt)}
             </span>
           </button>
         </li>
