@@ -1,11 +1,14 @@
-# Kullanım: cp .env.example .env  →  JWT_SECRET doldur  →  docker compose up --build
+# Kullanım: docker compose up --build   (Mac, Windows, Linux; .env gerekmez)
 # Aç: http://localhost:3000
 services:
   app:
     build: .
     ports:
       - "3000:3000"
-    env_file: .env
+    # .env isteğe bağlı: yoksa JWT_SECRET ilk açılışta konteyner içinde üretilir (docker/entrypoint.sh).
+    env_file:
+      - path: .env
+        required: false
     environment:
       # İlk açılışta demo hesapları ve siparişleri yüklenir (veritabanı boşsa).
       DEMO_SEED: "1"

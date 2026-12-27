@@ -14,8 +14,9 @@ Tutar ve sipariş durumu istemciden gelmez; sunucu hesaplar.
 
 ## Docker ile hızlı başlangıç
 
+Mac, Windows veya Linux'ta yalnız Docker Desktop gerekir; `.env` şart değil:
+
 ```bash
-cp .env.example .env   # JWT_SECRET doldur: openssl rand -hex 32
 docker compose up --build   # http://localhost:3000, demo verisi ilk açılışta yüklenir
 ```
 

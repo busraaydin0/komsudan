@@ -1,0 +1,3 @@
+# Kabuk betikleri Windows checkout'unda da LF kalsın (CRLF konteynerde "sh: \r" hatası verir).
+*.sh text eol=lf
+Dockerfile text eol=lf

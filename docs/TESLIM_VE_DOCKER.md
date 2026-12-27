@@ -5,14 +5,30 @@ Serverless platformlarda (Vercel vb.) çalışmaz; kalıcı diski olan bir makin
 
 ## 1. Docker ile (önerilen, tek komut)
 
-Gerekenler: Docker Desktop (Mac/Windows) veya Docker Engine (Linux).
+Gerekenler: **Docker Desktop** (Mac veya Windows) ya da Docker Engine + Compose eklentisi (Linux).
+Başka hiçbir şey kurmak gerekmez (Node.js, npm vb. konteynerin içinde).
 
+**Mac / Linux (Terminal):**
 ```bash
-cp .env.example .env
-# .env içinde JWT_SECRET'i doldur (en az 32 karakter):
-#   openssl rand -hex 32
+cd komsudan
 docker compose up --build
 ```
+
+**Windows (PowerShell veya Komut İstemi):**
+```powershell
+cd komsudan
+docker compose up --build
+```
+
+`.env` dosyası gerekmez: `JWT_SECRET` verilmezse konteyner ilk açılışta rastgele bir anahtar üretir ve
+`komsudan-data` volume'una kaydeder (sonraki açılışlarda aynısını kullanır). Kendi anahtarını vermek
+istersen `.env.example`'ı `.env` olarak kopyalayıp `JWT_SECRET=` satırını doldur.
+
+Windows notları:
+- Docker Desktop WSL 2 altyapısıyla çalışır; ilk kurulumda Docker Desktop bunu kendisi önerir.
+- İlk derleme internet bağlantısıyla birkaç dakika sürer (Node imajı ve bağımlılıklar iner).
+- Kabuk betikleri `.gitattributes` ile LF satır sonunda tutulur; depoyu Windows'ta `git clone` ile
+  almak da sorun çıkarmaz.
 
 Tarayıcıda: http://localhost:3000
 
@@ -44,7 +60,8 @@ Node.js 20.9+ gerekir (22 önerilir).
 
 ```bash
 npm ci
-cp .env.example .env   # JWT_SECRET doldur; WALLET_PENDING_WAIT_MS=60 ekle
+cp .env.example .env   # JWT_SECRET doldur (openssl rand -hex 32); WALLET_PENDING_WAIT_MS=60 ekle
+# Windows: copy .env.example .env
 npm run demo:reset
 npm run dev            # http://localhost:3000 (reset'ten sonra başlat)
 ```

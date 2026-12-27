@@ -1,5 +1,18 @@
 #!/bin/sh
 set -e
+
+# JWT_SECRET verilmediyse (ör. jüri .env oluşturmadan `docker compose up` dedi): ilk açılışta rastgele
+# üret, kalıcı diske yaz, sonraki açılışlarda aynısını kullan. Railway gibi ortamlarda kendi değişkenin geçerli.
+if [ "${#JWT_SECRET}" -lt 32 ]; then
+  mkdir -p /app/data
+  if [ ! -s /app/data/.jwt_secret ]; then
+    node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))" > /app/data/.jwt_secret
+    chmod 600 /app/data/.jwt_secret
+    echo "JWT_SECRET verilmedi: rastgele üretildi ve /app/data/.jwt_secret dosyasına kaydedildi."
+  fi
+  JWT_SECRET="$(cat /app/data/.jwt_secret)"
+  export JWT_SECRET
+fi
 # İlk açılışta (veritabanı yokken) DEMO_SEED=1 ise demo verisini yükle.
 # demo:reset production'da bilerek çalışmaz; burada yalnız boş veritabanına, tek seferlik çalışır.
 if [ "${DEMO_SEED:-0}" = "1" ] && [ ! -f /app/data/komsudan.db ]; then
