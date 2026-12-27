@@ -34,6 +34,7 @@ describe("çamaşır DB ayağa kalkışı", () => {
       "0013_order_delay_reason.sql",
       "0014_push_subscriptions.sql",
       "0015_order_handoff.sql",
+      "0016_auth_tokens_revoked.sql",
     ]);
 
     const providers = d.prepare("SELECT id FROM providers ORDER BY id").all() as { id: string }[];

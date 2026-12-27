@@ -6,7 +6,14 @@ export const REFRESH_TTL_SEC = 30 * 86400;
 export type AccessPayload = {
   sub: string;
   role: string;
+  /** İmza zamanı (sn). Çıkış sonrası iptal kontrolü için. */
+  iat: number;
 };
+
+/** Algoritma sabit: başlıktaki `alg` (none, RS256 …) dikkate alınmaz. */
+const JWT_ALG = "HS256";
+const JWT_ISSUER = "komsudan";
+const JWT_AUDIENCE = "komsudan-app";
 
 /** Eski .env.example değeri; herkese açık olduğu için üretimde kabul edilmez. */
 const EXAMPLE_SECRETS = new Set(["change-me-to-a-long-random-string-at-least-32-chars"]);
@@ -33,8 +40,10 @@ function secretKey() {
 
 export async function signAccess(userId: string, role: string) {
   return new SignJWT({ role })
-    .setProtectedHeader({ alg: "HS256" })
+    .setProtectedHeader({ alg: JWT_ALG, typ: "JWT" })
     .setSubject(userId)
+    .setIssuer(JWT_ISSUER)
+    .setAudience(JWT_AUDIENCE)
     .setIssuedAt()
     .setExpirationTime(`${ACCESS_TTL_SEC}s`)
     .sign(secretKey());
@@ -42,9 +51,16 @@ export async function signAccess(userId: string, role: string) {
 
 export async function verifyAccess(token: string): Promise<AccessPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, secretKey());
-    if (typeof payload.sub !== "string" || typeof payload.role !== "string") return null;
-    return { sub: payload.sub, role: payload.role };
+    const { payload } = await jwtVerify(token, secretKey(), {
+      algorithms: [JWT_ALG],
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
+      requiredClaims: ["sub", "iat", "exp"],
+    });
+    if (typeof payload.sub !== "string" || typeof payload.role !== "string" || typeof payload.iat !== "number") {
+      return null;
+    }
+    return { sub: payload.sub, role: payload.role, iat: payload.iat };
   } catch {
     return null;
   }

@@ -20,6 +20,8 @@ export type UserRow = {
   home_neighborhood: string | null;
   super_admin?: number;
   deleted_at?: string | null;
+  /** Bu andan önce imzalanmış access JWT'ler geçersiz (çıkış / numara değişikliği). */
+  tokens_revoked_at?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -43,7 +45,7 @@ export type RefreshRow = {
 };
 
 const USER_COLS =
-  "id, phone, name, full_name, role, identity_verified, passkey_id, avatar_url, preferred_category_ids, preferred_intent, onboarding_completed_at, home_lat, home_lng, home_neighborhood, super_admin, deleted_at, created_at, updated_at";
+  "id, phone, name, full_name, role, identity_verified, passkey_id, avatar_url, preferred_category_ids, preferred_intent, onboarding_completed_at, home_lat, home_lng, home_neighborhood, super_admin, deleted_at, tokens_revoked_at, created_at, updated_at";
 const USER_SELECT = USER_COLS;
 const USER_SELECT_U = USER_COLS.split(", ")
   .map((c) => `u.${c}`)
@@ -214,6 +216,11 @@ export function latestOtpCreatedAt(phone: string): string | null {
   return row?.at ?? null;
 }
 
+/** Eski OTP satırlarını siler (limitler en fazla 1 saate, cihaz onayı 10 dakikaya bakar). */
+export function purgeOtpsBefore(cutoffIso: string) {
+  db().prepare("DELETE FROM otp_codes WHERE created_at < ?").run(cutoffIso);
+}
+
 export function consumeOtp(id: string) {
   db().prepare("UPDATE otp_codes SET consumed_at = ? WHERE id = ?").run(new Date().toISOString(), id);
 }
@@ -254,10 +261,14 @@ export function revokeUserRefresh(userId: string) {
     .run(new Date().toISOString(), userId);
 }
 
+/**
+ * Oturum çerezi veritabanında yalnız SHA-256 özetiyle tutulur (refresh token gibi): DB sızsa da
+ * çerez değeri elde edilemez. Eski (düz metin) satırlar süreleri dolana kadar okunabilir kalır.
+ */
 export function insertSession(token: string, userId: string, expiresAt: string) {
   db()
     .prepare("INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
-    .run(token, userId, new Date().toISOString(), expiresAt);
+    .run(hashToken(token), userId, new Date().toISOString(), expiresAt);
 }
 
 export function getUserBySession(token: string): UserRow | undefined {
@@ -265,13 +276,18 @@ export function getUserBySession(token: string): UserRow | undefined {
     .prepare(
       `SELECT ${USER_SELECT_U}
        FROM sessions s JOIN users u ON u.id = s.user_id
-       WHERE s.token = ? AND s.expires_at > ?`,
+       WHERE s.token IN (?, ?) AND s.expires_at > ?`,
     )
-    .get(token, new Date().toISOString()) as UserRow | undefined;
+    .get(hashToken(token), token, new Date().toISOString()) as UserRow | undefined;
 }
 
 export function deleteSession(token: string) {
-  db().prepare("DELETE FROM sessions WHERE token = ?").run(token);
+  db().prepare("DELETE FROM sessions WHERE token IN (?, ?)").run(hashToken(token), token);
+}
+
+/** Bu kullanıcının şu ana kadar imzalanmış tüm access JWT'lerini geçersiz kılar. */
+export function revokeAccessTokens(userId: string) {
+  db().prepare("UPDATE users SET tokens_revoked_at = ? WHERE id = ?").run(new Date().toISOString(), userId);
 }
 
 export function deleteUserSessions(userId: string) {

@@ -1,3 +1,7 @@
+/**
+ * Tarayıcıda üretilen challenge: kayıt yalnız onboarding kapısıdır, sunucu imza doğrulamaz (bkz. api/auth/passkey).
+ * Gerçek WebAuthn için challenge sunucuda üretilip tek kullanımlık saklanmalı ve assertion imzası doğrulanmalı.
+ */
 function challenge() {
   const a = new Uint8Array(32);
   crypto.getRandomValues(a);

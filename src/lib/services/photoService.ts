@@ -9,6 +9,8 @@ import { setUserAvatar } from "@/lib/db/auth";
 import type { AuthUser } from "@/lib/auth/types";
 import { canSeeOrder, type OrderPartyRow } from "@/lib/orders/orderAuth";
 import { countOrderPhotos, insertOrderPhoto, listOrderPhotoRows } from "@/lib/db/orderPhotos";
+import { readBodyLimited } from "@/lib/http/body";
+import { stripImageMetadata } from "./imageMetadata";
 
 export const PHOTO_MAX = 4;
 export const PORTFOLIO_MAX = 16;
@@ -65,18 +67,37 @@ export function assertPhotoBuffer(buf: Buffer) {
 
 const MULTIPART_SLACK = 64 * 1024;
 
+function uploadLimit(files: number) {
+  return Math.ceil(PHOTO_BYTES * files * 1.1 + MULTIPART_SLACK);
+}
+
 /** Gövde belleğe alınmadan önce: Content-Length sınırı aşıyorsa 413. */
 export function assertUploadSize(req: Request, files = 1) {
   const len = Number(req.headers.get("content-length"));
-  if (Number.isFinite(len) && len > PHOTO_BYTES * files * 1.1 + MULTIPART_SLACK) {
+  if (Number.isFinite(len) && len > uploadLimit(files)) {
     throw new ApiError(413, "Fotoğraf 2,5 MB’ı geçemesin.", "PAYLOAD_TOO_LARGE");
   }
 }
 
-/** multipart olmayan veya bozuk gövdede TypeError yerine 400. */
-export async function readFormData(req: Request): Promise<FormData> {
+/** Gövdeyi sınırlı okur (Content-Length yoksa / yalansa bile kesilir). */
+async function readUploadBytes(req: Request, files: number): Promise<Uint8Array> {
   try {
-    return await req.formData();
+    return await readBodyLimited(req, uploadLimit(files));
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 413) {
+      throw new ApiError(413, "Fotoğraf 2,5 MB’ı geçemesin.", "PAYLOAD_TOO_LARGE");
+    }
+    throw e;
+  }
+}
+
+/** multipart olmayan veya bozuk gövdede TypeError yerine 400. Gövde boyutu `files` fotoğrafla sınırlı. */
+export async function readFormData(req: Request, files = 1): Promise<FormData> {
+  const bytes = await readUploadBytes(req, files);
+  try {
+    return await new Response(bytes as BodyInit, {
+      headers: { "content-type": req.headers.get("content-type") ?? "" },
+    }).formData();
   } catch {
     throw new ApiError(400, "Form verisi okunamadı.", "VALIDATION_ERROR");
   }
@@ -84,8 +105,10 @@ export async function readFormData(req: Request): Promise<FormData> {
 
 function writeFile(buf: Buffer) {
   const kind = assertPhotoBuffer(buf);
+  // EXIF/GPS, XMP, IPTC diske yazılmadan silinir (portföy fotoğrafı herkese açık; kapı fotoğrafı konum içerir).
+  const clean = stripImageMetadata(buf, kind.mime);
   const id = randomUUID().slice(0, 12);
-  fs.writeFileSync(path.join(/*turbopackIgnore: true*/ uploadsDir(), `${id}.${kind.ext}`), buf);
+  fs.writeFileSync(path.join(/*turbopackIgnore: true*/ uploadsDir(), `${id}.${kind.ext}`), clean);
   return { id, ...kind, now: new Date().toISOString() };
 }
 
@@ -104,7 +127,7 @@ export async function parsePhotoUpload(req: Request) {
     const kindRaw = String(form.get("kind") ?? "").trim();
     return { buf: Buffer.from(await f.arrayBuffer()), kind: kindRaw || undefined };
   }
-  const buf = Buffer.from(await req.arrayBuffer());
+  const buf = Buffer.from(await readUploadBytes(req, 1));
   if (!buf.length) throw new ApiError(400, "Fotoğraf seç.", "VALIDATION_ERROR");
   return { buf, kind: undefined as string | undefined };
 }

@@ -28,7 +28,9 @@ import {
   latestOtp,
   latestOtpCreatedAt,
   markIdentityVerified,
+  purgeOtpsBefore,
   anonymizeReviewsForUser,
+  revokeAccessTokens,
   revokeRefresh,
   revokeUserRefresh,
   setPasskey,
@@ -44,11 +46,14 @@ import { echoOtp, hashOtp, OTP_MAX_ATTEMPTS, OTP_PER_HOUR, OTP_PER_MINUTE, OTP_T
 import { ACCESS_TTL_SEC, REFRESH_TTL_SEC, signAccess } from "@/lib/auth/jwt";
 import { toAuthUser, type AuthUser } from "@/lib/auth/types";
 import { maskPhone, normalizePhone } from "@/lib/phone";
+import { safeEqual } from "@/lib/auth/safeEqual";
 import { logger } from "@/lib/logger";
 
 export { normalizePhone };
 
 const SESSION_DAYS = 30;
+/** OTP satırları 24 saat tutulur; saatlik limit ve cihaz onayı (10 dk) için yeterli. */
+const OTP_RETENTION_MS = 24 * 3_600_000;
 
 function assertName(raw: string) {
   const error = personNameError(raw);
@@ -64,6 +69,8 @@ export function requestOtp(rawPhone: string) {
     throw new ApiError(400, e instanceof Error ? e.message : "Geçersiz telefon.", "VALIDATION_ERROR");
   }
   const now = Date.now();
+  // Süresi çoktan geçmiş kod özetleri birikmesin (veri minimizasyonu, KVKK).
+  purgeOtpsBefore(new Date(now - OTP_RETENTION_MS).toISOString());
   if (countOtpSince(phone, new Date(now - 60_000).toISOString()) >= OTP_PER_MINUTE) {
     logger.warn({ phone: maskPhone(phone) }, "OTP dakika limiti.");
     throw new ApiError(429, "Aynı numaraya dakikada bir kod.", "OTP_RATE_LIMIT");
@@ -124,7 +131,7 @@ function checkOtp(phone: string, rawCode: string) {
   if (otp.attempts >= OTP_MAX_ATTEMPTS) {
     throw new ApiError(429, "Çok fazla deneme. Yeni kod iste.", "OTP_RATE_LIMIT");
   }
-  if (otp.code_hash !== hashOtp(phone, digits)) {
+  if (!safeEqual(otp.code_hash, hashOtp(phone, digits))) {
     bumpOtpAttempts(otp.id);
     throw new ApiError(400, "SMS kodu uyuşmadı.", "INVALID_OTP");
   }
@@ -179,6 +186,7 @@ export async function confirmPhoneChange(user: AuthUser, rawPhone: string, rawCo
   const row = db().transaction(() => {
     updateUserPhone(user.id, phone);
     revokeUserRefresh(user.id);
+    revokeAccessTokens(user.id);
     deleteUserSessions(user.id);
     deleteOtpsForPhone(user.phone);
     return getUserById(user.id)!;
@@ -208,12 +216,24 @@ export async function logoutUser(input: { sessionToken?: string; refreshToken?: 
   if (input.userId) {
     revokeUserRefresh(input.userId);
     deleteUserSessions(input.userId);
+    revokeAccessTokens(input.userId);
   }
 }
 
 export function loadUser(id: string): AuthUser | null {
   const row = getUserById(id);
   return row && !row.deleted_at ? toAuthUser(row) : null;
+}
+
+/**
+ * Access JWT'den kullanıcı. Silinmiş hesap veya çıkıştan önce imzalanmış token → null.
+ * Karşılaştırma saniye hassasiyetinde: çıkışla aynı saniyede yeniden girişin token'ı geçerli kalır.
+ */
+export function loadUserForAccess(payload: { sub: string; iat: number }): AuthUser | null {
+  const row = getUserById(payload.sub);
+  if (!row || row.deleted_at) return null;
+  if (row.tokens_revoked_at && payload.iat < Math.floor(Date.parse(row.tokens_revoked_at) / 1000)) return null;
+  return toAuthUser(row);
 }
 
 export function loadUserBySession(token: string): AuthUser | null {
@@ -298,15 +318,6 @@ export function enableSmsDeviceLock(user: AuthUser, rawCode: string): AuthUser {
   if (!user.identityVerified) throw new ApiError(403, "Önce kimliği doğrula.", "FORBIDDEN");
   consumeOtp(checkOtp(user.phone, rawCode));
   return toAuthUser(setPasskey(user.id, `sms-confirmed:${user.id}`));
-}
-
-export function assertPasskey(user: AuthUser, credentialId: string): AuthUser {
-  const row = getUserById(user.id);
-  if (!row?.passkey_id) throw new ApiError(400, "Bu hesapta cihaz kilidi yok.", "VALIDATION_ERROR");
-  if (row.passkey_id !== credentialId.trim()) {
-    throw new ApiError(400, "Yüz veya parmak izi bu hesaba ait değil.", "VALIDATION_ERROR");
-  }
-  return user;
 }
 
 /** Davetli pilot hizmet verenler (seed) uygulamadan silinmez; uygulamada kendi kaydolan veren silebilir. */

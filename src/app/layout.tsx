@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import { Fraunces, Source_Sans_3 } from "next/font/google";
 import "./globals.css";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
@@ -35,7 +36,10 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // src/proxy.ts her istekte nonce üretir (CSP). Next kendi script'lerine ekler; tema script'ine biz ekleriz.
+  // headers() okuması sayfaları dinamik yapar: statik HTML'de nonce olamaz.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html
       lang="tr"
@@ -43,7 +47,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
       <body className="min-h-full">
         <SoundBridge />

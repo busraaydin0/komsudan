@@ -8,6 +8,7 @@ import {
   upsertPushSubscription,
 } from "@/lib/db/pushSubscriptions";
 import { vapidPrivateKey, vapidPublicKey, vapidSubject } from "@/lib/push/vapid";
+import { isAllowedPushEndpoint } from "@/lib/validation/push.schema";
 
 export function pushPublicKey() {
   const key = vapidPublicKey();
@@ -19,6 +20,9 @@ export function savePushSubscription(
   user: AuthUser,
   input: { endpoint: string; keys: { p256dh: string; auth: string } },
 ) {
+  if (!isAllowedPushEndpoint(input.endpoint)) {
+    throw new ApiError(400, "Bildirim adresi desteklenen bir push servisine ait değil.", "VALIDATION_ERROR");
+  }
   upsertPushSubscription({
     userId: user.id,
     endpoint: input.endpoint,
@@ -44,6 +48,11 @@ export async function sendPushToUser(
     url: payload.url ?? "/",
   });
   for (const row of listPushSubscriptions(userId)) {
+    // Kural öncesi kaydedilmiş satırlar da sunucuyu keyfi adrese istek atmaya zorlayamasın (SSRF).
+    if (!isAllowedPushEndpoint(row.endpoint)) {
+      deletePushSubscription(row.endpoint);
+      continue;
+    }
     try {
       await sendNotification(
         { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },

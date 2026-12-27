@@ -23,8 +23,11 @@ export async function buildDoorRoute(user: AuthUser, orderId: string, from: LngL
     throw new ApiError(400, "Konum alınamadı.", "VALIDATION_ERROR");
   }
   const to = doorTargetForViewer(user, orderId);
+  // Varsayılan: herkese açık OSRM demo sunucusu (kişi bilgisi gitmez, yalnız iki koordinat).
+  // KVKK açısından üretimde kendi OSRM örneği önerilir: OSRM_BASE_URL=https://osrm.kurum.example
+  const base = (process.env.OSRM_BASE_URL?.trim() || "https://router.project-osrm.org").replace(/\/+$/, "");
   const url =
-    `https://router.project-osrm.org/route/v1/foot/` +
+    `${base}/route/v1/foot/` +
     `${from.lng},${from.lat};${to.lng},${to.lat}` +
     `?overview=full&geometries=geojson&steps=true`;
   try {
