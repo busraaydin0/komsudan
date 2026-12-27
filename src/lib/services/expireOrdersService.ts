@@ -1,4 +1,5 @@
 import { getAppointment } from "@/lib/db/appointments";
+import { safeEqual } from "@/lib/auth/safeEqual";
 import { bumpExpiredCount } from "@/lib/db/providerStats";
 import {
   getOrderRow,
@@ -216,6 +217,6 @@ export function expireStaleRequests(now = new Date()): number {
 export function validateInternalExpireKey(req: Request) {
   const expected = process.env.INTERNAL_CRON_SECRET?.trim();
   if (!expected) return false;
-  const header = req.headers.get("x-internal-key")?.trim();
-  return header === expected;
+  const header = req.headers.get("x-internal-key")?.trim() ?? "";
+  return safeEqual(header, expected);
 }

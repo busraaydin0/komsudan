@@ -3,6 +3,7 @@ import { ApiError } from "@/lib/errors";
 import { parseBody } from "@/lib/validation/parse";
 import { paymentWebhookSchema } from "@/lib/validation/payment.schema";
 import { receiveWebhook } from "@/lib/services/paymentService";
+import { safeEqual } from "@/lib/auth/safeEqual";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ export async function POST(req: Request) {
       throw new ApiError(501, "iyzico henüz bağlı değil.", "IYZICO_NOT_CONFIGURED");
     }
     const given = req.headers.get("x-callback-secret") ?? "";
-    if (given !== secret) {
+    if (!safeEqual(given, secret)) {
       throw new ApiError(401, "Webhook imzası uyuşmadı.", "UNAUTHORIZED");
     }
     const body = await parseBody(req, paymentWebhookSchema);

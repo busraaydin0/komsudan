@@ -15,6 +15,9 @@ export async function GET(req: Request, ctx: Ctx) {
     return new Response(new Uint8Array(photo.buf), {
       headers: {
         "Content-Type": photo.mime,
+        // Tarayıcı içeriği "tahmin edip" HTML/JS olarak yorumlamasın; tür yükleme sırasında magic byte ile doğrulandı.
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": "inline",
         // Sipariş fotoğrafı (kapı, daire no) paylaşılan önbelleğe girmesin.
         "Cache-Control": photo.isPrivate ? "private, no-store" : "public, max-age=86400, immutable",
       },

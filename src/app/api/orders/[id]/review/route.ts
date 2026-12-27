@@ -30,7 +30,7 @@ export async function POST(req: Request, ctx: Ctx) {
     const user = await requireAuth(req);
     const { id } = await ctx.params;
     assertUploadSize(req, MAX_REVIEW_PHOTOS);
-    const form = await readFormData(req);
+    const form = await readFormData(req, MAX_REVIEW_PHOTOS);
     const rating = Number(form.get("rating"));
     const body = String(form.get("body") ?? "");
     // Fotoğraflar yorumdan ÖNCE doğrulanır: geçersiz foto yüzünden yarım kayıt (400 sonra 409) olmasın.

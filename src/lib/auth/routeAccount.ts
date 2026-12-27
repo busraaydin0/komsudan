@@ -49,11 +49,6 @@ export async function enableSmsDeviceLock(code: string): Promise<Account> {
   return toAccount(authService.enableSmsDeviceLock(user, code));
 }
 
-export async function assertPasskey(credentialId: string): Promise<Account> {
-  const user = await requireAuth();
-  return toAccount(authService.assertPasskey(user, credentialId));
-}
-
 export async function logout() {
   const sessionToken = await readCookie(SESSION_COOKIE);
   const refreshToken = await readCookie(REFRESH_COOKIE);

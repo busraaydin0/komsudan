@@ -17,8 +17,7 @@ export async function POST(req: Request) {
     await setAuthCookies(tokens);
     return ok({
       user: publicUser(tokens.user),
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
+      // Token'lar yalnız HttpOnly çerezde: JSON gövdesine yazılırsa sayfadaki bir XSS onları okuyabilirdi.
       accessExpiresIn: tokens.accessExpiresIn,
     });
   } catch (e) {

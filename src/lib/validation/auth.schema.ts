@@ -34,7 +34,6 @@ export const accountPatchSchema = z.object({
 
 export const passkeyBodySchema = z.object({
   credentialId: z.string().min(1).max(512).optional(),
-  assert: z.boolean().optional(),
 });
 
 /** Cihaz kilidi yedeği: SMS kodu iste ({}) veya kodu doğrula ({ code }). */

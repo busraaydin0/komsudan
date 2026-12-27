@@ -523,12 +523,12 @@ export async function patchAccount(body: { name: string; identity?: boolean }) {
   );
 }
 
-export async function postPasskey(credentialId: string, assert = false) {
+export async function postPasskey(credentialId: string) {
   return readJson<{ account: Account }>(
     await fetch("/api/auth/passkey", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ credentialId, assert }),
+      body: JSON.stringify({ credentialId }),
     }),
   );
 }
