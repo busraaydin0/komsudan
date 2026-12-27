@@ -304,13 +304,17 @@ export function ProviderOrderCard({
         {isProvider && st === "pending" && (
           <p className="text-xs">Kapı adresi kabul edince görünür.</p>
         )}
-        {isProvider && st === "accepted" && order.handoff === "customer_drops" && (
-          <p className="text-xs">Müşteri çamaşırı senin kapına getirecek.</p>
+        {isProvider && (st === "pending" || st === "accepted") && (
+          <p className="text-xs font-medium text-[var(--teal)]">
+            {order.handoff === "customer_drops"
+              ? "Müşteri çamaşırı senin kapına getirecek."
+              : "Çamaşırı müşterinin kapısından sen alacaksın."}
+          </p>
         )}
         {isProvider &&
           order.customerLat != null &&
           order.customerLng != null &&
-          (st === "ready" || (st === "accepted" && order.handoff !== "customer_drops")) && (
+          (st === "ready" || (st === "accepted" && order.handoff !== "customer_drops" && !order.pickupConfirmedAt)) && (
           <button
             type="button"
             onClick={() => setRouteOpen(true)}

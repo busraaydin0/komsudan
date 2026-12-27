@@ -5,6 +5,8 @@ import {
   orderLimitCopy,
   closedOrderExplanation,
   expressBlockReason,
+  handoffTrackLine,
+  helloBlurb,
   priceBreakdown,
   priceBreakdownText,
   quoteForProvider,
@@ -119,5 +121,38 @@ describe("kapanan sipariş açıklaması", () => {
     expect(closedOrderExplanation("rejected", "provider_declined")).toMatch(/reddetti/);
     expect(suggestsOtherProvider("rejected", "expired")).toBe(true);
     expect(suggestsOtherProvider("cancelled", "customer_cancelled")).toBe(false);
+  });
+
+  it("müşteri getirmediyse suç hizmet verene yazılmaz", () => {
+    const copy = closedOrderExplanation("cancelled", "customer_no_show");
+    expect(copy).toMatch(/götürülmedi/);
+    expect(copy).not.toMatch(/Hizmet veren .*gelmedi/);
+    expect(suggestsOtherProvider("cancelled", "customer_no_show")).toBe(false);
+    expect(closedOrderExplanation("cancelled", "pickup_timeout")).toMatch(/alım kodu girilmedi/);
+  });
+});
+
+describe("el değiştirme satırı (alımda kim götürür)", () => {
+  it("müşteri bırakacaksa 'hizmet veren kapına gelir' denmez; yol tarifi ve zil ipucu var", () => {
+    const line = handoffTrackLine("customer_drops", "accepted")!;
+    expect(line).toMatch(/kapısına sen götürürsün/);
+    expect(line).not.toMatch(/Hizmet veren kapına gelir/);
+    expect(handoffTrackLine("provider_picks", "pending")).toMatch(/Hizmet veren kapına gelir/);
+  });
+
+  it("alımdan sonra yalnız dönüş anlatılır; hazır/bitmiş/iptalde satır yok", () => {
+    for (const h of ["customer_drops", "provider_picks"]) {
+      expect(handoffTrackLine(h, "washing")).toMatch(/Temiz çamaşırı hizmet veren kapına getirir/);
+      expect(handoffTrackLine(h, "washing")).not.toMatch(/götürürsün|Hizmet veren kapına gelir/);
+      expect(handoffTrackLine(h, "ready")).toBeNull();
+      expect(handoffTrackLine(h, "completed")).toBeNull();
+      expect(handoffTrackLine(h, "cancelled")).toBeNull();
+    }
+  });
+
+  it("karşılama metni iki yöntemi de söyler, 'bırak' demez", () => {
+    expect(helloBlurb()).toMatch(/kapından alır/);
+    expect(helloBlurb()).toMatch(/kapısına götürürsün/);
+    expect(helloBlurb()).not.toMatch(/bırak/);
   });
 });

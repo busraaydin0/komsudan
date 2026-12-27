@@ -830,7 +830,7 @@ export function CustomerApp({
                 <p className="mt-2 text-sm text-[var(--muted)]">
                   {orders.some((o) => o.providerId === viewerId)
                     ? "Gelen onaylar Hizmet sekmesinde. Kabul veya red oradan."
-                    : "Henüz sipariş yok. Haritadan bir hizmet veren seç; kapına gelip çamaşırını yüz yüze alır."}
+                    : "Henüz sipariş yok. Haritadan bir hizmet veren seç; çamaşır kapıda yüz yüze el değiştirir."}
                 </p>
                 <button
                   type="button"

@@ -14,6 +14,7 @@ import {
 } from "@/lib/api";
 import {
   closedOrderExplanation,
+  handoffTrackLine,
   shortDayTr,
   suggestsOtherProvider,
   windowLineTr,
@@ -65,6 +66,7 @@ export function CustomerOrderTrack({
   const [routeOpen, setRouteOpen] = useState(false);
   const isCustomer = Boolean(viewerId) && viewerId === order.customerId;
   const closed = order.status === "cancelled" || order.status === "rejected";
+  const handoffLine = handoffTrackLine(order.handoff, order.status);
   const shownSize = order.confirmedSize ?? order.size;
   const approvedAmount = order.payment?.amount ?? order.total;
   const deliveryFirm = Boolean(order.promisedDeliveryDate) && order.status !== "pending";
@@ -167,14 +169,12 @@ export function CustomerOrderTrack({
           Kapı adresi: <span className="text-[var(--muted)]">{order.doorAddress}</span>
         </p>
       ) : null}
-      {!closed ? (
-        <p className="mt-1 text-xs text-[var(--muted)]">
-          {order.handoff === "customer_drops"
-            ? "Çamaşırı sen hizmet verenin kapısına götürürsün. Temiz çamaşırı hizmet veren kapına getirir. Yüz yüze ve kodla el değiştirir."
-            : "Hizmet veren kapına gelir; çamaşır yüz yüze ve kodla el değiştirir, kapıya veya komşuya bırakılmaz."}
-        </p>
-      ) : null}
-      {isCustomer && order.status === "accepted" && order.handoff === "customer_drops" && order.providerLat != null && (
+      {handoffLine ? <p className="mt-1 text-xs text-[var(--muted)]">{handoffLine}</p> : null}
+      {isCustomer &&
+        order.status === "accepted" &&
+        order.handoff === "customer_drops" &&
+        !order.pickupConfirmedAt &&
+        order.providerLat != null && (
         <button
           type="button"
           onClick={() => setRouteOpen(true)}
@@ -425,7 +425,7 @@ export function CustomerOrderTrack({
         })}
       </ol>
       )}
-      {closed ? null : <p className="mt-2 text-xs text-[var(--muted)]">{customerStatusHint(order.status)}</p>}
+      {closed ? null : <p className="mt-2 text-xs text-[var(--muted)]">{customerStatusHint(order.status, Boolean(order.review))}</p>}
       {order.status === "pending" ? (
         <p className="mt-1 text-xs text-[var(--muted)]">
           Hizmet veren kabul etmeden ücretsiz iptal edebilirsin; ayrılan tutar bakiyene döner.

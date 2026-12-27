@@ -19,7 +19,7 @@ import { buildProviderCalendar } from "@/lib/services/calendarService";
 import { voidPayment } from "@/lib/services/paymentService";
 import {
   notifyOrderExpired,
-  notifyProviderNoShow,
+  notifyPickupNoShow,
   notifyRespondReminder,
 } from "@/lib/services/notificationService";
 import { approveOverrideCompletion } from "@/lib/services/overrideCompletion";
@@ -123,9 +123,17 @@ function pickupWindowEndMs(orderId: string): number | null {
   return pickupInstantIso(pickup.date, pickup.window_end).getTime();
 }
 
-/** Veren kabul etti ama alım penceresi + 2 sa içinde çamaşırı almadı: ücretsiz iptal, rezerv serbest. */
+/**
+ * Alım penceresi + 2 sa geçti, çamaşır el değiştirmedi: ücretsiz iptal, rezerv serbest.
+ * Kimin gelmediği alım yöntemine bağlı: müşteri bırakacaksa müşteri, yoksa hizmet veren.
+ */
+export function noShowReason(row: { pickup_confirmed_at: string | null; handoff?: string | null }) {
+  if (row.pickup_confirmed_at) return "pickup_timeout" as const;
+  return row.handoff === "customer_drops" ? ("customer_no_show" as const) : ("provider_no_show" as const);
+}
+
 function cancelNoShow(row: NonNullable<ReturnType<typeof getOrderRow>>, now: string) {
-  const reason = row.pickup_confirmed_at ? "pickup_timeout" : "provider_no_show";
+  const reason = noShowReason(row);
   runOrderTx(() => {
     updateOrderCancelReason(row.id, reason, now);
     updateOrderStatus({ id: row.id, status: "cancelled", updatedAt: now, paymentStatus: "voided" });
@@ -145,7 +153,7 @@ function cancelNoShow(row: NonNullable<ReturnType<typeof getOrderRow>>, now: str
     );
     voidPayment(row.id, now);
   });
-  notifyProviderNoShow(row);
+  notifyPickupNoShow(row, reason);
 }
 
 function maybeCancelNoShow(row: NonNullable<ReturnType<typeof getOrderRow>>, nowMs: number, now: string) {

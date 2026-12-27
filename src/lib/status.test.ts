@@ -6,6 +6,7 @@ import {
   canTransition,
   customerStatusHint,
   nextOperationalStatus,
+  pendingCustomerHint,
   STATUS_META,
   statusLabel,
   statusMeta,
@@ -86,6 +87,27 @@ describe("müşteri durum metni", () => {
     expect(statusMeta("pending").label).toBe("Onay bekliyor");
     expect(statusMeta("accepted").trackLabel).toBe("Kabul edildi · alım bekleniyor");
     expect(statusMeta("accepted").trackLabel).not.toMatch(/teslim alındı/i);
+  });
+
+  it("yorum yapılmışsa tekrar yorum istenmez", () => {
+    expect(customerStatusHint("completed")).toMatch(/yorum/);
+    expect(customerStatusHint("completed", true)).toBe("Teslim bitti. Yorumun için teşekkürler.");
+  });
+});
+
+describe("sipariş verildi bildirimi", () => {
+  const now = Date.parse("2026-12-27T10:00:00Z");
+  it("veren çalışıyorsa süre dakika olarak", () => {
+    const soon = new Date(now + 45 * 60_000).toISOString();
+    expect(pendingCustomerHint(false, soon, now)).toContain("45 dakika içinde");
+    expect(pendingCustomerHint(true, null, now)).toContain("15 dakika içinde");
+  });
+  it("çalışma saati dışındaysa '45 dakika' yerine son yanıt anı yazılır", () => {
+    const tomorrow = "2026-12-28T05:45:00Z"; // 08:45 İstanbul
+    const text = pendingCustomerHint(false, tomorrow, now);
+    expect(text).not.toContain("45 dakika");
+    expect(text).toContain("08:45");
+    expect(text).toContain("çalışma saatinde değil");
   });
 });
 

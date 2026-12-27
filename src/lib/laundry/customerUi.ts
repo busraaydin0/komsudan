@@ -26,7 +26,24 @@ export const ZERO_QUOTE = {
 
 export function helloBlurb(): string {
   // O6: "bırak" yasak davranışı (kapıya bırakma) çağrıştırıyordu; teslim hep yüz yüze.
-  return "Eve kimse girmez. Hizmet veren kapına gelir, çamaşırı yüz yüze alır ve yine kapında teslim eder.";
+  return "Eve kimse girmez. Çamaşırı hizmet veren kapından alır ya da sen onun kapısına götürürsün; temizi yine kapında, yüz yüze teslim edilir.";
+}
+
+/**
+ * Takip ekranında el değiştirme satırı: alım yöntemine ve aşamaya göre.
+ * Alımdan önce kimin kime gideceğini, alımdan sonra yalnız dönüşü söyler; hazır/kapalı siparişte yok
+ * (teslim kodu kartı zaten anlatır).
+ */
+export function handoffTrackLine(handoff: string | null | undefined, status: string): string | null {
+  if (status === "pending" || status === "accepted") {
+    return handoff === "customer_drops"
+      ? "Alım penceresinde çamaşırı hizmet verenin kapısına sen götürürsün; bina ve zil için Mesajlar’dan yaz. Temiz çamaşırı hizmet veren kapına getirir. Yüz yüze ve kodla el değiştirir."
+      : "Hizmet veren kapına gelir; çamaşır yüz yüze ve kodla el değiştirir, kapıya veya komşuya bırakılmaz.";
+  }
+  if (status === "dropped_off" || status === "washing" || status === "ironing") {
+    return "Temiz çamaşırı hizmet veren kapına getirir; yüz yüze ve teslim koduyla verilir.";
+  }
+  return null;
 }
 
 export function notePlaceholder(): string {
@@ -279,13 +296,15 @@ export function closedOrderExplanation(status: string, cancelReason: string | nu
     case "expired":
       return "Hizmet veren süresinde yanıt vermedi. Tutar bakiyene döndü.";
     case "pickup_timeout":
-      return "Alım saatine kadar yanıt gelmedi; talep düştü. Tutar bakiyene döndü.";
+      return "Kapı kontrolünden sonra alım kodu girilmedi; sipariş ücretsiz iptal edildi. Tutar bakiyene döndü.";
     case "provider_declined":
       return "Hizmet veren bu siparişi reddetti. Tutar bakiyene döndü.";
     case "provider_rejected":
       return "Hizmet veren kabul ettiği siparişi iptal etti. Tutar bakiyene döndü.";
     case "provider_no_show":
       return "Hizmet veren alım saatinde gelmedi; sipariş iptal edildi. Tutar bakiyene döndü.";
+    case "customer_no_show":
+      return "Çamaşır alım penceresinde hizmet verene götürülmedi; sipariş ücretsiz iptal edildi. Tutar bakiyene döndü.";
     case "size_rejected":
       return "Kapıda yeni boyu reddettin; sipariş ücretsiz iptal edildi.";
     case "delay_free_cancel":

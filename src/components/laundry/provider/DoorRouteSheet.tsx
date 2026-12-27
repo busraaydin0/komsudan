@@ -23,6 +23,8 @@ export function DoorRouteSheet({
   const root = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MaplibreMap | null>(null);
   const markerRef = useRef<MaplibreMarker | null>(null);
+  // Varış noktası (kapı): rota çizgisinin sonu işaretlensin, nereye gidildiği görünsün.
+  const destRef = useRef<MaplibreMarker | null>(null);
   const followRef = useRef(true);
   const lastRouteAt = useRef<LngLat | null>(null);
   const routeRef = useRef<DoorRoute | null>(null);
@@ -106,9 +108,12 @@ export function DoorRouteSheet({
         el.className = "katla-me";
         el.innerHTML = "<span></span>";
         markerRef.current = new ml.Marker({ element: el }).setLngLat([32.80286, 39.90313]).addTo(map);
+        destRef.current = new ml.Marker({ color: "#c45a24" });
         map.resize();
         const ready = routeRef.current;
         if (ready) {
+          const end = ready.coordinates.at(-1);
+          if (end) destRef.current.setLngLat(end).addTo(map);
           const source = map.getSource("door-route") as { setData?: (data: unknown) => void } | undefined;
           source?.setData?.({
             type: "Feature",
@@ -127,6 +132,8 @@ export function DoorRouteSheet({
       cancelled = true;
       markerRef.current?.remove();
       markerRef.current = null;
+      destRef.current?.remove();
+      destRef.current = null;
       mapRef.current?.remove();
       mapRef.current = null;
     };
@@ -141,6 +148,8 @@ export function DoorRouteSheet({
       properties: {},
       geometry: { type: "LineString", coordinates: route.coordinates },
     });
+    const end = route.coordinates.at(-1);
+    if (end) destRef.current?.setLngLat(end).addTo(map);
   }, [route]);
 
   useEffect(() => {

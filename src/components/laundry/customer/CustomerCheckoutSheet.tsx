@@ -287,7 +287,7 @@ export function CustomerCheckoutSheet({
         Kapı adresi
       </label>
       <p className="text-xs text-[var(--muted)]">
-        Sokak, bina, daire. Hizmet veren yalnız siparişi kabul edince görür.
+        Sokak, bina, daire. Temiz çamaşır bu adrese getirilir; hizmet veren adresi yalnız kabul edince görür.
       </p>
       <textarea
         id="checkout-address"

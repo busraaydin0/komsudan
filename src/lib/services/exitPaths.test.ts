@@ -12,7 +12,8 @@ import { loadUser, requestOtp, verifyOtp } from "./authService";
 import { applyOrderAction, createOrder, getOrderFor } from "./orderService";
 import { confirmPickupAtDoor } from "./pickupConfirmService";
 import { delayOrder } from "./delayOrderService";
-import { expireStaleRequests } from "./expireOrdersService";
+import { expireStaleRequests, noShowReason } from "./expireOrdersService";
+import { listNotificationsForUser } from "@/lib/db/notifications";
 import { topupWallet } from "./walletService";
 import { openPickupWindowNow } from "@/lib/testing/pickupWindow";
 
@@ -47,7 +48,10 @@ function windows(express = false) {
   };
 }
 
-async function newOrder(phone: string, opts: { accept?: boolean; express?: boolean } = {}) {
+async function newOrder(
+  phone: string,
+  opts: { accept?: boolean; express?: boolean; handoff?: "provider_picks" | "customer_drops" } = {},
+) {
   const customer = await login(phone);
   topupWallet(customer.id, "kart", 3000);
   const order = createOrder(
@@ -59,6 +63,7 @@ async function newOrder(phone: string, opts: { accept?: boolean; express?: boole
       drop: "kapi",
       note: "",
       express: opts.express,
+      handoff: opts.handoff,
       ...windows(opts.express),
     },
     customer.id,
@@ -154,6 +159,28 @@ describe("çıkış yolları (Prompt 11, BR-019)", () => {
     expect(row.status).toBe("cancelled");
     expect(row.cancel_reason).toBe("provider_no_show");
     expect(remainingReservedForOrder(id)).toBe(0);
+  });
+
+  it("müşteri bırakacakken getirmezse iptal müşteri kaynaklı yazılır; 'veren gelmedi' denmez", async () => {
+    vi.useFakeTimers({ now: MONDAY_10 });
+    const { customer, id } = await newOrder("5550007106", { handoff: "customer_drops" });
+    const pickup = getAppointment(id, "pickup")!;
+    const end = new Date(`${pickup.date}T${pickup.window_end}:00+03:00`).getTime();
+    expireStaleRequests(new Date(end + 2 * 3_600_000 + 60_000));
+    const row = getOrderRow(id)!;
+    expect(row.status).toBe("cancelled");
+    expect(row.cancel_reason).toBe("customer_no_show");
+    expect(remainingReservedForOrder(id)).toBe(0);
+    const note = listNotificationsForUser(customer.id).find((n) => n.order_id === id && n.title === "Alım yapılmadı");
+    expect(note?.body).toContain("bırakılmadı");
+    expect(note?.body).not.toContain("hizmet veren alım penceresinde gelmedi");
+  });
+
+  it("noShowReason: kapı kontrolü yapıldıysa pickup_timeout, yoksa yönteme göre", () => {
+    expect(noShowReason({ pickup_confirmed_at: "x", handoff: "customer_drops" })).toBe("pickup_timeout");
+    expect(noShowReason({ pickup_confirmed_at: null, handoff: "customer_drops" })).toBe("customer_no_show");
+    expect(noShowReason({ pickup_confirmed_at: null, handoff: "provider_picks" })).toBe("provider_no_show");
+    expect(noShowReason({ pickup_confirmed_at: null })).toBe("provider_no_show");
   });
 });
 

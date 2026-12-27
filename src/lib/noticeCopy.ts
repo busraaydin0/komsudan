@@ -15,10 +15,20 @@ export type NoticeCtx = {
   /** Alım penceresi metni, ör. "Cmt 21 Ara 10:00–12:00". */
   pickupWindow?: string | null;
   pickupCode?: string | null;
+  /** Alımda çamaşırı kim götürür; metin buna göre "kapına gelir" / "sen götür" der. */
+  handoff?: string | null;
 };
 
 type Line = { title: string; body: string };
-type Fill = { qty: string; ref: string; code: string; rawCode: string; pickup: string; readyText: string };
+type Fill = {
+  qty: string;
+  ref: string;
+  code: string;
+  rawCode: string;
+  pickup: string;
+  readyText: string;
+  customerDrops: boolean;
+};
 type Template = { title: string; body: (c: Fill) => string };
 
 const LAUNDRY_PACKS = new Set(["camasir", "yikama", "katlama", "tam"]);
@@ -59,18 +69,28 @@ function fill(t: Template, ctx: NoticeCtx): Line {
       rawCode: ctx.pickupCode?.trim() || "",
       pickup: ctx.pickupWindow?.trim() || "",
       readyText: readyDescription(ctx.packageId),
+      customerDrops: ctx.handoff === "customer_drops",
     }),
   };
 }
 
 const CAMASIR: Record<NoticeKind, Template[]> = {
   created: [
-    { title: "Yeni çamaşır siparişi", body: (c) => `${c.ref} · ${c.qty}. Kabul veya red için Hizmet sekmesine bak.` },
+    {
+      title: "Yeni çamaşır siparişi",
+      body: (c) =>
+        `${c.ref} · ${c.qty}.${c.customerDrops ? " Müşteri çamaşırı senin kapına getirecek." : ""} Kabul veya red için Hizmet sekmesine bak.`,
+    },
   ],
   accepted: [
     {
       title: "Siparişin kabul edildi",
-      body: (c) => `${c.ref} kabul edildi.${c.pickup ? ` Alım: ${c.pickup}.` : ""} Çamaşır henüz alınmadı.`,
+      body: (c) =>
+        `${c.ref} kabul edildi.${c.pickup ? ` Alım: ${c.pickup}.` : ""} ${
+          c.customerDrops
+            ? "Çamaşırı bu pencerede hizmet verenin kapısına sen götür; yol tarifi sipariş ekranında."
+            : "Çamaşır henüz alınmadı."
+        }`,
     },
   ],
   ready: [
