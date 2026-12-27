@@ -48,7 +48,7 @@ export function CustomerProviderSheet({
           <h2 className="font-[family-name:var(--font-display)] text-2xl">{p.name}</h2>
           <p className="text-sm text-[var(--muted)]">
             {p.neighborhood} · {formatKm(km)} ·{" "}
-            {p.reviews > 0 ? `⭐ ${p.rating} · ${p.reviews} değerlendirme` : "Yeni komşu · henüz değerlendirme yok"} ·{" "}
+            {p.reviews > 0 ? `⭐ ${p.rating.toFixed(1)} · ${p.reviews} değerlendirme` : "Yeni komşu · henüz değerlendirme yok"} ·{" "}
             <span
               className={
                 tone === "full"
