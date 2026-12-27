@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Map as MaplibreMap, Marker as MaplibreMarker } from "maplibre-gl";
 import { acquireLocation, watchLocation } from "@/lib/permissions";
@@ -15,10 +15,17 @@ export function DoorRouteSheet({
   orderId,
   title,
   onClose,
+  doorWork,
+  doorWorkLabel = "Kapıdayım · fotoğraf ve kod",
+  error,
 }: {
   orderId: string;
   title: string;
   onClose: () => void;
+  /** Kapıda yapılacak iş (fotoğraf, boy, kod, teslim): tarifi kapatmadan alttan açılır. */
+  doorWork?: ReactNode;
+  doorWorkLabel?: string;
+  error?: string;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MaplibreMap | null>(null);
@@ -33,6 +40,7 @@ export function DoorRouteSheet({
   const [following, setFollowing] = useState(true);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(true);
+  const [atDoor, setAtDoor] = useState(false);
   useBackClose(true, onClose);
 
   followRef.current = following;
@@ -192,13 +200,46 @@ export function DoorRouteSheet({
           </button>
         </div>
       </div>
-      <button
-        type="button"
-        onClick={recenter}
-        className="absolute right-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-10 rounded-full bg-[var(--card)] px-4 py-2 text-sm font-medium shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]"
-      >
-        Ortala
-      </button>
+      {!atDoor && (
+        <button
+          type="button"
+          onClick={recenter}
+          className={`absolute right-3 z-10 rounded-full bg-[var(--card)] px-4 py-2 text-sm font-medium shadow-[var(--shadow-card)] ring-1 ring-[var(--line)] ${
+            doorWork ? "bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4rem)]" : "bottom-[max(1rem,env(safe-area-inset-bottom))]"
+          }`}
+        >
+          Ortala
+        </button>
+      )}
+      {doorWork && !atDoor && (
+        <div className="absolute inset-x-0 bottom-0 z-10 px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <button
+            type="button"
+            onClick={() => setAtDoor(true)}
+            className="k-press k-cta mx-auto block min-h-12 w-full max-w-lg rounded-full bg-[var(--clay)] px-5 text-sm font-medium text-white shadow-[var(--shadow-card)]"
+          >
+            {doorWorkLabel}
+          </button>
+        </div>
+      )}
+      {doorWork && atDoor && (
+        <div className="absolute inset-x-0 bottom-0 z-20 max-h-[75dvh] overflow-y-auto rounded-t-3xl bg-[var(--card)] px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]">
+          <div className="mx-auto max-w-lg">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-medium">{doorWorkLabel}</p>
+              <button
+                type="button"
+                onClick={() => setAtDoor(false)}
+                className="-mr-2 min-h-11 rounded-full px-3 text-sm text-[var(--muted)]"
+              >
+                Haritaya dön
+              </button>
+            </div>
+            {error && <p className="mt-1 text-sm text-[var(--clay)]">{error}</p>}
+            <div className="mt-2 flex flex-wrap gap-2">{doorWork}</div>
+          </div>
+        </div>
+      )}
     </div>,
     document.body,
   );

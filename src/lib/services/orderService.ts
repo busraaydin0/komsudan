@@ -88,7 +88,6 @@ import {
 } from "@/lib/db/orders";
 import { getProvider } from "@/lib/services/catalogService";
 import { addPhoto, photosForOrder } from "@/lib/services/photoService";
-import { assertPickupWindowStarted, pickupOpensAtIso } from "@/lib/services/pickupTimingService";
 import { reviewForOrder } from "@/lib/services/reviewService";
 import { assertProviderOrderable } from "@/lib/services/providerService";
 import { logger } from "@/lib/logger";
@@ -221,7 +220,6 @@ function toOrder(
     handoff: row.handoff === "customer_drops" ? "customer_drops" : "provider_picks",
     slot: row.slot,
     pickup,
-    pickupOpensAt: pickupOpensAtIso(pickup),
     delivery: (() => {
       const a = appts.find((x) => x.kind === "delivery");
       return a ? { date: a.date, windowStart: a.window_start, windowEnd: a.window_end } : null;
@@ -663,7 +661,6 @@ export function applyStatus(
   assertCanMove(row, from, next, user, pack);
   if (next === "dropped_off") {
     assertReadyForDroppedOff(row);
-    assertPickupWindowStarted(row);
   }
 
   const now = new Date().toISOString();
@@ -862,6 +859,5 @@ export function addOrderPhoto(user: AuthUser, id: string, buf: Buffer, kindRaw?:
     throw new ApiError(409, "Bu aşamada fotoğraf eklenmez.", "INVALID_TRANSITION");
   }
   const kind = parsePhotoKind(kindRaw);
-  if (kind === "dropoff" || kind === "pickup") assertPickupWindowStarted(row);
   return addPhoto(id, buf, kind);
 }

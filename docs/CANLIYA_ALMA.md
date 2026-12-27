@@ -17,11 +17,9 @@ JWT_SECRET=<en az 32 karakter rastgele; Mac'te: openssl rand -hex 32>
 PORT=3000
 DEMO_SEED=1
 OTP_ECHO=1
-PICKUP_EARLY_MINUTES=1440
 ```
 - `DEMO_SEED=1`: disk boşken ilk açılışta demo hesapları ve siparişleri yüklenir (sonraki açılışlarda dokunmaz).
 - `OTP_ECHO=1`: gerçek SMS sağlayıcısı yok; giriş kodu ekranda görünür. **Bu adresi herkese açık paylaşma.**
-- `PICKUP_EARLY_MINUTES=1440`: kapı kontrolü alım saatini beklemeden yapılabilir (demo için).
 - İsteğe bağlı bildirim (push): `npx web-push generate-vapid-keys` çıktısını `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` olarak ekle.
 
 ## 4. Adres al

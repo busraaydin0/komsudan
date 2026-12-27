@@ -13,8 +13,6 @@ services:
       OTP_ECHO: "1"
       # HTTP (localhost) üzerinde çerez Secure olmasın.
       COOKIE_SECURE: "0"
-      # Demo: yeni siparişin kapı kontrolü (fotoğraf + boy) alım penceresini beklemeden yapılabilsin.
-      PICKUP_EARLY_MINUTES: "1440"
       # Not: imaj production modunda çalışır; WALLET_PENDING_WAIT_MS burada yok sayılır
       # (bekleyen kazanç 24 saatte kullanılabilir olur). 60 sn'lik demo için: npm run dev.
     volumes:

@@ -30,7 +30,6 @@ import { quoteLaundry, type LaundryQuote } from "@/lib/pricing";
 import { isOrderStatus } from "@/lib/status";
 import type { PackageId } from "@/lib/types";
 import { photosForOrder } from "@/lib/services/photoService";
-import { assertPickupWindowStarted } from "@/lib/services/pickupTimingService";
 import { parseAllocations } from "@/lib/db/providerCapacity";
 import {
   releaseOrderCapacity,
@@ -149,7 +148,6 @@ export function confirmPickupAtDoor(
   if (!isOrderStatus(row.status) || row.status !== "accepted") {
     throw new ApiError(409, "Kapı doğrulaması yalnızca kabul sonrası.", "INVALID_TRANSITION");
   }
-  assertPickupWindowStarted(row);
   const photos = photosForOrder(orderId);
   if (!photos.some((p) => p.kind === "dropoff" || !p.kind)) {
     throw new ApiError(400, "Kapıda en az bir fotoğraf gerekli.", "VALIDATION_ERROR");

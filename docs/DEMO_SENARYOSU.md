@@ -11,11 +11,8 @@ para Elif'in cüzdanına geçer; sonra yönetim tarafı. Adımlar `npm run demo:
    ```
    JWT_SECRET=<openssl rand -hex 32 çıktısı>
    WALLET_PENDING_WAIT_MS=60      # saniye: kazanç 60 sn sonra kullanılabilir (60000 yazma)
-   PICKUP_EARLY_MINUTES=1440      # yeni siparişin kapı kontrolü alım saatini beklemesin
    ```
 
-   `PICKUP_EARLY_MINUTES` olmadan yeni siparişin kapı fotoğrafı ancak alım penceresinden 30 dk önce açılır
-   (ekranda "Kapı kontrolü … itibarıyla" yazar) ve demo 2. adımda durur.
 2. `npm run demo:reset`, **sonra** `npm run dev`. Sunucu açıkken reset yaptıysan sunucuyu kapatıp yeniden başlat
    (eski veritabanı dosyasını tutmaya devam eder).
 3. Üç tarayıcı penceresi aç, yan yana koy (biri normal, biri gizli pencere, biri başka Chrome profili). Her birinde
@@ -92,7 +89,6 @@ Sipariş takip ekranı açılır: **Onay bekliyor**, sipariş kodu `KL-XXXX`.
 
 | Sorun | Ne yap |
 |---|---|
-| 2. adımda "Kapı kontrolü … itibarıyla" yazıyor | `.env`'de `PICKUP_EARLY_MINUTES=1440` yok ya da sunucu yeniden başlatılmadı. Hemen yedek: listedeki hazır **Kabul edildi** kartında alım kodu **1234** ile **Alım kodu ile teslim al**; 3. adıma geç. |
 | Bildirim gelmiyor / ekran eski | Sekmeye yeniden dokun ya da sayfayı yenile (bildirim 6 sn, sipariş listesi 12 sn'de bir yenilenir). |
 | "Tekrar gönder (60 sn)" | Aynı numaraya dakikada bir kod. Bekle ya da önceden açık pencereyi kullan. |
 | Harita gelmiyor | İnternet yok; liste görünümüyle devam. |
@@ -108,7 +104,7 @@ saatlerinden gelir (pazar kapalı).
 | Ne | Ne zaman çalışır |
 |---|---|
 | Yeni normal sipariş | Her zaman; en yakın alım bir sonraki uygun pencere (bugün ≥ 2 sa sonra ya da ertesi çalışma günü). |
-| Yeni siparişin kapı kontrolü (`PICKUP_EARLY_MINUTES=1440`) | Seçilen alım 24 saat içindeyse. Cumartesi ~16:00 sonrası ve pazar 08:00 öncesi en yakın alım pazartesi sabahı olduğundan açılmaz → yedek plan (kod 1234). |
+| Yeni siparişin kapı kontrolü | Her zaman: kabul eder etmez kapı fotoğrafı ve boy adımı açık (yol tarifi ekranında "Kapıdayım" ile de açılır). |
 | Acil teslim (filtre ve acil sipariş) | Bugün başlangıcı ≥ 75 dk sonra olan pencere varsa: pzt–cmt ≈ 08:00–16:45. 18:00'de "Bugün acil alım için uygun pencere kalmadı" yazar. |
 | Seed acil sipariş (`demo-live-express`) | Yalnız acil pencere açıkken kurulur ve **15 dk** sonra cevapsız düşer: acili canlı göstereceksen kendin oluştur. |
 | Seed bekleyen sipariş | 6 saat açık kalır. |

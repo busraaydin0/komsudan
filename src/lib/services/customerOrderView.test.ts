@@ -97,28 +97,14 @@ describe("müşteri sipariş görünümü (K1–K3, Y10, O15)", () => {
     expect(getOrderFor(provider, order.id).doorAddress).toBeNull();
   });
 
-  it("kapı kontrolü ve alım kodu alım penceresinden önce reddedilir", async () => {
+  it("kapı kontrolü kabul edilir edilmez yapılabilir; kodsuz teslim teslim gününü bekler", async () => {
     vi.useFakeTimers({ now: new Date("2026-06-15T10:00:00+03:00") });
     const { provider, id } = await accepted("5550009103");
     const pickupStart = getOrderFor(provider, id).pickup!;
     expect(`${pickupStart.date}T${pickupStart.windowStart}`).not.toBe("2026-06-15T10:00");
 
-    let err: unknown;
-    try {
-      addOrderPhoto(provider, id, MINI_PNG, "dropoff");
-    } catch (e) {
-      err = e;
-    }
-    expect(codeOf(err)).toBe("PICKUP_TOO_EARLY");
-    expect((err as ApiError).message).not.toMatch(/PICKUP|BR-/);
-
-    addPhoto(id, MINI_PNG, "dropoff");
-    expect(() => confirmPickupAtDoor(provider, id, { confirmedSize: "kucuk", addons: [], colorGroups: 1 })).toThrow(
-      ApiError,
-    );
-    expect(getOrderRow(id)!.pickup_confirmed_at).toBeNull();
-
-    openPickupWindowNow(id);
+    // Alım saati gelmeden de kapı fotoğrafı ve boy kaydı yapılabilir (hizmet veren kapıya erken varabilir).
+    addOrderPhoto(provider, id, MINI_PNG, "dropoff");
     confirmPickupAtDoor(provider, id, { confirmedSize: "kucuk", addons: [], colorGroups: 1 });
     expect(getOrderRow(id)!.pickup_confirmed_at).not.toBeNull();
 

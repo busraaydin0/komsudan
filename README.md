@@ -93,7 +93,6 @@ Jüri / savunma için adım adım, tıklama ve konuşma metniyle **≈4 dakikal�
 ```bash
 # .env (JWT_SECRET'in yanına):
 #   WALLET_PENDING_WAIT_MS=60    # saniye: 60 = 60 sn. 60000 yazılırsa bekleme 16 saat olur.
-#   PICKUP_EARLY_MINUTES=1440    # yeni siparişin kapı kontrolü alım saatini beklemesin
 npm run demo:reset   # sunumdan hemen önce
 npm run dev          # reset'ten SONRA başlat; açıksa yeniden başlat
 ```

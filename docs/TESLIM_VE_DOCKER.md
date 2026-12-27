@@ -25,7 +25,6 @@ Tarayıcıda: http://localhost:3000
   - bekleyen kazanç her zaman **24 saatte** kullanılabilir olur (`WALLET_PENDING_WAIT_MS` yok sayılır);
     60 sn'lik canlı demo için Docker'sız `npm run dev` kullan (bölüm 2);
   - geliştirmeye özel "pilot onay" ve "hediye bakiyesi" düğmeleri görünmez (demo hesaplar zaten hazır).
-- `PICKUP_EARLY_MINUTES=1440` compose'ta açıktır: yeni siparişin kapı kontrolü alım saatini beklemez (yalnız demo).
 
 Demo hesapları:
 
@@ -45,7 +44,7 @@ Node.js 20.9+ gerekir (22 önerilir).
 
 ```bash
 npm ci
-cp .env.example .env   # JWT_SECRET doldur; WALLET_PENDING_WAIT_MS=60 ve PICKUP_EARLY_MINUTES=1440 ekle
+cp .env.example .env   # JWT_SECRET doldur; WALLET_PENDING_WAIT_MS=60 ekle
 npm run demo:reset
 npm run dev            # http://localhost:3000 (reset'ten sonra başlat)
 ```

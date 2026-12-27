@@ -168,7 +168,6 @@ export type Order = {
   customerName?: string | null;
   customerNeighborhood?: string | null;
   /** O15: kapı kontrolü bu andan önce yapılamaz (alım penceresi − erken varış payı). */
-  pickupOpensAt?: string | null;
   /** Kapı adresi: müşteriye her zaman; verene kabulden teslime kadar (Y10). */
   doorAddress?: string | null;
   /** Müşteri bırakacaksa, kabulden sonra yıkayanın kapı noktası. */
