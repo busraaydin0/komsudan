@@ -20,7 +20,11 @@ function when(iso: string) {
 /** Örnek bildirim düğmesi yalnız geliştirmede (jüri/production ekranında görünmez). */
 const SHOW_SAMPLE = process.env.NODE_ENV === "development";
 
-export function NoticeCenter({ onOpen }: { onOpen: (n: AppNotification) => void }) {
+/**
+ * `column`: geniş ekranda (dizüstü/projeksiyon) zil, ortadaki içerik sütununun sağına hizalanır.
+ * Harita tam genişlik olduğu için orada kenarda kalır (2D/3D düğmesinin yanında).
+ */
+export function NoticeCenter({ onOpen, column = false }: { onOpen: (n: AppNotification) => void; column?: boolean }) {
   const { notifications, unread, reload } = useNotifications();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -73,7 +77,9 @@ export function NoticeCenter({ onOpen }: { onOpen: (n: AppNotification) => void 
         type="button"
         onClick={() => setOpen(true)}
         aria-label={unread ? `${unread} okunmamış bildirim` : "Bildirimler"}
-        className="k-glass absolute top-[max(0.75rem,env(safe-area-inset-top))] right-3 z-[46] grid h-11 w-11 place-items-center rounded-full ring-1 ring-[var(--line)]"
+        className={`k-glass absolute top-[max(0.75rem,env(safe-area-inset-top))] z-[46] grid ${
+          column ? "right-[max(0.75rem,calc(50%-16rem+0.75rem))]" : "right-3"
+        } h-11 w-11 place-items-center rounded-full ring-1 ring-[var(--line)]`}
       >
         <BellIcon />
         {unread > 0 && (
@@ -134,7 +140,7 @@ export function NoticeCenter({ onOpen }: { onOpen: (n: AppNotification) => void 
             <ul className="max-h-[min(58vh,24rem)] space-y-2 overflow-y-auto px-5 pb-[1.25rem]">
               {notifications.length === 0 ? (
                 <li className="rounded-2xl bg-[var(--paper)] px-4 py-6 text-sm text-[var(--muted)]">
-                  Henüz bildirim yok. Müşteri hesabında açık sipariş yoksa seçtiğin alana göre hatırlatma düşer.
+                  Henüz bildirim yok. Sipariş durumu, mesajlar ve destek yanıtları burada görünür.
                 </li>
               ) : (
                 notifications.map((n) => (

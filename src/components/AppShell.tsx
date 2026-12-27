@@ -180,7 +180,7 @@ export function AppShell() {
   return (
     <div className="relative h-dvh overflow-hidden bg-[var(--paper)]">
       <OfflineBanner onOnline={() => void reload()} />
-      <NoticeCenter onOpen={openNotice} />
+      <NoticeCenter onOpen={openNotice} column={tab !== "harita"} />
       <AppNotice onOpen={openNotice} />
       {!staff && (
         <div

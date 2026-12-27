@@ -26,6 +26,10 @@ function kindLabel(kind: string) {
 
 const INFO_KINDS = new Set(["capture", "earn_pending"]);
 
+function shortDay(iso: string) {
+  return new Date(iso).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
 function whenTr(iso: string) {
   return new Date(iso).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
 }
@@ -219,7 +223,10 @@ export function WalletPanel() {
         <ul className="mt-1.5 space-y-1.5">
           {activity.slice(0, 6).map((row) => (
             <li key={row.id} className="flex justify-between gap-3 text-xs text-[var(--muted)]">
-              <span>{kindLabel(row.kind)}</span>
+              <span className="min-w-0">
+                {kindLabel(row.kind)}
+                <span className="ml-1.5 text-[11px] opacity-80">· {shortDay(row.createdAt)}</span>
+              </span>
               {INFO_KINDS.has(row.kind) ? (
                 <span className="tabular-nums opacity-70" title="Kullanılabilir bakiyeyi değiştirmez">
                   ({tl(Math.abs(row.amount))})

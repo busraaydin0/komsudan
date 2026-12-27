@@ -32,14 +32,20 @@ export default function TermsPage() {
         </ul>
       </InfoSection>
 
-      <InfoSection title="3. Kapıda teslim: eve girilmez">
+      <InfoSection title="3. Alım ve teslim: eve girilmez">
         <ul>
           <li>
-            Tek yöntem kapıdan alım, kapıya teslimdir. Hizmet veren eve girmez, müşteri de hizmet verenin
-            evine girmez; teslimler kapıda yüz yüze yapılır.
+            Alım için iki yöntem vardır ve sipariş verirken seçilir: hizmet veren alım penceresinde müşterinin
+            kapısına gelip çamaşırı alır <strong>ya da</strong> müşteri çamaşırı alım penceresinde hizmet verenin
+            kapısına götürür. Temiz çamaşırı her iki yöntemde de hizmet veren müşterinin kapısına getirir.
           </li>
           <li>
-            Alımda hizmet veren çamaşırı sayar, fotoğraflar ve boyu girer; müşteri alım özetini onaylar ve
+            Hizmet veren müşterinin, müşteri de hizmet verenin evine girmez; çamaşır her zaman kapıda, yüz yüze
+            el değiştirir. Müşteri götürmeyi seçtiyse hizmet verenin kapı konumu yalnız o siparişin alımı için
+            yol tarifinde gösterilir.
+          </li>
+          <li>
+            Alımda (hangi kapıda olursa olsun) hizmet veren çamaşırı sayar, fotoğraflar ve boyu girer; müşteri alım özetini onaylar ve
             telefonundaki <strong>alım kodunu</strong> söyler.
           </li>
           <li>
@@ -65,8 +71,9 @@ export default function TermsPage() {
           </li>
           <li>Kapasite ve kesin teslim tarihi kabulde belirlenir.</li>
           <li>
-            Hizmet veren kabul ettiği halde çamaşırı alım penceresi bitiminden 2 saat sonrasına kadar almazsa
-            sipariş ücretsiz iptal olur.
+            Kabul edilen siparişte çamaşır alım penceresi bitiminden 2 saat sonrasına kadar el değiştirmezse
+            sipariş ücretsiz iptal olur ve rezerv serbest kalır: kapıdan alımda hizmet veren gelmemiş, müşterinin
+            götüreceği siparişte müşteri götürmemiş sayılır.
           </li>
         </ul>
       </InfoSection>

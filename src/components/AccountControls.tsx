@@ -31,7 +31,7 @@ function errText(e: unknown, fallback: string) {
   return e instanceof Error ? e.message : fallback;
 }
 
-function Switch({ on, disabled, onChange, label }: { on: boolean; disabled?: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Switch({ on, disabled, onChange, label }: { on: boolean; disabled?: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button
       type="button"
@@ -45,7 +45,7 @@ function Switch({ on, disabled, onChange, label }: { on: boolean; disabled?: boo
       }`}
     >
       <span
-        className={`absolute top-0.5 h-5 w-5 rounded-full bg-[var(--card)] shadow transition-[left] ${on ? "left-[1.125rem]" : "left-0.5"}`}
+        className={`absolute top-0.5 h-5 w-5 rounded-full bg-[#fbf7f0] shadow transition-[left] ${on ? "left-[1.125rem]" : "left-0.5"}`}
       />
     </button>
   );
@@ -327,7 +327,7 @@ export function DataExportCard() {
     setMsg("");
     try {
       await downloadMyData();
-      setMsg("Dosya indirildi.");
+      setMsg("Verilerin JSON dosyası olarak indirildi.");
     } catch (e) {
       setMsg(errText(e, "Veriler indirilemedi."));
     } finally {

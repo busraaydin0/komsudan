@@ -17,6 +17,7 @@ import {
 import { istanbulYearMonth } from "@/lib/capacity/istanbul";
 import { monthLabel } from "@/lib/laundry/orderMonthGroup";
 import { tl } from "@/lib/pricing";
+import { recentMonths } from "@/lib/timeLabels";
 import { ProviderReportsPanel } from "@/components/ProviderReportsPanel";
 import { SupportInbox } from "@/components/SupportInbox";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -143,22 +144,28 @@ export function AdminDesk({ superAdmin = false }: { superAdmin?: boolean }) {
             <span className="h-1.5 w-1.5 rounded-full bg-[var(--teal)]" />
             Yönetim
           </p>
-          <p className="text-xs text-[var(--muted)]">Yönetim paneli · Çukurambar pilotu</p>
+          <p className="text-xs text-[var(--muted)]">
+            {superAdmin ? "Süper admin" : "Hizmet admini"} · Çukurambar pilotu
+          </p>
         </div>
       </header>
 
       <main className="mx-auto max-w-lg px-5 pb-[calc(var(--tabbar)+1.5rem)]">
         <label className="k-rise mt-6 block text-xs text-[var(--muted)]">
           Ay
-          <input
-            type="month"
+          <select
             value={month}
-            max={istanbulYearMonth()}
             onChange={(e) => {
               if (e.target.value) setMonth(e.target.value);
             }}
-            className="mt-1 w-full rounded-2xl bg-[var(--card)] px-4 py-3 text-sm ring-1 ring-[var(--line)]"
-          />
+            className="mt-1 w-full rounded-2xl bg-[var(--card)] px-4 py-3 text-sm text-[var(--ink)] ring-1 ring-[var(--line)]"
+          >
+            {recentMonths(istanbulYearMonth()).map((m) => (
+              <option key={m} value={m}>
+                {monthLabel(m)}
+              </option>
+            ))}
+          </select>
         </label>
 
         {err ? <p className="mt-3 text-sm text-[var(--clay)]">{err}</p> : null}
@@ -168,13 +175,18 @@ export function AdminDesk({ superAdmin = false }: { superAdmin?: boolean }) {
           <div className="k-skel mt-3 h-28 rounded-3xl" />
         ) : (
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <KpiCard label="Tekrar sipariş" value={pct(kpi.repeatOrderRate)} />
-            <KpiCard label="Müşteri iptali" value={pct(kpi.customerCancelRate)} />
-            <KpiCard label="Veren reddi" value={pct(kpi.providerRejectRate)} />
-            <KpiCard label="Cevapsız talep" value={pct(kpi.unansweredRate)} />
-            <KpiCard label="Ort. teslim sapması (+ geç / − erken)" value={signedHours(kpi.avgDeliveryDeltaHours)} />
-            <KpiCard label="Toplam sipariş" value={String(kpi.totalOrders)} />
-            <KpiCard label="Komisyon" value={tl(kpi.totalCommission)} />
+            <KpiCard label="Toplam sipariş" value={kpi.totalOrders.toLocaleString("tr-TR")} hint="Bu ay verilen" />
+            <KpiCard label="Komisyon" value={tl(kpi.totalCommission)} hint="Tahsil edilen ödemelerden" />
+            <KpiCard label="Tekrar sipariş" value={pct(kpi.repeatOrderRate)} hint="2+ sipariş veren müşteri" />
+            <KpiCard label="Müşteri iptali" value={pct(kpi.customerCancelRate)} hint="Siparişlere oranı" />
+            <KpiCard label="Hizmet veren reddi" value={pct(kpi.providerRejectRate)} hint="Siparişlere oranı" />
+            <KpiCard label="Cevapsız talep" value={pct(kpi.unansweredRate)} hint="Süresi dolan talepler" />
+            <KpiCard
+              label="Ort. teslim sapması"
+              value={signedHours(kpi.avgDeliveryDeltaHours)}
+              hint="Söz verilen saate göre · + geç / − erken"
+              wide
+            />
           </div>
         )}
 
@@ -210,17 +222,22 @@ export function AdminDesk({ superAdmin = false }: { superAdmin?: boolean }) {
                       ) : null}
                     </span>
                     <span className="flex shrink-0 flex-col items-end gap-1">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                          p.suspended
+                            ? "bg-[var(--load-full)]/15 text-[var(--load-full)]"
+                            : p.paused
+                              ? "bg-[var(--sand)] text-[var(--muted)] ring-1 ring-[var(--line)]"
+                              : "bg-[var(--teal)]/12 text-[var(--teal)]"
+                        }`}
+                      >
+                        {p.suspended ? "Askıda" : p.paused ? "Duraklatıldı" : "Açık"}
+                      </span>
                       {p.attention ? (
-                        <span className="rounded-full bg-[var(--clay)]/15 px-2 py-0.5 text-[10px] font-medium text-[var(--clay)]">
-                          dikkat
+                        <span className="text-[11px] text-[var(--clay)]">
+                          Dikkat{p.attentionReasons.length ? `: ${p.attentionReasons.join(" · ")}` : ""}
                         </span>
                       ) : null}
-                      {p.attention && p.attentionReasons.length ? (
-                        <span className="text-[10px] text-[var(--clay)]">{p.attentionReasons.join(" · ")}</span>
-                      ) : null}
-                      <span className="text-[10px] text-[var(--muted)]">
-                        {p.suspended ? "askıda" : p.paused ? "duraklatılmış" : "açık"}
-                      </span>
                     </span>
                   </button>
                   {on && shownProfile && chosen ? (
@@ -286,13 +303,17 @@ function ProviderProfileCard({
         <Stat label="Sipariş" value={profile.orderCount} />
         <Stat label="Tamamlanan" value={profile.completed} />
         <Stat label="Müşteri iptali" value={profile.customerCancelled} />
-        <Stat label="Veren reddi" value={profile.providerRejected} />
+        <Stat label="Hizmet veren reddi" value={profile.providerRejected} />
         <Stat label="Cevapsız talep" value={profile.unanswered} />
         <Stat label="Geç teslim" value={profile.delayed} />
         <Stat label="Geç acil teslim" value={profile.delayedExpress} />
         <Stat
           label="Bu ayın puanı"
-          value={profile.averageRating ? profile.averageRating.toLocaleString("tr-TR") : "—"}
+          value={
+            profile.averageRating
+              ? `${profile.averageRating.toLocaleString("tr-TR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} / 5`
+              : "Puan yok"
+          }
         />
         <Stat label="İtiraz" value={profile.disputeCount} />
         <Stat label="Ciro" value={tl(profile.revenue)} />
@@ -313,7 +334,9 @@ function ProviderProfileCard({
         type="button"
         disabled={busy}
         onClick={onToggle}
-        className="k-press mt-3 w-full rounded-2xl bg-[var(--ink)] py-3 text-sm text-[var(--paper)] disabled:opacity-50"
+        className={`k-press mt-3 w-full rounded-2xl py-3 text-sm font-medium text-white disabled:opacity-50 ${
+          chosen.suspended ? "bg-[var(--teal)]" : "bg-[var(--load-full)]"
+        }`}
       >
         {chosen.suspended ? "Askıyı kaldır" : "Askıya al"}
       </button>
@@ -539,11 +562,12 @@ function DecisionQueue({ onChanged, superAdmin }: { onChanged: () => Promise<voi
   );
 }
 
-function KpiCard({ label, value }: { label: string; value: string }) {
+function KpiCard({ label, value, hint, wide }: { label: string; value: string; hint?: string; wide?: boolean }) {
   return (
-    <div className="rounded-2xl bg-[var(--card)] p-3 ring-1 ring-[var(--line)]">
-      <p className="text-xs text-[var(--muted)]">{label}</p>
+    <div className={`rounded-2xl bg-[var(--card)] p-3 ring-1 ring-[var(--line)] ${wide ? "col-span-2" : ""}`}>
+      <p className="text-xs font-medium text-[var(--ink)]">{label}</p>
       <p className="font-[family-name:var(--font-display)] text-xl tabular-nums">{value}</p>
+      {hint ? <p className="text-[11px] leading-snug text-[var(--muted)]">{hint}</p> : null}
     </div>
   );
 }

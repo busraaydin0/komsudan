@@ -39,6 +39,7 @@ import {
   DataExportCard,
   NotificationPrefsCard,
   PhoneChangeCard,
+  Switch,
   ThemeCard,
 } from "@/components/AccountControls";
 import { WithdrawForm } from "@/components/WithdrawForm";
@@ -110,7 +111,9 @@ function PermRow({
         <span className={`text-sm ${open ? "text-[var(--teal)]" : "text-[var(--muted)]"}`}>
           {permLabel(state)}
         </span>
-        {state !== "granted" && state !== "unsupported" && (
+        {state === "denied" ? (
+          <span className="text-[11px] text-[var(--muted)]">Tarayıcı / telefon ayarından aç</span>
+        ) : state !== "granted" && state !== "unsupported" && (
           <button
             type="button"
             disabled={busy}
@@ -172,6 +175,8 @@ export function AccountScreen({
   }, []);
 
   const staff = account.role === "admin" || account.role === "service_admin";
+  /** İş kareleri yalnız hizmet veren kartında görünür; müşteriye ve yönetime gösterilmez. */
+  const showWorkPhotos = account.role === "provider";
   const nameError = name.trim() && normalizePersonName(name) !== account.name ? personNameError(name) : null;
   const nameChanged = normalizePersonName(name) !== account.name;
 
@@ -190,11 +195,11 @@ export function AccountScreen({
   }, [account.name, account.avatarUrl]);
 
   useEffect(() => {
-    if (staff) return;
+    if (!showWorkPhotos) return;
     void fetchMyPhotos()
       .then(setPhotos)
       .catch(() => setPhotos([]));
-  }, [staff]);
+  }, [showWorkPhotos]);
 
   useEffect(() => {
     void refreshPerms();
@@ -391,12 +396,14 @@ export function AccountScreen({
 
         <Group
           title="Bildirimler"
-          hint="Gelen kutusu ve hangi bildirimlerin geleceği"
+          hint={staff ? "Gelen kutusu" : "Gelen kutusu ve hangi bildirimlerin geleceği"}
           badge={unread > 0 ? (unread > 9 ? "9+" : unread) : null}
         >
           <div className="flex items-start justify-between gap-3">
             <p className="text-xs text-[var(--muted)]">
-              Sipariş durumu, destek yanıtları ve hatırlatmalar. İzin açıksa telefon bildirimi de gelir.
+              {staff
+                ? "Yönetim bildirimleri. İzin açıksa telefon bildirimi de gelir."
+                : "Sipariş durumu, destek yanıtları ve hatırlatmalar. İzin açıksa telefon bildirimi de gelir."}
             </p>
             {unread > 0 && (
               <button
@@ -454,10 +461,13 @@ export function AccountScreen({
               })}
             </ul>
           )}
-          <NotificationPrefsCard />
+          {staff ? null : <NotificationPrefsCard />}
         </Group>
 
-        <Group title="Profil" hint={staff ? "Ad soyad" : "Ad soyad, iş kareleri, keşif tercihleri"}>
+        <Group
+          title="Profil"
+          hint={staff ? "Ad soyad" : showWorkPhotos ? "Ad soyad, iş kareleri, keşif tercihleri" : "Ad soyad, keşif tercihleri"}
+        >
           <div>
             <label htmlFor="account-name" className="block text-xs text-[var(--muted)]">
               Ad soyad
@@ -486,7 +496,9 @@ export function AccountScreen({
               {nameError ??
                 (account.role === "provider"
                   ? "Müşteriler kartında kısaltılmış hâlini görür (ör. Ayşe K.)."
-                  : "Teslim kodunda ve yazışmalarda bu ad görünür.")}
+                  : staff
+                    ? "Yönetim hesabının görünen adı."
+                    : "Teslim kodunda ve yazışmalarda bu ad görünür.")}
             </p>
             {DEV ? (
               <label className="mt-3 flex items-center gap-2 text-sm">
@@ -507,7 +519,7 @@ export function AccountScreen({
             )}
           </div>
 
-          {staff ? null : (
+          {!showWorkPhotos ? null : (
             <div className="rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--line)]">
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -516,7 +528,9 @@ export function AccountScreen({
                     Hizmet veren kartında yorumların yanında görünür. Silmek için ×.
                   </p>
                 </div>
-                <PhotoAdd label="İş karesi" busy={photoBusy} onPick={(file) => void addPhoto(file)} />
+                <div className="shrink-0 whitespace-nowrap">
+                  <PhotoAdd label="+ Fotoğraf" busy={photoBusy} onPick={(file) => void addPhoto(file)} />
+                </div>
               </div>
               {photos.length ? (
                 <PhotoStrip photos={photos} onRemove={(id) => void removePhoto(id)} removingId={removingId} />
@@ -541,52 +555,52 @@ export function AccountScreen({
           ) : null}
         </Group>
 
-        <Group title="Uygulama" hint="Görünüm (açık/koyu) ve izinler">
+        <Group title="Uygulama" hint="Görünüm (açık/koyu), sesler ve izinler">
           <ThemeCard />
-          <div className="flex items-start justify-between gap-3 rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--line)]">
+          <div className="flex items-center justify-between gap-3 rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--line)]">
             <div>
               <p className="text-sm font-medium">Sesler</p>
-              <p className="mt-1 text-xs text-[var(--muted)]">Tıklama ve bildirim</p>
+              <p className="mt-1 text-xs text-[var(--muted)]">Tıklama ve bildirim sesi</p>
             </div>
-            <button
-              type="button"
-              aria-pressed={soundOn}
-              onClick={() => {
-                const on = !soundOn;
+            <Switch
+              on={soundOn}
+              label="Sesler"
+              onChange={(on) => {
                 setSoundsEnabled(on);
                 setSoundOn(on);
                 if (on) playNotice();
               }}
-              className={`text-sm ${soundOn ? "text-[var(--teal)]" : "text-[var(--muted)]"}`}
-            >
-              {soundOn ? "Açık" : "Kapalı"}
-            </button>
+            />
           </div>
           <div className="rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--line)]">
             <p className="text-sm font-medium">İzinler</p>
             <p className="mt-1 text-xs text-[var(--muted)]">Kapalıysa tarayıcı veya telefon ayarından yeniden açılır.</p>
             <ul className="mt-3 divide-y divide-[var(--line)]">
-              <PermRow
-                title="Konum"
-                hint="Haritada yakındaki komşular"
-                state={geo}
-                busy={permBusy === "geo"}
-                onAsk={() => void ask("geo")}
-              />
+              {staff ? null : (
+                <PermRow
+                  title="Konum"
+                  hint="Haritada yakındaki komşular"
+                  state={geo}
+                  busy={permBusy === "geo"}
+                  onAsk={() => void ask("geo")}
+                />
+              )}
               <PermRow
                 title="Bildirim"
-                hint="Sipariş ve hatırlatma"
+                hint={staff ? "Destek ve yönetim bildirimleri" : "Sipariş ve hatırlatma"}
                 state={push}
                 busy={permBusy === "push"}
                 onAsk={() => void ask("push")}
               />
-              <PermRow
-                title="Kamera"
-                hint="İş fotoğrafı"
-                state={cam}
-                busy={permBusy === "cam"}
-                onAsk={() => void ask("cam")}
-              />
+              {staff ? null : (
+                <PermRow
+                  title="Kamera"
+                  hint="Alım/teslim ve profil fotoğrafı"
+                  state={cam}
+                  busy={permBusy === "cam"}
+                  onAsk={() => void ask("cam")}
+                />
+              )}
             </ul>
           </div>
         </Group>
@@ -600,14 +614,13 @@ export function AccountScreen({
           <DataExportCard />
         </Group>
 
+        {staff ? null : (
         <Group title="Hesabı kapat" hint="Hesabını kalıcı olarak sil" tone="danger">
           <p className="text-sm text-[var(--muted)]">
             Telefonun, oturumun ve profilin silinir. Geçmiş siparişler karşı tarafta kalır; adın kalkar.
             {account.role === "provider" ? " Hizmet veren kartın haritadan kalkar." : ""} Bu geri alınmaz.
           </p>
-          {staff ? (
-            <p className="text-sm text-[var(--muted)]">Yönetim hesabı buradan silinmez.</p>
-          ) : confirmDelete ? (
+          {confirmDelete ? (
             <div className="space-y-3">
               {deleteBalance === null ? (
                 <div className="k-skel h-10 rounded-2xl" />
@@ -684,6 +697,7 @@ export function AccountScreen({
           )}
           {deleteErr && <p className="text-xs text-[var(--clay)]">{deleteErr}</p>}
         </Group>
+        )}
 
         <HelpLinksCard />
 

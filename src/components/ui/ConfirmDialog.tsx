@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useBackClose } from "@/lib/useBackClose";
 
 export type ConfirmOptions = {
@@ -63,7 +64,9 @@ function ConfirmDialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, tone]);
 
-  return (
+  // body'ye taşınır: sekme kapsayıcıları (z-10) kendi yığın bağlamını kurduğu için alt sekme çubuğu
+  // (z-50) aksi hâlde diyaloğun düğmelerini örtüyordu.
+  return createPortal(
     <div className="fixed inset-0 z-[90] flex items-end justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:items-center">
       <button
         type="button"
@@ -102,6 +105,7 @@ function ConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

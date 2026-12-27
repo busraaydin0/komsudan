@@ -94,7 +94,10 @@ function SupportFormInner({ onSent }: { onSent: () => void }) {
           placeholder="Ne oldu, nasıl yardımcı olalım?"
           className={field}
         />
-        <span className="mt-1 block text-right tabular-nums">{len}/1000</span>
+        <span className="mt-1 flex justify-between gap-2 tabular-nums">
+          <span>{len < 10 ? `En az 10 karakter (${10 - len} kaldı)` : ""}</span>
+          <span>{len}/1000</span>
+        </span>
       </label>
       <button
         type="submit"
