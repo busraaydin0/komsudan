@@ -21,6 +21,7 @@ docker compose up --build   # http://localhost:3000, demo verisi ilk açılışt
 
 Ayrıntı, telefonda uygulama gibi kullanım (PWA) ve teslim notları: [docs/TESLIM_VE_DOCKER.md](docs/TESLIM_VE_DOCKER.md).
 Telefonda sürekli açık canlı demo (Railway): [docs/CANLIYA_ALMA.md](docs/CANLIYA_ALMA.md).
+Güvenlik, ağ ve mimari (jüri soruları dahil): [docs/GUVENLIK_VE_MIMARI.md](docs/GUVENLIK_VE_MIMARI.md).
 
 ## Kurulum
 
