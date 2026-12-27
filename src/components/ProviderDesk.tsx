@@ -21,6 +21,8 @@ export function ProviderDesk({
   const { account } = useSession();
   const { me, state: meState, reload: reloadMe } = useMyProvider();
   const [refreshKey, setRefreshKey] = useState(0);
+  /** null: henüz bilinmiyor. false: kapasite kaydı yok → veren haritada görünmez. */
+  const [capConfigured, setCapConfigured] = useState<boolean | null>(null);
   const { orders, ready, reload, err: ordersErr } = useOrders();
   const actorId = account?.id;
   const deskOrders = useMemo(
@@ -114,6 +116,21 @@ export function ProviderDesk({
             devam eder.
           </p>
         )}
+        {!noCard && capConfigured === false && !me?.suspended ? (
+          <div className="k-rise mt-6 rounded-2xl bg-[var(--clay)] px-4 py-3 text-sm text-white">
+            <p className="font-medium">Son adım: kapasiteni kaydet</p>
+            <p className="mt-0.5 text-white/90">
+              Günde kaç makine yıkayacağını ve çalışma günlerini kaydedince müşteriler seni haritada görür.
+            </p>
+            <button
+              type="button"
+              onClick={() => document.getElementById("kapasite")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              className="k-press mt-2 min-h-11 rounded-full bg-white px-4 text-sm font-medium text-[var(--clay)]"
+            >
+              Kapasiteye git
+            </button>
+          </div>
+        ) : null}
         {noCard && (
           <p className="k-rise mt-6 rounded-2xl bg-[var(--sand)] px-4 py-3 text-sm">
             Hizmet kartın görünmüyor. Keşifte “Hizmet vermek istiyorum”u işaretleyip çamaşır paketini kaydet; kart ve
@@ -151,7 +168,11 @@ export function ProviderDesk({
           </ul>
         ) : deskOrders.length === 0 ? (
           <p className="k-rise mt-3 text-sm text-[var(--muted)]">
-            Henüz gelen sipariş yok. Kapasiten ve profilin kayıtlıysa müşteriler seni haritada görür.
+            {capConfigured === false
+              ? "Henüz gelen sipariş yok. Kapasiteni kaydedince müşteriler seni haritada görür."
+              : capConfigured && !noCard && !me?.suspended
+                ? "Henüz gelen sipariş yok. Müşteriler seni haritada görüyor; talep gelince burada ve bildirimde görürsün."
+                : "Henüz gelen sipariş yok."}
           </p>
         ) : (
           <div className="mt-3 space-y-5">
@@ -215,8 +236,10 @@ export function ProviderDesk({
           </div>
         )}
 
-        <h2 className="k-rise mt-8 font-[family-name:var(--font-display)] text-xl">Kapasite</h2>
-        <ProviderCapacityPanel onSaved={() => void reloadAll()} />
+        <h2 id="kapasite" className="k-rise mt-8 scroll-mt-4 font-[family-name:var(--font-display)] text-xl">
+          Kapasite
+        </h2>
+        <ProviderCapacityPanel onSaved={() => void reloadAll()} onConfigured={setCapConfigured} />
         <LaundryProfile me={me?.card ?? undefined} onChanged={() => void reloadAll()} />
         <h2 className="k-rise mt-8 font-[family-name:var(--font-display)] text-xl">Bakiye ve kazanç</h2>
         <ProviderPayoutPanel refreshKey={refreshKey} />

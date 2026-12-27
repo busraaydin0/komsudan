@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { readJson, unwrapEnvelope } from "@/lib/http/client";
 import { halfUnitsToMachines } from "@/lib/laundryModel";
 import { checkCapacityForm } from "@/lib/capacity/capacityForm";
@@ -85,7 +85,14 @@ function hoursByDay(list: PickupHour[]): Record<number, { startTime: string; end
   return out;
 }
 
-export function ProviderCapacityPanel({ onSaved }: { onSaved?: () => void }) {
+export function ProviderCapacityPanel({
+  onSaved,
+  onConfigured,
+}: {
+  onSaved?: () => void;
+  /** Kapasite kayıtlı mı (masanın üstündeki "son adım" uyarısı için). */
+  onConfigured?: (configured: boolean) => void;
+}) {
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [configured, setConfigured] = useState(true);
   const [dailyText, setDailyText] = useState("3");
@@ -102,14 +109,24 @@ export function ProviderCapacityPanel({ onSaved }: { onSaved?: () => void }) {
   const [hoursBusy, setHoursBusy] = useState(false);
   const [hoursMsg, setHoursMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const apply = useCallback((c: CapacityDto) => {
-    setConfigured(c.configured);
-    setDailyText(machinesText(c.halfUnitsPerDay));
-    setExpress(c.express);
-    setQuotaText(c.expressQuota > 0 ? machinesText(c.expressQuota) : c.express ? "" : "0,5");
-    setWorkingDays(c.workingDays);
-    setMaxUnitsPerOrder(c.maxUnitsPerOrder);
-  }, []);
+  // Geri çağrı her çizimde yeni olabilir; yükleme etkisini yeniden tetiklemesin diye ref'te tutulur.
+  const onConfiguredRef = useRef(onConfigured);
+  useEffect(() => {
+    onConfiguredRef.current = onConfigured;
+  }, [onConfigured]);
+
+  const apply = useCallback(
+    (c: CapacityDto) => {
+      setConfigured(c.configured);
+      onConfiguredRef.current?.(c.configured);
+      setDailyText(machinesText(c.halfUnitsPerDay));
+      setExpress(c.express);
+      setQuotaText(c.expressQuota > 0 ? machinesText(c.expressQuota) : c.express ? "" : "0,5");
+      setWorkingDays(c.workingDays);
+      setMaxUnitsPerOrder(c.maxUnitsPerOrder);
+    },
+    [],
+  );
 
   const load = useCallback(async () => {
     setLoadState("loading");
@@ -160,7 +177,11 @@ export function ProviderCapacityPanel({ onSaved }: { onSaved?: () => void }) {
       apply(saved);
       setHours(hoursByDay(await fetchPickupHours().catch(() => [])));
       setTouched(false);
-      setOk("Kapasite kaydedildi. Müşteriler takvimde doluluğunu görür.");
+      setOk(
+        configured
+          ? "Kapasite kaydedildi. Müşteriler takvimde doluluğunu görür."
+          : "Kapasite kaydedildi. Artık haritada görünüyorsun; müşteriler takvimde doluluğunu görür.",
+      );
       onSaved?.();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Kaydedilemedi, tekrar dene.");
@@ -208,7 +229,8 @@ export function ProviderCapacityPanel({ onSaved }: { onSaved?: () => void }) {
         </div>
       ) : !configured ? (
         <p className="mt-2 rounded-2xl bg-[var(--clay)] px-3 py-2 text-sm text-white">
-          Kapasiteni kaydetmeden haritada görünmezsin. Aşağıdaki değerleri kontrol edip Kaydet’e bas.
+          Kapasiteni kaydetmeden haritada görünmezsin. Aşağıdaki önerilen değerleri kontrol edip “Kapasiteyi kaydet”e
+          bas.
         </p>
       ) : null}
       <p className="mt-2 text-xs leading-snug text-[var(--muted)]">
