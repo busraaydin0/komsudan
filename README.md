@@ -23,7 +23,7 @@ Ayrıntı, telefonda uygulama gibi kullanım (PWA) ve teslim notları: [docs/TES
 
 ## Kurulum
 
-Node 20+. `better-sqlite3` native derler: macOS’ta Xcode CLT; Linux’ta `python3`, `make`, `g++` (Debian: `build-essential`).
+Node 20.9+ (22 önerilir). `better-sqlite3` native derler: macOS’ta Xcode CLT; Linux’ta `python3`, `make`, `g++` (Debian: `build-essential`).
 
 ```bash
 git clone https://github.com/busraaydin0/komsudan.git
@@ -85,43 +85,37 @@ Git’te yok: `data/*.db`, `data/uploads/`, `.env`.
 
 ## Demo
 
-Jüri / savunma için 8–10 dakikalık tur. **Production’da `demo:reset` yok.**
-
-Demo **08:00–17:00** arasında yapılmalı (acil = bugün alım). `demo:reset`’i sunumdan hemen önce çalıştır; seed’deki bekleyen sipariş 45 dk, acil sipariş 2 sa sonra cevapsız düşer.
+Jüri / savunma için adım adım, tıklama ve konuşma metniyle **≈4 dakikalık senaryo ve yedek planlar:
+[docs/DEMO_SENARYOSU.md](docs/DEMO_SENARYOSU.md)**. **Production’da `demo:reset` yok.**
 
 ```bash
-# .env: WALLET_PENDING_WAIT_MS=60
-# Değer saniyedir: 60 = 60 sn. 60000 yazılırsa bekleme 16 saat olur.
-npm run demo:reset
-npm run dev
+# .env (JWT_SECRET'in yanına):
+#   WALLET_PENDING_WAIT_MS=60    # saniye: 60 = 60 sn. 60000 yazılırsa bekleme 16 saat olur.
+#   PICKUP_EARLY_MINUTES=1440    # yeni siparişin kapı kontrolü alım saatini beklemesin
+npm run demo:reset   # sunumdan hemen önce
+npm run dev          # reset'ten SONRA başlat; açıksa yeniden başlat
 ```
 
 `demo:reset` mevcut `data/komsudan.db` dosyasını `data/backups/` altına kopyalar, sonra siler ve seed + örnek siparişleri kurar. DB’de demo dışı kullanıcı varsa (kendi numaranla giriş yaptıysan veya `admin:create` çalıştırdıysan) durur; bilerek silmek için `npm run demo:reset -- --yes-wipe`.
 
-Geliştirmede OTP yanıtında ve giriş ekranında `demoCode` görünür (5 dk).
+Demo en iyi **pazartesi–cumartesi 08:00–17:00** (acil = bugün alım; Elif pazar çalışmaz). Seed’deki bekleyen sipariş 6 saat, seed acil sipariş 15 dakika sonra cevapsız düşer. Saat/gün etkisinin tamamı senaryo dosyasında.
+
+Geliştirmede giriş kodu ekranda görünür (SMS simülasyonu, 5 dk geçerli; aynı numaraya dakikada bir kod).
 
 | Rol | Telefon | Ne görülür |
 |-----|---------|------------|
-| Müşteri | `5321100090` | Harita, sipariş, cüzdan (~2500 ₺), örnek işler |
-| Hizmet veren (Elif) | `5321100001` | Hizmet masası, gelen işler |
-| Hizmet Admini | `5321100099` | **Yönetim** + Hesap, KPI, askı, destek talepleri (yanıt/kapat) |
-| Süper Admin | `5321100098` | **Yönetim** + kodsuz teslim ve itiraz kararları (yalnız süper admin) |
+| Müşteri (Deniz Kaya) | `5321100090` | Harita/liste, sipariş, cüzdan (~2500 ₺), her durumda örnek sipariş |
+| Hizmet veren (Elif) | `5321100001` | **Hizmet** sekmesi: gelen işler, kapasite, fiyat, para çekme |
+| Hizmet Admini | `5321100099` | **Yönetim** + Hesap: KPI, veren listesi, aylık profil, askı, destek talepleri |
+| Süper Admin | `5321100098` | **Yönetim** + kodsuz teslim talepleri (karar notuyla onay/red) ve itirazları kapatma |
 
-Kimlik + cihaz kilidi demo hesaplarda işaretli. İzin penceresinde “şimdilik geç”. Keşif yeniden sorulursa “hizmet almak” + Çukurambar.
+Kimlik + cihaz kilidi demo hesaplarda işaretli. İzin penceresinde “Şimdi değil”. Elif girişten sonra harita açılır; işler alttaki **Hizmet** sekmesinde.
+
+Seed siparişleri (Elif ↔ müşteri): onay bekleyen, kabul edilmiş (alım kodu `1234`), yıkanan, hazır (teslim kodu `5678`, teslim günü bugün → kodsuz teslim denenebilir), yorum bekleyen iki tamamlanmış (biri geciken acil, zam iadesiyle), cevapsız düşmüş; acil pencere açıksa bir acil talep. Yönetimde Can Demir’in açık itirazı (KL-DM2E) ve Burcu Aksoy’un destek talebi hazır.
 
 **K-011:** kendine sipariş kapalı (`user_id === provider_id` → `SELF_ORDER`). Keşif listesinde kendi kartın müşteri olarak çıkmaz. Tek cihazla aynı hesabı hem veren hem müşteri diye denemek için `.env` içine `ALLOW_SELF_ORDER=1` (yalnız `NODE_ENV !== production`; production’da bayrak yok sayılır).
 
 **K-012/K-013:** sipariş işlemi kimliğe bağlı. Müşteri kabul/ilerletme/kod giremez; Elif masasında yalnız kendi işleri. Yanlış rol 403. `super_admin` sipariş mutasyonu yapabilir; `service_admin` (`5321100099`) yalnız yönetim, sipariş/ödeme yok. Admin hesabı sipariş oluşturamaz.
-
-### 8–10 dk senaryo
-
-1. Müşteri `5321100090` — OTP’yi ekrandan yaz. Harita: Çukurambar iğneleri.
-2. **Acil teslim** aç; kota 0 olan verenler (Merve, Gülşen, Burak) listeden düşer, Elif (1 makine/gün) kalır. Karta bas → sipariş sheet (paket, boy, pencere, tutar).
-3. **Sipariş** sekmesi; **Hesap** → cüzdan. Demo’da geciken acil satırı **Acil iade** (+zam kısmı) görünür.
-4. Çıkış. Elif `5321100001` — **Hizmet**: kapasite kartında **Acil kontenjan (makine/gün)** (0…günlük makine). Bekleyen siparişi **Kabul et**. Yıkanan siparişte (`demo-live-washing`) **Hazır**’a bas. Hazır siparişte (`demo-live-ready`) önce **Teslim fotoğrafı** yükle, sonra müşteri kodu `5678` ile teslim et. Kabul edilen sipariş yıkamaya geçmeden önce müşteri kapı özetini onaylar ve alım kodunu verir.
-5. Çıkış. Hizmet Admini `5321100099` — **Yönetim**: KPI, veren listesi, Elif “dikkat”, aylık profilde **Geciken acil**. Askıya al → müşteri haritasından düşer, Yönetim listesinde “askıda” etiketiyle kalır; açınca döner. Harita/sipariş sekmesi yok.
-6. Kodsuz teslim: Elif hazır siparişte teslim fotoğrafı + gerekçeyle “Kodsuz teslim bildir”e basar; müşteri 24 saat içinde itiraz edebilir. Çıkış → Süper Admin `5321100098` — **Yönetim › Kodsuz teslim talepleri / İtirazlar**: karar notu yazıp onayla veya reddet.
-7. İsteğe bağlı: yeni sipariş → teslim → bekleyen kazanç `WALLET_PENDING_WAIT_MS` saniye sonra bakiye (`60` = 60 sn). Sayfa kendini yenilemez; teslimden sonra yenile.
 
 ## Test komutları
 
