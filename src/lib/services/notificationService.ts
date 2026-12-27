@@ -86,6 +86,7 @@ export function notifyNewOrder(row: {
     productName: null,
     orderId: row.id,
     publicCode: order?.public_code,
+    handoff: order?.handoff,
   });
   pushTo(row.provider_id, {
     orderId: row.id,
@@ -98,7 +99,7 @@ export function notifyNewOrder(row: {
       orderId: row.id,
       type: "order_created",
       title: "Onay bekliyor",
-      body: pendingCustomerHint(Boolean(order?.express)),
+      body: pendingCustomerHint(Boolean(order?.express), order?.respond_by),
     });
   }
 }
@@ -120,6 +121,7 @@ export function notifyStatusChange(input: {
     orderId: row.id,
     publicCode: row.public_code,
     pickupWindow: next === "accepted" ? pickupWindowText(row.id) : null,
+    handoff: row.handoff,
   };
 
   if (next === "accepted" || (next === "dropped_off" && from === "pending")) {
@@ -238,18 +240,41 @@ export function notifyOrderExpired(row: OrderRow, alternativeProviderIds: string
   });
 }
 
-export function notifyProviderNoShow(row: OrderRow) {
+const NO_SHOW_COPY: Record<
+  "provider_no_show" | "customer_no_show" | "pickup_timeout",
+  { customer: (ref: string) => string; provider: (ref: string) => string }
+> = {
+  provider_no_show: {
+    customer: (ref) =>
+      `${ref}: hizmet veren alım penceresinde gelmedi; sipariş ücretsiz iptal edildi, ayrılan tutar bakiyene döndü.`,
+    provider: (ref) => `${ref}: alım penceresi geçti ve çamaşır alınmadı; sipariş otomatik iptal edildi.`,
+  },
+  customer_no_show: {
+    customer: (ref) =>
+      `${ref}: çamaşır alım penceresinde hizmet verene bırakılmadı; sipariş ücretsiz iptal edildi, ayrılan tutar bakiyene döndü.`,
+    provider: (ref) => `${ref}: müşteri çamaşırı alım penceresinde getirmedi; sipariş otomatik iptal edildi.`,
+  },
+  pickup_timeout: {
+    customer: (ref) =>
+      `${ref}: kapı kontrolünden sonra alım kodu girilmedi; sipariş ücretsiz iptal edildi, ayrılan tutar bakiyene döndü.`,
+    provider: (ref) => `${ref}: alım penceresi geçti, alım kodu girilmedi; sipariş otomatik iptal edildi.`,
+  },
+};
+
+/** Alım penceresi geçti, çamaşır el değiştirmedi: metin kimin gelmediğine göre. */
+export function notifyPickupNoShow(row: OrderRow, reason: keyof typeof NO_SHOW_COPY) {
+  const copy = NO_SHOW_COPY[reason];
   pushTo(row.user_id, {
     orderId: row.id,
     type: "order_cancelled",
     title: "Alım yapılmadı",
-    body: `${orderRef(row)}: hizmet veren alım penceresinde gelmedi; sipariş ücretsiz iptal edildi, ayrılan tutar bakiyene döndü.`,
+    body: copy.customer(orderRef(row)),
   });
   pushTo(row.provider_id, {
     orderId: row.id,
     type: "order_cancelled",
     title: "Sipariş iptal edildi",
-    body: `${orderRef(row)}: alım penceresi geçti ve çamaşır alınmadı; sipariş otomatik iptal edildi.`,
+    body: copy.provider(orderRef(row)),
   });
 }
 

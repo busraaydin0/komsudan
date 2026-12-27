@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
+    id: "/",
     name: "Komşudan",
     short_name: "Komşudan",
     description: "Çukurambar. Çamaşırı kapında bırak, komşu işlesin.",

@@ -14,7 +14,8 @@ export function kmBetween(a: LngLat, b: LngLat): number {
 export function formatKm(km: number): string {
   if (km < 0.1) return "100 m";
   if (km < 1) return `${Math.round(km * 1000)} m`;
-  return `${km.toFixed(1)} km`;
+  // Türkçe ondalık ayırıcı virgül: "1,5 km".
+  return `${km.toFixed(1).replace(".", ",")} km`;
 }
 
 function rad(n: number) {

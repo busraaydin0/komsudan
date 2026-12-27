@@ -16,6 +16,14 @@ describe("bildirim metinleri", () => {
     expect(line.body).toBe("KL-4821 kabul edildi. Alım: Cmt 21 Ara 10:00–12:00. Çamaşır henüz alınmadı.");
   });
 
+  it("müşteri bırakacaksa kabul ve yeni sipariş metni 'kapına gelir' demez", () => {
+    const accepted = pickOrderNotice("accepted", { ...base, pickupWindow: "Cmt 21 Ara 10:00–12:00", handoff: "customer_drops" });
+    expect(accepted.body).toContain("hizmet verenin kapısına sen götür");
+    expect(accepted.body).not.toContain("henüz alınmadı");
+    expect(pickOrderNotice("created", { ...base, handoff: "customer_drops" }).body).toContain("senin kapına getirecek");
+    expect(pickOrderNotice("created", { ...base, handoff: "provider_picks" }).body).not.toContain("getirecek");
+  });
+
   it("hazır metni pakete göre; katlanmış yalnız katlama/tam", () => {
     expect(readyDescription("yikama")).toBe("teslime hazır");
     expect(readyDescription("katlama")).toContain("katlanmış");

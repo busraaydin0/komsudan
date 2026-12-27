@@ -87,14 +87,19 @@ export function doorStage(order: Pick<Order, "status" | "pickupConfirmedAt" | "p
 
 /** Her açık kartta tek satırlık "Sıradaki adım" ipucu. */
 export function providerNextStep(
-  order: Pick<Order, "status" | "packageId" | "pickupConfirmedAt" | "pickupSummaryApprovedAt" | "priceChange">,
+  order: Pick<Order, "status" | "packageId" | "pickupConfirmedAt" | "pickupSummaryApprovedAt" | "priceChange"> &
+    Partial<Pick<Order, "handoff">>,
 ): string | null {
   switch (order.status) {
     case "pending":
       return "Kabul et ya da reddet; süre dolarsa sipariş düşer";
     case "accepted": {
       const stage = doorStage(order);
-      if (stage === "pickup") return "Alım saatinde kapıya git, fotoğraf çek, boyu doğrula";
+      if (stage === "pickup") {
+        return order.handoff === "customer_drops"
+          ? "Müşteri çamaşırı kapına getirince fotoğraf çek, boyu doğrula"
+          : "Alım saatinde kapıya git, fotoğraf çek, boyu doğrula";
+      }
       if (stage === "price_pending") return "Müşterinin yeni boy onayı bekleniyor";
       if (stage === "summary_pending") return "Müşteri onayı bekleniyor";
       return "Müşteriden 4 haneli alım kodunu al";

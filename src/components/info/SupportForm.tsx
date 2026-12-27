@@ -48,7 +48,7 @@ function SupportFormInner({ onSent }: { onSent: () => void }) {
         <p className="rounded-2xl bg-[var(--sand)] px-4 py-3 text-sm">
           Talebin alındı. Yanıtımız bildirim olarak gelir ve aşağıda “Taleplerim”de görünür.
         </p>
-        <button type="button" onClick={() => setSent(false)} className="text-sm text-[var(--teal)]">
+        <button type="button" onClick={() => setSent(false)} className="min-h-11 text-sm text-[var(--teal)]">
           Yeni talep yaz
         </button>
       </div>
@@ -77,6 +77,10 @@ function SupportFormInner({ onSent }: { onSent: () => void }) {
           onChange={(e) => setOrderCode(e.target.value)}
           placeholder="KL-4F7K"
           maxLength={20}
+          autoCapitalize="characters"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="next"
           className={field}
         />
       </label>
@@ -90,7 +94,10 @@ function SupportFormInner({ onSent }: { onSent: () => void }) {
           placeholder="Ne oldu, nasıl yardımcı olalım?"
           className={field}
         />
-        <span className="mt-1 block text-right tabular-nums">{len}/1000</span>
+        <span className="mt-1 flex justify-between gap-2 tabular-nums">
+          <span>{len < 10 ? `En az 10 karakter (${10 - len} kaldı)` : ""}</span>
+          <span>{len}/1000</span>
+        </span>
       </label>
       <button
         type="submit"

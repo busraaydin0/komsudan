@@ -10,15 +10,7 @@ import {
 } from "@/lib/api";
 import type { OrderMessage } from "@/lib/types";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
-
-/** Balon saati: İstanbul saatiyle HH:mm. */
-function hhmm(iso: string) {
-  return new Date(iso).toLocaleTimeString("tr-TR", {
-    timeZone: "Europe/Istanbul",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
+import { messageStamp } from "@/lib/timeLabels";
 
 export function OrderThread({
   orderId,
@@ -155,17 +147,20 @@ export function OrderThread({
             <li
               key={m.id}
               className={`rounded-2xl px-3 py-2 text-sm ring-1 ring-[var(--line)] ${
-                mine ? "ml-8 bg-[var(--paper)]" : "mr-8 bg-[var(--card)]"
+                mine
+                  ? "ml-8 bg-[color-mix(in_srgb,var(--teal)_12%,var(--card))]"
+                  : "mr-8 bg-[var(--card)]"
               }`}
             >
               <p className={m.deleted ? "text-[var(--muted)] italic" : ""}>{m.body}</p>
               <div className="mt-1 flex items-center gap-2 text-[11px] text-[var(--muted)]">
                 <time dateTime={m.createdAt} className="tabular-nums">
-                  {hhmm(m.createdAt)}
+                  {messageStamp(m.createdAt)}
                 </time>
                 {mine && !m.deleted && (
                   <button
                     type="button"
+                    className="-my-2 px-2 py-2"
                     onClick={() => {
                       void confirm({
                         title: "Mesaj kaldırılsın mı?",
@@ -186,6 +181,7 @@ export function OrderThread({
                 {!mine && !m.deleted && !reported && reportingId !== m.id && (
                   <button
                     type="button"
+                    className="-my-2 px-2 py-2"
                     onClick={() => {
                       setReportingId(m.id);
                       setReportReason("");
@@ -209,6 +205,7 @@ export function OrderThread({
                     value={reportReason}
                     onChange={(e) => setReportReason(e.target.value.slice(0, 200))}
                     placeholder="Kısa gerekçe (ör. hakaret)"
+                    enterKeyHint="send"
                     aria-label="Bildirim gerekçesi"
                     className="min-w-0 flex-1 rounded-full bg-[var(--paper)] px-3 py-1.5 text-xs ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
                   />
@@ -245,8 +242,15 @@ export function OrderThread({
       >
         <input
           value={body}
-          onChange={(e) => setBody(e.target.value.slice(0, 500))}
+          onChange={(e) => {
+            setBody(e.target.value.slice(0, 500));
+            if (err) setErr("");
+          }}
           placeholder="Sipariş hakkında yaz…"
+          aria-label="Mesaj"
+          enterKeyHint="send"
+          autoComplete="off"
+          maxLength={500}
           className="min-w-0 flex-1 rounded-full bg-[var(--paper)] px-3 py-2 text-sm ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
         />
         <button

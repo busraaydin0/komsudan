@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { fetchAdminSupport, patchSupportRequest, SUPPORT_TOPIC_LABELS } from "@/lib/supportApi";
 import type { StaffSupportRequestItem } from "@/lib/services/supportService";
+import { useConfirm } from "@/components/ui/ConfirmDialog";
 
 function when(iso: string) {
   return new Date(iso).toLocaleString("tr-TR", {
@@ -34,13 +35,15 @@ export function SupportInbox() {
   }
 
   const openCount = items?.filter((r) => r.status === "open").length ?? 0;
+  // Açık talepler üstte; kendi içinde sunucu sırası (yeni → eski) korunur.
+  const sorted = items ? [...items].sort((a, b) => Number(a.status === "closed") - Number(b.status === "closed")) : null;
 
   return (
     <section className="mt-6 rounded-3xl bg-[var(--card)] p-5 ring-1 ring-[var(--line)]">
       <h2 className="font-[family-name:var(--font-display)] text-xl">Destek talepleri</h2>
       {items && items.length > 0 ? (
         <p className="mt-1 text-xs text-[var(--muted)]">
-          {openCount} açık talep. Yanıt kullanıcıya bildirim olarak gider ve Yardım › Taleplerim’de görünür.
+          {openCount > 0 ? `${openCount} açık talep.` : "Açık talep yok."} Yanıt kullanıcıya bildirim olarak gider ve Yardım › Taleplerim’de görünür.
         </p>
       ) : null}
       {err ? (
@@ -51,7 +54,7 @@ export function SupportInbox() {
         <p className="mt-2 text-sm text-[var(--muted)]">Talep yok.</p>
       ) : (
         <ul className="mt-3 space-y-3">
-          {items.map((r) => (
+          {(sorted ?? items).map((r) => (
             <SupportItem key={r.id} item={r} onChange={replace} />
           ))}
         </ul>
@@ -71,6 +74,7 @@ function SupportItem({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const closed = r.status === "closed";
+  const [confirm, confirmDialog] = useConfirm();
 
   async function send(body: { reply?: string; close?: boolean }) {
     setBusy(true);
@@ -106,7 +110,7 @@ function SupportItem({
       {r.staffReply ? (
         <div className="mt-2 rounded-xl bg-[var(--sand)] px-3 py-2 text-sm">
           <p className="text-[11px] text-[var(--muted)]">
-            Yanıt{r.repliedAt ? ` · ${when(r.repliedAt)}` : ""}
+            Komşudan Destek yanıtı{r.repliedAt ? ` · ${when(r.repliedAt)}` : ""}
           </p>
           <p className="whitespace-pre-wrap">{r.staffReply}</p>
         </div>
@@ -142,8 +146,20 @@ function SupportItem({
             <button
               type="button"
               disabled={busy}
-              onClick={() => void send({ close: true })}
-              className="k-press rounded-full px-3 py-1.5 text-xs text-[var(--muted)] ring-1 ring-[var(--line)] disabled:opacity-50"
+              onClick={() => {
+                if (r.staffReply) {
+                  void send({ close: true });
+                  return;
+                }
+                void confirm({
+                  title: "Yanıtsız kapatılsın mı?",
+                  body: "Kullanıcıya yalnız “talebin çözüldü olarak kapatıldı” bildirimi gider. Kapalı talep yeniden açılmaz.",
+                  confirmLabel: "Kapat",
+                }).then((ok) => {
+                  if (ok) void send({ close: true });
+                });
+              }}
+              className="k-press min-h-9 rounded-full px-3 py-1.5 text-xs text-[var(--muted)] ring-1 ring-[var(--line)] disabled:opacity-50"
             >
               Çözüldü, kapat
             </button>
@@ -151,6 +167,7 @@ function SupportItem({
           {err ? <p className="text-xs text-[var(--clay)]">{err}</p> : null}
         </div>
       ) : null}
+      {confirmDialog}
     </li>
   );
 }

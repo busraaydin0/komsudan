@@ -119,6 +119,12 @@ export function LaundryProfile({
   const tone = loadMeta.tone;
 
   function togglePack(id: PackageId) {
+    // Tek açık paket kapatılamaz: sessizce yok sayılmasın, nedeni yazsın.
+    if (offered.length === 1 && offered[0] === id) {
+      setErr("En az bir paket açık kalmalı.");
+      return;
+    }
+    setErr("");
     setOffered((prev) => {
       if (prev.includes(id)) return prev.length === 1 ? prev : prev.filter((x) => x !== id);
       return [...LAUNDRY_PACKAGES.map((p) => p.id).filter((x) => x === id || prev.includes(x))];
@@ -173,7 +179,7 @@ export function LaundryProfile({
           <h2 className="font-[family-name:var(--font-display)] text-2xl">{me.name}</h2>
           <p className="text-sm text-[var(--muted)]">
             {me.neighborhood} · {trustLabel(me.trust)} ·{" "}
-            {me.reviews > 0 ? `⭐ ${me.rating} · ${me.reviews} değerlendirme` : "Yeni komşu · henüz değerlendirme yok"} ·{" "}
+            {me.reviews > 0 ? `⭐ ${me.rating.toFixed(1)} · ${me.reviews} değerlendirme` : "Henüz değerlendirme yok"} ·{" "}
             <span
               className={
                 tone === "full"
@@ -183,13 +189,19 @@ export function LaundryProfile({
                     : ""
               }
             >
-              {loadMeta.deliveryLine ?? loadMeta.loadLabel ?? "Kapasite"}
+              {me.capacity?.configured
+                ? (loadMeta.deliveryLine ?? loadMeta.loadLabel ?? "Kapasite")
+                : "Kapasite kaydedilmedi; haritada görünmüyorsun"}
             </span>
           </p>
         </div>
       </div>
 
+      <label htmlFor="laundry-bio" className="mt-4 block text-sm font-medium">
+        Kendini tanıt
+      </label>
       <textarea
+        id="laundry-bio"
         value={bio}
         onChange={(e) => {
           setBio(e.target.value);
@@ -198,7 +210,7 @@ export function LaundryProfile({
         rows={3}
         maxLength={500}
         placeholder="Kurutucu, ütü, kapı teslim — müşteri bunu okur."
-        className="mt-3 w-full resize-none rounded-2xl bg-[var(--paper)] px-3 py-2 text-sm leading-relaxed ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
+        className="mt-1.5 w-full resize-none rounded-2xl bg-[var(--paper)] px-3 py-2 text-sm leading-relaxed ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
       />
 
       {(me.workPhotos.length > 0 || me.recentReviews.length > 0) && (
@@ -209,7 +221,11 @@ export function LaundryProfile({
         </>
       )}
 
-      <div className="mt-4 grid gap-2">
+      <h3 className="mt-4 text-sm font-medium">Paketler ve fiyatlar</h3>
+      <p className="mt-0.5 text-xs text-[var(--muted)]">
+        Boy: küçük ≈ ½, orta ≈ 1, büyük ≈ 2 makine. 3–5 makinelik siparişte fiyat orta boy × makine sayısıdır.
+      </p>
+      <div className="mt-2 grid gap-2">
         {LAUNDRY_PACKAGES.map((pack) => {
           const on = offered.includes(pack.id);
           return (
@@ -221,14 +237,19 @@ export function LaundryProfile({
                   : "bg-[var(--paper)] ring-[var(--line)]"
               }`}
             >
-              <button type="button" onClick={() => togglePack(pack.id)} className="flex w-full justify-between text-left font-medium">
+              <button
+                type="button"
+                aria-pressed={on}
+                onClick={() => togglePack(pack.id)}
+                className="flex min-h-11 w-full items-center justify-between gap-2 text-left font-medium"
+              >
                 {pack.title}
                 <span className="tabular-nums text-sm font-normal text-[var(--muted)]">
                   {on
                     ? parsePriceText(prices[pack.id].orta) != null
                       ? `${tl(parsePriceText(prices[pack.id].orta)!)} / orta boy`
-                      : "Fiyat girin"
-                    : "kapalı"}
+                      : "Fiyat yaz"
+                    : "Sunmuyorum"}
                 </span>
               </button>
               <span className="mt-0.5 block text-xs text-[var(--muted)]">{pack.blurb}</span>
@@ -267,7 +288,6 @@ export function LaundryProfile({
                       </p>
                     ) : null;
                   })}
-                  <p className="mt-1.5 text-[11px] text-[var(--muted)]">3–5 makine = orta × adet.</p>
                 </div>
               )}
             </div>
@@ -275,11 +295,13 @@ export function LaundryProfile({
         })}
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      <h3 className="mt-4 text-sm font-medium">Kurutma</h3>
+      <div className="mt-2 flex flex-wrap gap-2">
         {DRYING_OPTIONS.map((opt) => (
           <button
             key={opt.id}
             type="button"
+            aria-pressed={dryingType === opt.id}
             onClick={() => {
               setDryingType(opt.id);
               setOk("");
@@ -291,10 +313,8 @@ export function LaundryProfile({
             {opt.label}
           </button>
         ))}
-        <span className="k-chip rounded-full px-3 py-1.5 text-sm ring-1 bg-[var(--teal)] text-white ring-[var(--teal)]">
-          Kapı teslim
-        </span>
       </div>
+      <p className="mt-2 text-xs text-[var(--muted)]">Teslim her zaman kapıda; eve kimse girmez.</p>
 
       {orderWarning && <p className="mt-3 text-xs text-[var(--load-low)]">{orderWarning}</p>}
       {err && <p className="mt-3 text-sm text-[var(--clay)]">{err}</p>}

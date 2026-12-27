@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { db } from "@/lib/db/client";
 import { ApiError } from "@/lib/errors";
 import { insertOrderItem } from "@/lib/db/orderItems";
 import { insertOrderRow } from "@/lib/db/orders";
@@ -15,17 +16,17 @@ import { createReview, ratingBreakdown, ratingForProvider, reviewSignalsForProvi
 describe("yorum ortalaması", () => {
   it("satır yoksa tohum puanı korur, karıştırmaz", () => {
     const seed = { rating: 4.9, reviews: 86 };
-    expect(ratingForProvider("selin", seed)).toEqual(seed);
-    expect(ratingForProvider("selin")).toEqual({ rating: 0, reviews: 0 });
+    expect(ratingForProvider("yorumsuz-veren", seed)).toEqual(seed);
+    expect(ratingForProvider("yorumsuz-veren")).toEqual({ rating: 0, reviews: 0 });
   });
 
   it("yorum satırlarından AVG/COUNT üretir; sahte 86 karışmaz", () => {
     const { sum, count } = aggregateForProvider("elif");
-    expect(count).toBe(2);
-    expect(sum).toBe(10);
+    expect(count).toBe(8);
+    expect(sum).toBe(39);
     expect(ratingForProvider("elif", { rating: 4.9, reviews: 86 })).toEqual({
-      rating: 5,
-      reviews: 2,
+      rating: 4.9,
+      reviews: 8,
     });
 
     insertReview({
@@ -40,13 +41,13 @@ describe("yorum ortalaması", () => {
     writeProfileRating("elif");
 
     const live = ratingForProvider("elif", { rating: 4.9, reviews: 86 });
-    expect(live.reviews).toBe(3);
-    expect(live.rating).toBe(roundRating(11, 3));
-    expect(live.rating).toBe(3.7);
+    expect(live.reviews).toBe(9);
+    expect(live.rating).toBe(roundRating(40, 9));
+    expect(live.rating).toBe(4.4);
 
     const profile = getProfile("elif");
-    expect(profile?.rating_avg).toBe(3.7);
-    expect(profile?.rating_count).toBe(3);
+    expect(profile?.rating_avg).toBe(4.4);
+    expect(profile?.rating_count).toBe(9);
   });
 });
 
@@ -86,6 +87,11 @@ async function customer(phone: string) {
 }
 
 describe("yorum kırılımı", () => {
+  // Seed yorumlardan bağımsız: bu iki veren yorumsuz başlar.
+  beforeAll(() => {
+    db().prepare(`DELETE FROM reviews WHERE provider_id IN ('selin', 'leyla')`).run();
+  });
+
   it("hiç yorum yoksa boyutlar ve tekrar oranı boştur", () => {
     expect(ratingBreakdown("selin")).toEqual({
       overall: 0,

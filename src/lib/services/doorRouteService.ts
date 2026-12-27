@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/errors";
 import type { AuthUser } from "@/lib/auth/types";
-import { customerDoorForProvider } from "@/lib/services/orderService";
+import { doorTargetForViewer } from "@/lib/services/orderService";
 import {
   stepsFromOsrm,
   straightRoute,
@@ -22,7 +22,7 @@ export async function buildDoorRoute(user: AuthUser, orderId: string, from: LngL
   if (!Number.isFinite(from.lat) || !Number.isFinite(from.lng)) {
     throw new ApiError(400, "Konum alınamadı.", "VALIDATION_ERROR");
   }
-  const to = customerDoorForProvider(user, orderId);
+  const to = doorTargetForViewer(user, orderId);
   const url =
     `https://router.project-osrm.org/route/v1/foot/` +
     `${from.lng},${from.lat};${to.lng},${to.lat}` +

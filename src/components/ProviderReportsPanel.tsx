@@ -5,9 +5,9 @@ import type { ReportStatus } from "@/lib/userControls";
 import { fetchAdminReports, patchAdminReport, type AdminProviderReport } from "@/lib/userControlsApi";
 
 const STATUS_LABEL: Record<ReportStatus, string> = {
-  open: "açık",
-  reviewed: "incelendi",
-  dismissed: "yersiz",
+  open: "Açık",
+  reviewed: "İncelendi",
+  dismissed: "Yersiz bulundu",
 };
 
 /** Yönetim masası: müşterilerin hizmet veren şikâyetleri. */
@@ -54,7 +54,9 @@ export function ProviderReportsPanel() {
                   {r.providerName} · {r.reasonLabel}
                 </p>
                 <span
-                  className={`shrink-0 text-[10px] ${r.status === "open" ? "text-[var(--clay)]" : "text-[var(--muted)]"}`}
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                    r.status === "open" ? "bg-[var(--clay)]/15 text-[var(--clay)]" : "text-[var(--muted)] ring-1 ring-[var(--line)]"
+                  }`}
                 >
                   {STATUS_LABEL[r.status]}
                 </span>
@@ -71,12 +73,12 @@ export function ProviderReportsPanel() {
                 })}
               </p>
               {r.status === "open" ? (
-                <div className="mt-2 flex gap-3 text-xs">
+                <div className="mt-3 flex gap-2 text-xs">
                   <button
                     type="button"
                     disabled={busyId === r.id}
                     onClick={() => void mark(r.id, "reviewed")}
-                    className="text-[var(--teal)]"
+                    className="k-press min-h-9 rounded-full bg-[var(--teal)] px-3 font-medium text-white disabled:opacity-50"
                   >
                     İncelendi
                   </button>
@@ -84,7 +86,7 @@ export function ProviderReportsPanel() {
                     type="button"
                     disabled={busyId === r.id}
                     onClick={() => void mark(r.id, "dismissed")}
-                    className="text-[var(--muted)]"
+                    className="k-press min-h-9 rounded-full px-3 text-[var(--muted)] ring-1 ring-[var(--line)] disabled:opacity-50"
                   >
                     Yersiz
                   </button>

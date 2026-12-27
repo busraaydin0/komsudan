@@ -18,8 +18,14 @@ Tarayıcıda: http://localhost:3000
 
 - İlk açılışta demo hesapları ve siparişleri kendiliğinden yüklenir (`DEMO_SEED=1`, yalnız veritabanı boşsa).
 - Giriş kodu ekranda görünür (`OTP_ECHO=1`): gerçek SMS sağlayıcısı bağlı değildir.
-- Veriler `komsudan-data` adlı Docker volume'unda kalır. Demoyu sıfırdan başlatmak için:
+- Veriler `komsudan-data` adlı Docker volume'unda kalır. Demo siparişlerinin saatleri **ilk açılış anına** göre
+  kurulur (bekleyen talep 6 saat sonra düşer). Sunumdan hemen önce sıfırdan başlat:
   `docker compose down -v && docker compose up`
+- İmaj `next start` ile **production** modunda çalışır. Bu yüzden:
+  - bekleyen kazanç her zaman **24 saatte** kullanılabilir olur (`WALLET_PENDING_WAIT_MS` yok sayılır);
+    60 sn'lik canlı demo için Docker'sız `npm run dev` kullan (bölüm 2);
+  - geliştirmeye özel "pilot onay" ve "hediye bakiyesi" düğmeleri görünmez (demo hesaplar zaten hazır).
+- `PICKUP_EARLY_MINUTES=1440` compose'ta açıktır: yeni siparişin kapı kontrolü alım saatini beklemez (yalnız demo).
 
 Demo hesapları:
 
@@ -30,17 +36,18 @@ Demo hesapları:
 | Hizmet admini | 5321100099 |
 | Süper admin (itiraz kararı) | 5321100098 |
 
-Demo 08:00–17:00 arasında en iyi sonucu verir (acil teslim bugün alım ister).
+Demo pazartesi–cumartesi 08:00–17:00 arasında en iyi sonucu verir (acil teslim bugün alım ister).
+Adım adım jüri senaryosu: [DEMO_SENARYOSU.md](DEMO_SENARYOSU.md).
 
 ## 2. Docker olmadan
 
-Node.js 22 gerekir.
+Node.js 20.9+ gerekir (22 önerilir).
 
 ```bash
 npm ci
-cp .env.example .env   # JWT_SECRET doldur, WALLET_PENDING_WAIT_MS=60 ekle
+cp .env.example .env   # JWT_SECRET doldur; WALLET_PENDING_WAIT_MS=60 ve PICKUP_EARLY_MINUTES=1440 ekle
 npm run demo:reset
-npm run dev            # http://localhost:3000
+npm run dev            # http://localhost:3000 (reset'ten sonra başlat)
 ```
 
 Testler: `npm run check` (lint, typecheck, vitest, knip).

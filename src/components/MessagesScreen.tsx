@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import { OrderThread } from "@/components/OrderThread";
 import { useInbox, useSession } from "@/lib/api";
+import { useBackClose } from "@/lib/useBackClose";
 import type { MessageInboxThread } from "@/lib/types";
+import { threadStamp } from "@/lib/timeLabels";
 
 export function MessagesScreen({
   openOrderId,
@@ -31,13 +33,20 @@ export function MessagesScreen({
     void reload();
   }
 
+  // Sohbetteyken telefonun geri tuşu konuşma listesine döner.
+  useBackClose(Boolean(picked), back);
+
   const active = threads.find((t) => t.orderId === picked);
 
   return (
     <div className="min-h-full bg-[var(--paper)]">
       <header className="mx-auto max-w-lg px-5 pr-16 pt-[max(1.25rem,env(safe-area-inset-top))]">
         {picked ? (
-          <button type="button" onClick={back} className="k-press text-xs text-[var(--muted)]">
+          <button
+            type="button"
+            onClick={back}
+            className="k-press -ml-2 inline-flex min-h-11 items-center px-2 text-sm text-[var(--muted)]"
+          >
             ← Konuşmalar
           </button>
         ) : (
@@ -81,10 +90,10 @@ export function MessagesScreen({
             {threads.some((t) => t.hasMessages || t.unread > 0) ? (
               <ThreadList threads={threads.filter((t) => t.hasMessages || t.unread > 0)} onOpen={open} />
             ) : (
-              <p className="text-sm text-[var(--muted)]">Henüz yazışma yok. Aşağıdan bir sipariş seçip yazabilirsin.</p>
+              <p className="text-sm text-[var(--muted)]">Henüz yazışma yok. Aşağıdaki siparişlerden birini seçip yazabilirsin.</p>
             )}
             {threads.some((t) => !t.hasMessages && t.unread === 0) ? (
-              <details className="group mt-4">
+              <details className="group mt-4" open={!threads.some((t) => t.hasMessages || t.unread > 0)}>
                 <summary className="flex cursor-pointer list-none items-center justify-between rounded-2xl px-1 py-2 text-xs text-[var(--muted)] [&::-webkit-details-marker]:hidden">
                   <span>Mesajsız siparişler ({threads.filter((t) => !t.hasMessages && t.unread === 0).length})</span>
                   <span aria-hidden className="transition-transform group-open:rotate-180">⌄</span>
@@ -137,7 +146,7 @@ function ThreadList({
               {compact ? null : <span className="mt-1 line-clamp-2 block text-sm">{t.preview}</span>}
             </span>
             <span className="shrink-0 text-[11px] text-[var(--muted)]">
-              {new Date(t.updatedAt).toLocaleDateString("tr-TR", { day: "numeric", month: "short" })}
+              {threadStamp(t.updatedAt)}
             </span>
           </button>
         </li>

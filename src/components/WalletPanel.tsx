@@ -26,6 +26,10 @@ function kindLabel(kind: string) {
 
 const INFO_KINDS = new Set(["capture", "earn_pending"]);
 
+function shortDay(iso: string) {
+  return new Date(iso).toLocaleString("tr-TR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+}
+
 function whenTr(iso: string) {
   return new Date(iso).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
 }
@@ -41,16 +45,22 @@ export function WalletPanel() {
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
   const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   const load = useCallback(async () => {
-    const data = await fetchWallet();
-    setWallet(data.wallet);
-    setActivity(data.activity);
-    setPresets(data.presets);
+    setLoadFailed(false);
+    try {
+      const data = await fetchWallet();
+      setWallet(data.wallet);
+      setActivity(data.activity);
+      setPresets(data.presets);
+    } catch {
+      setLoadFailed(true);
+    }
   }, []);
 
   useEffect(() => {
-    void load().catch(() => setWallet(null));
+    void load();
   }, [load]);
 
   const chosen = custom.trim() ? Number(custom.replace(",", ".")) : amount;
@@ -80,9 +90,18 @@ export function WalletPanel() {
   return (
     <section className="k-rise rounded-3xl bg-[var(--card)] p-5 ring-1 ring-[var(--line)]">
       <p className="text-[11px] font-medium tracking-[0.18em] text-[var(--muted)] uppercase">Kullanılabilir</p>
-      <p className="mt-1 font-[family-name:var(--font-display)] text-3xl tabular-nums">
-        {wallet ? tl(wallet.balance) : "—"}
-      </p>
+      {wallet ? (
+        <p className="mt-1 font-[family-name:var(--font-display)] text-3xl tabular-nums">{tl(wallet.balance)}</p>
+      ) : loadFailed ? (
+        <p className="mt-1 text-sm text-[var(--clay)]">
+          Bakiye yüklenemedi.{" "}
+          <button type="button" onClick={() => void load()} className="min-h-10 underline underline-offset-2">
+            Tekrar dene
+          </button>
+        </p>
+      ) : (
+        <p className="k-skel mt-2 h-8 w-32 rounded-xl" aria-label="Bakiye yükleniyor" />
+      )}
       <dl className="mt-3 grid gap-1.5 text-sm">
         <div className="flex justify-between">
           <dt className="text-[var(--muted)]">Ayrılan tutar (rezerv)</dt>
@@ -131,7 +150,7 @@ export function WalletPanel() {
               setAmount(n);
               setCustom("");
             }}
-            className={`k-chip rounded-full px-3 py-1.5 text-sm ring-1 ${
+            className={`k-chip min-h-10 rounded-full px-3.5 py-1.5 text-sm ring-1 ${
               !custom && amount === n ? "bg-[var(--teal)] text-white ring-[var(--teal)]" : "ring-[var(--line)]"
             }`}
           >
@@ -139,20 +158,30 @@ export function WalletPanel() {
           </button>
         ))}
       </div>
-      <input
-        value={custom}
-        onChange={(e) => setCustom(e.target.value)}
-        inputMode="numeric"
-        placeholder="Başka tutar (₺)"
-        className="mt-2 w-full rounded-2xl bg-[var(--paper)] px-3 py-2 text-sm ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
-      />
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <input
+          value={custom}
+          onChange={(e) => setCustom(e.target.value.replace(/\D/g, ""))}
+          inputMode="numeric"
+          enterKeyHint="done"
+          maxLength={5}
+          aria-label="Başka tutar (₺)"
+          placeholder="Başka tutar (₺)"
+          className="mt-2 w-full rounded-2xl bg-[var(--paper)] px-3 py-2 text-sm ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
+        />
+      </form>
       {err ? <p className="mt-2 text-sm text-[var(--clay)]">{err}</p> : null}
       {ok ? <p className="mt-2 text-sm text-[var(--teal)]">{ok}</p> : null}
       <button
         type="button"
         disabled={busy}
         onClick={() => void submit()}
-        className="mt-3 w-full rounded-2xl bg-[var(--ink)] py-3 text-sm text-[var(--paper)] disabled:opacity-50"
+        className="k-press mt-3 w-full rounded-2xl bg-[var(--ink)] py-3 text-sm text-[var(--paper)] disabled:opacity-50"
       >
         {busy ? "Yükleniyor…" : "Bakiyeyi yükle"}
       </button>
@@ -194,7 +223,10 @@ export function WalletPanel() {
         <ul className="mt-1.5 space-y-1.5">
           {activity.slice(0, 6).map((row) => (
             <li key={row.id} className="flex justify-between gap-3 text-xs text-[var(--muted)]">
-              <span>{kindLabel(row.kind)}</span>
+              <span className="min-w-0">
+                {kindLabel(row.kind)}
+                <span className="ml-1.5 text-[11px] opacity-80">· {shortDay(row.createdAt)}</span>
+              </span>
               {INFO_KINDS.has(row.kind) ? (
                 <span className="tabular-nums opacity-70" title="Kullanılabilir bakiyeyi değiştirmez">
                   ({tl(Math.abs(row.amount))})

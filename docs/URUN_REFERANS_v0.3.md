@@ -46,7 +46,7 @@ Kaynak: MVP Tanım Dokümanı v0.3 ve Karar Kaydı v0.3 (`docs/kaynak/`). Çeli�
 - **ÖNERİ:** müşteri aynı anda en fazla 1 bekleyen talep (BR-030); acilde otomatik red eşiği 30 dk.
 
 ## 5. Kodlar ve kanıt (ONAYLI)
-- Tek yöntem: **kapıdan alım, kapıya teslim**. QR, torba, gel al noktası yok.
+- Kapıdan el değiştirme durur; QR, torba, gel al noktası yok. Alımda müşteri seçer: **yıkayan kapıdan alır** veya **müşteri yıkayanın kapısına bırakır**. Temiz çamaşırı yıkayan müşteri kapısına getirir. Yol tarifi, o adımda giden kişiye çıkar.
 - Sipariş kodu (örn. KL-4F7K), alım kodu, teslim kodu (4 hane). Kodlar müşterinin telefonunda durur, hizmet veren girer.
 - Alım: sayım + fotoğraf + boy seçimi → müşteri alım özetini onaylar → onay olmadan alım kodu girilemez.
 - Hizmet veren sipariştekinden yüksek boy girerse müşteri onaylamadan geçilemez; reddederse alım ücretsiz iptal edilebilir.

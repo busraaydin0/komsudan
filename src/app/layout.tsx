@@ -22,7 +22,8 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "Komşudan",
-    statusBarStyle: "black-translucent",
+    // "black-translucent" beyaz saat/pil yazısını krem zeminde okunmaz yapıyordu (iOS ana ekran uygulaması).
+    statusBarStyle: "default",
   },
   formatDetection: { telephone: false },
 };

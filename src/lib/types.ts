@@ -5,6 +5,8 @@ import type { LaundrySize, OrderAddonLine, PriceChangeStatus } from "./laundryMo
 export type PackageId = LaundryPackageId;
 export type { OrderPackageId };
 export type DropMethod = "kapi";
+/** Alımda kim yol alır: yıkayan müşteriden alır, ya da müşteri yıkayana bırakır. */
+export type HandoffMode = "provider_picks" | "customer_drops";
 export type DryingType = "makine" | "ip" | "ikisi";
 export type MapMode = "2d" | "3d";
 export type TrustTier = "yeni" | "kurucu" | "guvenilir";
@@ -137,6 +139,7 @@ export type Order = {
   machineUnits: number;
   express: boolean;
   drop: DropMethod;
+  handoff: HandoffMode;
   slot: string;
   pickup: AppointmentWindow | null;
   delivery: AppointmentWindow | null;
@@ -168,6 +171,9 @@ export type Order = {
   pickupOpensAt?: string | null;
   /** Kapı adresi: müşteriye her zaman; verene kabulden teslime kadar (Y10). */
   doorAddress?: string | null;
+  /** Müşteri bırakacaksa, kabulden sonra yıkayanın kapı noktası. */
+  providerLat?: number | null;
+  providerLng?: number | null;
   /** Yalnız veren görünümünde, alım veya teslim sırasında kapı noktası. */
   customerLat?: number | null;
   customerLng?: number | null;
@@ -224,6 +230,7 @@ export type CreateOrderInput = {
   size: LaundrySize;
   addons?: OrderAddonLine[];
   drop: DropMethod;
+  handoff?: HandoffMode;
   pickup: AppointmentWindow;
   delivery: AppointmentWindow;
   note: string;

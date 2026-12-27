@@ -14,11 +14,15 @@ type Faq = { q: string; a: ReactNode };
 const CUSTOMER: Faq[] = [
   {
     q: "Nasıl sipariş veririm?",
-    a: "Haritada yakındaki bir komşuyu seç, paketi (yıkama, yıkama+katlama veya yıkama+ütü+katlama) ve boyu (Küçük ≈ yarım makine, Orta ≈ 1, Büyük ≈ 2 makine) belirle, 2 saatlik alım penceresini ve teslim saatini seç. Tutar cüzdanından rezerve edilir; komşun kabul edince sipariş kesinleşir.",
+    a: "Haritada yakındaki bir komşuyu seç, paketi (yıkama, yıkama+katlama veya yıkama+ütü+katlama) ve boyu (Küçük ≈ yarım makine, Orta ≈ 1, Büyük ≈ 2 makine) belirle, çamaşırı komşunun kapından mı alacağını yoksa senin mi onun kapısına götüreceğini, 2 saatlik alım penceresini ve teslim saatini seç. Tutar cüzdanından rezerve edilir; komşun kabul edince sipariş kesinleşir.",
   },
   {
     q: "Teslim günü nasıl hesaplanır?",
     a: "Teslim gününü sistem hesaplar: alımdan itibaren yıkama ve yıkama+katlama 48 saat, ütülü paket 72 saat, yorgan/battaniye eklenirse +24 saat. Hizmet verenin çalışma günleri ve günlük makine kapasitesi dolarsa iş sonraki günlere yayılır, teslim yine tek seferde yapılır. Sipariş anındaki tarih tahminidir, kabulde kesinleşir. Saat penceresini sen seçersin.",
+  },
+  {
+    q: "Çamaşırı kendim götürebilir miyim?",
+    a: "Evet. Sipariş verirken “Ben götürüp bırakayım”ı seçersen alım penceresinde çamaşırı hizmet verenin kapısına sen götürürsün; yol tarifi sana çıkar, bina ve zil için Mesajlar’dan yazabilirsin. Kapıda çamaşır sayılıp fotoğraflanır ve alım kodunu sen söylersin. Temiz çamaşırı her iki yöntemde de hizmet veren senin kapına getirir.",
   },
   {
     q: "Alım ve teslim kodu ne işe yarar?",
@@ -30,7 +34,7 @@ const CUSTOMER: Faq[] = [
   },
   {
     q: "İptal ve iade nasıl işler?",
-    a: "Hizmet veren kabul etmeden önce ve kabulden sonra alım kapıda onaylanana kadar iptal ücretsizdir. Hizmet veren teslim tarihini ertelediyse (toplamda en fazla 72 saat) yine ücretsiz iptal edebilirsin. Komşun çamaşırı alım penceresinden 2 saat sonrasına kadar almazsa sipariş kendiliğinden ücretsiz iptal olur. İptal ve redlerde rezerv cüzdanına döner.",
+    a: "Hizmet veren kabul etmeden önce ve kabulden sonra alım kapıda onaylanana kadar iptal ücretsizdir. Hizmet veren teslim tarihini ertelediyse (toplamda en fazla 72 saat) yine ücretsiz iptal edebilirsin. Alım penceresinin bitiminden 2 saat sonrasına kadar çamaşır el değiştirmezse (komşun gelmezse ya da götürmeyi seçtiysen sen götürmezsen) sipariş kendiliğinden ücretsiz iptal olur. İptal ve redlerde rezerv cüzdanına döner.",
   },
   {
     q: "Acil teslim nedir?",
@@ -50,6 +54,10 @@ const PROVIDER: Faq[] = [
   {
     q: "Nasıl hizmet veren olurum?",
     a: "Hizmet sekmesinden keşif adımını aç, “Hizmet vermek istiyorum”u işaretle ve çamaşır paketlerini, fiyatlarını kaydet. Kartın haritada görünür. Aynı hesapla müşteri olarak da sipariş verebilirsin.",
+  },
+  {
+    q: "Müşteri çamaşırı kendisi getirirse ne yapmalıyım?",
+    a: "Sipariş kartında alım yöntemi yazar. Müşteri getirecekse alım penceresinde kapında ol; çamaşırı say, fotoğrafla ve müşterinin söylediği alım kodunu gir. Müşteri pencerenin bitiminden 2 saat sonrasına kadar gelmezse sipariş ücretsiz iptal olur. Teslimi her iki yöntemde de sen müşterinin kapısına yaparsın.",
   },
   {
     q: "Kapasiteyi nasıl ayarlarım?",

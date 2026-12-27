@@ -40,6 +40,7 @@ export const createOrderSchema = z.object({
   size: z.enum(LAUNDRY_SIZES),
   addons: addonListSchema.optional().default([]),
   drop: z.literal("kapi").optional().default("kapi"),
+  handoff: z.enum(["provider_picks", "customer_drops"]).optional().default("provider_picks"),
   pickup: z.object(
     {
       date: ymd("Alım günü"),

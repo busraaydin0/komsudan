@@ -37,7 +37,7 @@ export function CustomerProviderSheet({
     <div className="flex min-h-full flex-col">
       <div className="flex-1 p-4 pt-2 pb-3">
       <div className="flex items-center justify-between">
-        <button type="button" onClick={onBack} className="k-press text-xs text-[var(--muted)]">
+        <button type="button" onClick={onBack} className="k-press -my-2 -ml-2 inline-flex min-h-11 items-center px-2 text-sm text-[var(--muted)]">
           ← Liste
         </button>
         {onBlocked ? <ProviderSafetyMenu providerId={p.id} providerName={p.name} onBlocked={onBlocked} /> : null}
@@ -48,7 +48,7 @@ export function CustomerProviderSheet({
           <h2 className="font-[family-name:var(--font-display)] text-2xl">{p.name}</h2>
           <p className="text-sm text-[var(--muted)]">
             {p.neighborhood} · {formatKm(km)} ·{" "}
-            {p.reviews > 0 ? `⭐ ${p.rating} · ${p.reviews} değerlendirme` : "Yeni komşu · henüz değerlendirme yok"} ·{" "}
+            {p.reviews > 0 ? `⭐ ${p.rating.toFixed(1)} · ${p.reviews} değerlendirme` : "Yeni komşu · henüz değerlendirme yok"} ·{" "}
             <span
               className={
                 tone === "full"

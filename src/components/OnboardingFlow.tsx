@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { LAUNDRY_PACKAGES } from "@/lib/laundry/packages";
 import { LAUNDRY_PRODUCT_NAME, PILOT_AREA, PILOT_NEIGHBORHOODS } from "@/lib/laundry/pilot";
-import { patchPreferences, postMyOffer, useCatalog } from "@/lib/api";
+import { patchPreferences, postMyOffer, useCatalog, useMyProvider } from "@/lib/api";
 import { formatKm, kmBetween } from "@/lib/geo";
 import {
   locationFeedback,
@@ -18,12 +18,14 @@ import { KomsudanLogo } from "@/components/KomsudanLogo";
 import { LaundryOfferSetup } from "@/components/laundry/onboarding/LaundryOfferSetup";
 import { parsePriceText, selectedOfferPriceIssue } from "@/lib/laundry/priceGrid";
 import { OnboardingRoleCard } from "@/components/laundry/onboarding/OnboardingRoleCard";
+import { useBackClose } from "@/lib/useBackClose";
 
 type Step = "role" | "offer" | "location";
 
 export function OnboardingFlow({
   account,
   onDone,
+  onCancel,
   presetOffer = false,
 }: {
   account: Account;
@@ -31,6 +33,8 @@ export function OnboardingFlow({
   onDone: (intent: PreferredIntent | null, offerAdded: boolean) => void;
   /** Hizmet sekmesindeki "Başla": hizmet verme niyeti işaretli açılır. */
   presetOffer?: boolean;
+  /** Uygulamanın içinden açıldıysa: değişiklik kaydetmeden geri dön. */
+  onCancel?: () => void;
 }) {
   const [step, setStep] = useState<Step>("role");
   const [seek, setSeek] = useState(account.preferredIntent !== "offer");
@@ -60,6 +64,23 @@ export function OnboardingFlow({
   const [locKind, setLocKind] = useState<LocationKind | "loading" | "idle">("idle");
   const [err, setErr] = useState("");
   const { providers, ready: catalogReady } = useCatalog();
+  /** Zaten hizmet kartı olan hesap (Hizmet al / ver'i yeniden açtı): fiyat adımı atlanır, kayıtlı fiyatlar ezilmez. */
+  const { me: myProvider } = useMyProvider();
+  const hasOffer = Boolean(myProvider?.card);
+  const needsOfferStep = offer && !hasOffer;
+
+  // Her adımda geri: buton ve telefonun geri tuşu (konum → hizmet → seçim → uygulama).
+  function toRole() {
+    setErr("");
+    setStep("role");
+  }
+  function toOffer() {
+    setErr("");
+    setStep("offer");
+  }
+  useBackClose(Boolean(onCancel), () => onCancel?.());
+  useBackClose(step !== "role", toRole);
+  useBackClose(step === "location" && needsOfferStep, toOffer);
 
   const intent: PreferredIntent | null = seek && offer ? "both" : seek ? "seek" : offer ? "offer" : null;
 
@@ -112,7 +133,7 @@ export function OnboardingFlow({
     setBusy(true);
     try {
       await persist({ skipped: true, completed: true });
-      onDone(intent, offer && laundryAdded);
+      onDone(intent, offer && (laundryAdded || hasOffer));
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Kaydedilemedi.");
     } finally {
@@ -122,11 +143,11 @@ export function OnboardingFlow({
 
   function nextFromRole() {
     if (!intent) {
-      setErr("En az birini seç veya şimdi değil de.");
+      setErr("En az birini seç ya da aşağıdan “Şimdi değil”e dokun.");
       return;
     }
     setErr("");
-    setStep(offer ? "offer" : "location");
+    setStep(needsOfferStep ? "offer" : "location");
   }
 
   function nextFromOffer() {
@@ -181,7 +202,7 @@ export function OnboardingFlow({
     setBusy(true);
     try {
       await persist({ completed: true });
-      onDone(intent, offer && laundryAdded);
+      onDone(intent, offer && (laundryAdded || hasOffer));
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Kaydedilemedi.");
     } finally {
@@ -192,19 +213,37 @@ export function OnboardingFlow({
   return (
     <div className="flex h-dvh flex-col bg-[var(--paper)] px-5 pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       <div className="mx-auto flex min-h-0 w-full max-w-lg flex-1 flex-col">
-        <KomsudanLogo size="lg" className="shrink-0" />
-        <p className="mt-3 shrink-0 font-[family-name:var(--font-display)] text-xl leading-snug">
-          {LAUNDRY_PRODUCT_NAME} — harita ona göre açılsın.
-        </p>
+        {/* Fiyat ve konum adımlarında form alanı küçük telefonda sıkışmasın: logo küçülür, slogan yalnız ilk adımda. */}
+        <KomsudanLogo
+          size={step === "role" ? "lg" : "md"}
+          className="shrink-0 [@media(max-height:600px)]:text-[1.28rem]"
+        />
+        {step === "role" ? (
+          <p className="mt-3 shrink-0 font-[family-name:var(--font-display)] text-xl leading-snug [@media(max-height:700px)]:hidden">
+            {LAUNDRY_PRODUCT_NAME} · Çukurambar pilotu
+          </p>
+        ) : null}
 
-        <div className="k-rise mt-6 flex min-h-0 flex-1 flex-col rounded-3xl bg-[var(--card)] p-5 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]">
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="k-rise mt-4 flex min-h-0 flex-1 flex-col rounded-3xl bg-[var(--card)] p-5 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]">
+          {/* Alt boşluk: kaydırınca son satır sabit "Devam" alanının dibine yapışıp kesik görünmesin. */}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4 [scroll-padding-bottom:1rem]">
+          {step !== "role" || onCancel ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => (step === "location" && needsOfferStep ? toOffer() : step !== "role" ? toRole() : onCancel?.())}
+              className="k-press -mt-1 mb-2 -ml-1 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm text-[var(--muted)] disabled:opacity-50"
+            >
+              ← {step === "role" ? "Vazgeç" : "Geri"}
+            </button>
+          ) : null}
           {step === "role" && (
             <>
-              <HomeLaundryScene />
+              {/* Uygulamanın içinden (harita logosu) açılınca süs sahnesi yer kaplamasın; seçimler ilk bakışta görünsün. */}
+              {onCancel ? null : <HomeLaundryScene />}
               <h1 className="font-[family-name:var(--font-display)] text-2xl">Nasıl başlayalım?</h1>
               <p className="mt-2 text-sm text-[var(--muted)]">
-                İkisini de seçebilirsin; seçili kartta ✓ görünür. Dokununca seçim açılır/kapanır.
+                Ne yapmak istiyorsun? İkisini birden de seçebilirsin; sonra Hesap’tan değiştirebilirsin.
               </p>
               <div className="mt-4 grid gap-2">
                 <OnboardingRoleCard
@@ -219,7 +258,11 @@ export function OnboardingFlow({
                 <OnboardingRoleCard
                   on={offer}
                   title="Hizmet vermek istiyorum"
-                  hint="Makine kapasiteni gir, talepleri kabul et, kazancın teslimden sonra cüzdanına yatsın."
+                  hint={
+                    hasOffer
+                      ? "Hizmet kartın kayıtlı; fiyat ve kapasiteni Hizmet sekmesinden değiştirirsin."
+                      : "Paketini ve fiyatını seç, talepleri kabul et; kazancın teslimden sonra cüzdanına yatar."
+                  }
                   onClick={() => {
                     setOffer((v) => !v);
                     setLaundryAdded(false);
@@ -232,25 +275,31 @@ export function OnboardingFlow({
 
           {step === "offer" && (
             <>
-              <h1 className="font-[family-name:var(--font-display)] text-2xl">{LAUNDRY_PRODUCT_NAME}</h1>
+              <h1 className="font-[family-name:var(--font-display)] text-2xl">Hizmetini tanımla</h1>
               <p className="mt-2 text-sm text-[var(--muted)]">
-                Sunduğun paketleri seç. Yalnız seçili kutuya orta boy fiyatı yaz.
+                Müşteri haritada kurutma tipini ve paket fiyatlarını görür. Hepsini sonra Hizmet sekmesinden
+                değiştirebilirsin.
               </p>
               <LaundryOfferSetup
                 dryingType={dryingType}
                 offered={offered}
                 prices={prices}
-                added={laundryAdded}
                 onDrying={(id) => {
                   setDryingType(id);
                   setLaundryAdded(false);
                   setErr("");
                 }}
                 onTogglePack={(id) => {
+                  const turningOn = !offered.includes(id);
                   setOffered((prev) => {
                     if (prev.includes(id)) return prev.filter((x) => x !== id);
                     return LAUNDRY_PACKAGES.map((p) => p.id).filter((x) => x === id || prev.includes(x));
                   });
+                  // Paket açılınca önerilen orta boy fiyatı hazır gelsin; komşu isterse değiştirir.
+                  if (turningOn && !prices[id].trim()) {
+                    const suggested = LAUNDRY_PACKAGES.find((p) => p.id === id)?.pricePerPiece;
+                    if (suggested) setPrices((prev) => ({ ...prev, [id]: String(suggested) }));
+                  }
                   setLaundryAdded(false);
                   setErr("");
                 }}
@@ -259,7 +308,6 @@ export function OnboardingFlow({
                   setLaundryAdded(false);
                   setErr("");
                 }}
-                onAdd={() => void addLaundry()}
               />
             </>
           )}
@@ -268,7 +316,10 @@ export function OnboardingFlow({
             <>
               <h1 className="font-[family-name:var(--font-display)] text-2xl">Konum</h1>
               <p className="mt-2 text-sm text-[var(--muted)]">
-                Yakındaki komşular için. İzin yoksa mahalle seç — Çukurambar pilotu.
+                {offer
+                  ? "Müşteriler sana olan uzaklığı buna göre görür."
+                  : "Sana en yakın komşuları göstermek için."}{" "}
+                Konum izni vermek istemezsen mahalleni seç.
               </p>
               <button
                 type="button"
@@ -326,7 +377,7 @@ export function OnboardingFlow({
                     key={n.name}
                     type="button"
                     onClick={() => pickNeighborhood(n.name)}
-                    className={`rounded-full px-3 py-1.5 text-xs ring-1 ${
+                    className={`min-h-9 rounded-full px-3 py-1.5 text-xs ring-1 ${
                       neighborhood === n.name
                         ? "bg-[var(--teal)] text-white ring-[var(--teal)]"
                         : "bg-[var(--paper)] ring-[var(--line)]"
@@ -369,12 +420,20 @@ export function OnboardingFlow({
                 onClick={() => void finishCustomer()}
                 className="k-press k-cta w-full rounded-full bg-[var(--clay)] py-3 text-sm font-medium text-white"
               >
-                {busy ? "Kaydediliyor…" : offer && laundryAdded ? "Hizmet masasına geç" : "Haritaya geç"}
+                {busy ? "Kaydediliyor…" : offer && (laundryAdded || hasOffer) ? "Hizmet masasına geç" : "Haritaya geç"}
               </button>
             )}
-            <button type="button" disabled={busy || locBusy} onClick={() => void skip()} className="mt-3 w-full text-xs text-[var(--muted)]">
-              Şimdi değil
-            </button>
+            {/* İçeriden açıldıysa "← Vazgeç" var; ikinci bir "Şimdi değil" kafa karıştırır ve tercihleri sıfırlar. */}
+            {onCancel ? null : (
+              <button
+                type="button"
+                disabled={busy || locBusy}
+                onClick={() => void skip()}
+                className="mt-1 min-h-11 w-full text-xs text-[var(--muted)]"
+              >
+                Şimdi değil
+              </button>
+            )}
           </div>
         </div>
       </div>

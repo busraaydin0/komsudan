@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useBackClose } from "@/lib/useBackClose";
 import type { Account } from "@/lib/types";
 import { logoutSession, patchAccount, postDeviceSms, postPasskey, requestOtp, verifyOtp } from "@/lib/api";
 import { formatPhone } from "@/lib/phone";
@@ -10,6 +11,14 @@ import { KomsudanLogo } from "@/components/KomsudanLogo";
 import { canUsePasskey, pilotPasskeyId, registerPasskey } from "@/lib/passkey";
 
 type Step = "phone" | "otp" | "identity" | "passkey";
+
+/** Sunucu: aynı numaraya dakikada bir giriş kodu. */
+const OTP_RESEND_MS = 60_000;
+
+/** Yapıştırılan / otomatik doldurulan koddan yalnız rakamlar (en çok 6). */
+function codeDigits(raw: string) {
+  return raw.replace(/\D/g, "").slice(0, 6);
+}
 
 function nextStep(account: Account | null): Step | "done" {
   if (!account) return "phone";
@@ -41,6 +50,15 @@ export function LoginGate({
   const [smsCode, setSmsCode] = useState("");
   /** Cihaz onay kodunu yeniden istemek için kalan saniye (O-N2). */
   const [smsWait, setSmsWait] = useState(0);
+  /** Giriş kodu: aynı numaraya dakikada bir kod gider; geri dönüp tekrar istemek hata vermesin. */
+  const [sentTo, setSentTo] = useState<{ digits: string; at: number } | null>(null);
+  const [otpWait, setOtpWait] = useState(0);
+
+  useEffect(() => {
+    if (otpWait <= 0) return;
+    const t = setTimeout(() => setOtpWait((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [otpWait]);
 
   useEffect(() => {
     if (smsWait <= 0) return;
@@ -48,13 +66,23 @@ export function LoginGate({
     return () => clearTimeout(t);
   }, [smsWait]);
 
-  async function sendCode() {
+  async function sendCode(resend = false) {
+    if (busy) return;
     setErr("");
+    const digits = phone.replace(/\D/g, "").slice(-10);
+    if (!resend && sentTo?.digits === digits && Date.now() - sentTo.at < OTP_RESEND_MS && sms) {
+      // Aynı numaraya az önce kod gitti: yenisini istemeden kod ekranına dön.
+      setStep("otp");
+      return;
+    }
     setBusy(true);
     try {
       const res = await requestOtp(phone);
       setSms(res.sms);
       setDemo(res.demoCode);
+      setCode("");
+      setSentTo({ digits, at: Date.now() });
+      setOtpWait(OTP_RESEND_MS / 1000);
       setStep("otp");
     } catch (e) {
       const timed =
@@ -65,11 +93,12 @@ export function LoginGate({
     }
   }
 
-  async function checkCode() {
+  async function checkCode(value = code) {
+    if (busy) return;
     setErr("");
     setBusy(true);
     try {
-      const a = await verifyOtp(phone, code, terms);
+      const a = await verifyOtp(phone, value, terms);
       setMe(a);
       const n = nextStep(a);
       if (n === "done") await onReady();
@@ -78,6 +107,8 @@ export function LoginGate({
       const timed =
         e instanceof DOMException || (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError"));
       setErr(timed ? "Sunucu meşguldü. Biraz sonra tekrar dene." : e instanceof Error ? e.message : "Kod doğrulanamadı.");
+      // Yanlış kodu silmek zorunda kalmasın: alan boşalır, yeniden yazabilir.
+      setCode("");
     } finally {
       setBusy(false);
     }
@@ -154,11 +185,12 @@ export function LoginGate({
     }
   }
 
-  async function confirmSmsLock() {
+  async function confirmSmsLock(value = smsCode) {
+    if (busy) return;
     setErr("");
     setBusy(true);
     try {
-      await postDeviceSms(smsCode);
+      await postDeviceSms(value);
       await afterLock();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Kod doğrulanamadı.");
@@ -166,6 +198,49 @@ export function LoginGate({
       setBusy(false);
     }
   }
+
+  /** Her adımda bir öncekine dön: SMS → numara, kimlik → numara (oturumu kapatır), yüz → kimlik, SMS onayı → yüz seçenekleri. */
+  function goBack() {
+    setErr("");
+    if (step === "otp") {
+      setCode("");
+      setStep("phone");
+    } else if (step === "identity") {
+      void signOut();
+    } else if (step === "passkey") {
+      if (smsLock) {
+        setSmsLock(null);
+        setSmsCode("");
+      } else {
+        setName(me?.name ?? name);
+        setStep("identity");
+      }
+    }
+  }
+
+  // Telefonun / tarayıcının geri tuşu da bir önceki adıma götürsün (uygulamadan çıkmasın).
+  // Her adım kendi geçmiş kaydını tutar; giriş bitince kayıtlar temizlenir.
+  useBackClose(step !== "phone", () => {
+    setErr("");
+    if (step === "otp") {
+      setCode("");
+      setStep("phone");
+    } else {
+      void signOut();
+    }
+  });
+  useBackClose(step === "passkey", () => {
+    setErr("");
+    setSmsLock(null);
+    setSmsCode("");
+    setName(me?.name ?? name);
+    setStep("identity");
+  });
+  useBackClose(step === "passkey" && Boolean(smsLock), () => {
+    setErr("");
+    setSmsLock(null);
+    setSmsCode("");
+  });
 
   async function signOut() {
     setErr("");
@@ -181,41 +256,72 @@ export function LoginGate({
   }
 
   return (
-    <div className="flex h-dvh flex-col bg-[var(--paper)] px-5 pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+    <div className="flex min-h-dvh flex-col bg-[var(--paper)] px-5 pt-[max(2.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       <div className="mx-auto flex w-full max-w-lg flex-1 flex-col">
         <KomsudanLogo size="lg" />
-        <p className="mt-3 font-[family-name:var(--font-display)] text-xl leading-snug">
+        {/* Kısa ekranda (iPhone SE) giriş kartı ilk bakışta görünsün: slogan küçülür / gizlenir. */}
+        <p className="mt-3 font-[family-name:var(--font-display)] text-xl leading-snug [@media(max-height:700px)]:text-lg [@media(max-height:600px)]:hidden">
           Önceliğimiz, kendinizi evinizde gibi güvende hissetmeniz.
         </p>
-        <p className="mt-1.5 text-sm text-[var(--muted)]">
+        <p className="mt-1.5 text-sm text-[var(--muted)] [@media(max-height:700px)]:hidden">
           Çukurambar. Çamaşır kapında; eve kimse girmez.
         </p>
 
-        <ol className="mt-8 flex gap-2 text-[11px] font-medium tracking-wide text-[var(--muted)] uppercase">
+        <ol aria-label="Giriş adımları" className="mt-8 flex [@media(max-height:700px)]:mt-5 gap-2 text-[11px] font-medium tracking-wide text-[var(--muted)] uppercase">
           {(["Telefon", "SMS", "Kimlik", "Yüz"] as const).map((label, i) => {
             const order: Step[] = ["phone", "otp", "identity", "passkey"];
             const on = order.indexOf(step) >= i;
             return (
-              <li key={label} className={on ? "text-[var(--teal)]" : undefined}>
+              <li
+                key={label}
+                aria-current={order.indexOf(step) === i ? "step" : undefined}
+                className={on ? "text-[var(--teal)]" : undefined}
+              >
                 {label}
               </li>
             );
           })}
         </ol>
 
-        <div className="k-rise mt-6 rounded-3xl bg-[var(--card)] p-5 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]">
+        <div className="k-rise mt-6 rounded-3xl bg-[var(--card)] p-5 [@media(max-height:700px)]:mt-4 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]">
+          {step !== "phone" && (
+            <button
+              type="button"
+              disabled={busy || faceBusy}
+              onClick={goBack}
+              className="k-press -mt-1 mb-2 -ml-1 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm text-[var(--muted)] disabled:opacity-50"
+            >
+              ← {step === "otp" || step === "identity" ? "Numarayı değiştir" : smsLock ? "Geri" : "Kimlik adımına dön"}
+            </button>
+          )}
           {step === "phone" && (
-            <>
+            <form
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (terms) void sendCode();
+                else setErr("Devam etmek için onay kutusunu işaretle.");
+              }}
+            >
               <h1 className="font-[family-name:var(--font-display)] text-2xl">Giriş</h1>
               <p className="mt-2 text-sm text-[var(--muted)]">
-                Numara, kimlik ve yüz kilidi bunun için. Komşun işler, sen evindeki gibi durursun.
+                Numaranı yaz; SMS ile gelen 6 haneli kodla giriş yap. Hesabın yoksa ilk girişte açılır.
               </p>
-              <label className="mt-4 block text-xs text-[var(--muted)]">Cep telefonu</label>
+              <label htmlFor="login-phone" className="mt-4 block text-xs text-[var(--muted)]">
+                Cep telefonu
+              </label>
               <input
+                id="login-phone"
+                type="tel"
                 inputMode="tel"
                 autoComplete="tel"
+                enterKeyHint="send"
+                maxLength={20}
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  if (err) setErr("");
+                }}
                 placeholder="5XX XXX XX XX"
                 className="mt-1 w-full rounded-2xl bg-[var(--paper)] px-3 py-3 text-base ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
               />
@@ -223,8 +329,11 @@ export function LoginGate({
                 <input
                   type="checkbox"
                   checked={terms}
-                  onChange={(e) => setTerms(e.target.checked)}
-                  className="mt-0.5 size-4 shrink-0 accent-[var(--teal)]"
+                  onChange={(e) => {
+                    setTerms(e.target.checked);
+                    if (err) setErr("");
+                  }}
+                  className="mt-0.5 size-5 shrink-0 accent-[var(--teal)]"
                 />
                 <span>
                   <Link href="/kvkk" target="_blank" rel="noopener" className="text-[var(--ink)] underline">
@@ -238,9 +347,8 @@ export function LoginGate({
                 </span>
               </label>
               <button
-                type="button"
+                type="submit"
                 disabled={busy || !terms}
-                onClick={() => void sendCode()}
                 className="k-press k-cta mt-4 w-full rounded-full bg-[var(--clay)] py-3 text-sm font-medium text-white disabled:opacity-50"
               >
                 {busy ? "Gönderiliyor…" : "SMS kodu al"}
@@ -250,11 +358,18 @@ export function LoginGate({
                   Devam etmek için yukarıdaki onay kutusunu işaretle.
                 </p>
               ) : null}
-            </>
+            </form>
           )}
 
           {step === "otp" && (
-            <>
+            <form
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (code.length === 6) void checkCode();
+                else setErr("Kod 6 haneli olmalı.");
+              }}
+            >
               <h1 className="font-[family-name:var(--font-display)] text-2xl">SMS kodu</h1>
               <p className="mt-2 text-sm text-[var(--muted)]">
                 {demo && sms ? sms : `Kod ${formatPhone(phone)} numarasına gönderildi.`}
@@ -267,46 +382,68 @@ export function LoginGate({
               <input
                 inputMode="numeric"
                 autoComplete="one-time-code"
+                enterKeyHint="done"
+                autoFocus
+                maxLength={6}
+                aria-label="SMS kodu"
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
+                onChange={(e) => {
+                  const v = codeDigits(e.target.value);
+                  setCode(v);
+                  if (err) setErr("");
+                  // 6 hane girilince (veya SMS'ten otomatik dolunca) kendiliğinden doğrula.
+                  if (v.length === 6 && v !== code) void checkCode(v);
+                }}
                 placeholder="6 haneli kod"
+                aria-invalid={Boolean(err)}
                 className="mt-4 w-full rounded-2xl bg-[var(--paper)] px-3 py-3 text-base tracking-[0.3em] ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
               />
+              {/* Küçük ekranda hata kartın altında kalmasın: kod alanının hemen altında. */}
+              {err ? (
+                <p role="alert" className="mt-2 text-sm text-[var(--clay)]">
+                  {err}
+                </p>
+              ) : null}
               <button
-                type="button"
-                disabled={busy}
-                onClick={() => void checkCode()}
-                className="k-press k-cta mt-4 w-full rounded-full bg-[var(--clay)] py-3 text-sm font-medium text-white"
+                type="submit"
+                disabled={busy || code.length < 6}
+                className="k-press k-cta mt-4 w-full rounded-full bg-[var(--clay)] py-3 text-sm font-medium text-white disabled:opacity-50"
               >
                 {busy ? "Kontrol…" : "Doğrula"}
               </button>
-              <div className="mt-3 flex justify-between gap-3 text-xs text-[var(--muted)]">
+              <div className="mt-2 flex justify-between gap-3 text-xs text-[var(--muted)]">
+                <span className="inline-flex min-h-11 items-center tabular-nums">{formatPhone(phone)}</span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setStep("phone");
-                    setErr("");
-                  }}
+                  disabled={busy || otpWait > 0}
+                  onClick={() => void sendCode(true)}
+                  className="min-h-11 text-right text-[var(--clay)] disabled:text-[var(--muted)]"
                 >
-                  Numarayı değiştir ({formatPhone(phone)})
-                </button>
-                <button type="button" disabled={busy} onClick={() => void sendCode()} className="text-[var(--clay)]">
-                  Kodu tekrar gönder
+                  {otpWait > 0 ? `Tekrar gönder (${otpWait} sn)` : "Kodu tekrar gönder"}
                 </button>
               </div>
-            </>
+            </form>
           )}
 
           {step === "identity" && (
-            <>
+            <form
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!personNameError(name)) void checkIdentity();
+              }}
+            >
               <h1 className="font-[family-name:var(--font-display)] text-2xl">Kimlik</h1>
               <p className="mt-2 text-sm text-[var(--muted)]">
-                Çamaşır yüz yüze ve kodla el değiştirdiği için adın doğrulanır. Pilot: e-Devlet / NFC simülasyonu.
-                TC kimlik numaranı saklamıyoruz.
+                Çamaşır kapıda, yüz yüze ve kodla el değiştirdiği için adını doğruluyoruz. Pilot sürümde e-Devlet
+                doğrulaması simüle edilir; TC kimlik numaranı saklamıyoruz.
               </p>
               <label className="mt-4 block text-xs text-[var(--muted)]">Ad soyad</label>
               <input
                 autoComplete="name"
+                autoCapitalize="words"
+                enterKeyHint="done"
+                aria-label="Ad soyad"
                 value={name}
                 maxLength={PERSON_NAME_MAX}
                 onChange={(e) => setName(e.target.value)}
@@ -317,14 +454,13 @@ export function LoginGate({
                 <p className="mt-1 text-xs text-[var(--clay)]">{personNameError(name)}</p>
               ) : null}
               <button
-                type="button"
+                type="submit"
                 disabled={busy || Boolean(personNameError(name))}
-                onClick={() => void checkIdentity()}
                 className="k-press k-cta mt-4 w-full rounded-full bg-[var(--ink)] py-3 text-sm font-medium text-[var(--paper)] disabled:opacity-50"
               >
                 {busy ? "Doğrulanıyor…" : "Kimliğimi doğrula"}
               </button>
-            </>
+            </form>
           )}
 
           {step === "passkey" && (
@@ -361,9 +497,15 @@ export function LoginGate({
                     <input
                       inputMode="numeric"
                       autoComplete="one-time-code"
+                      enterKeyHint="done"
+                      autoFocus
                       value={smsCode}
                       maxLength={6}
-                      onChange={(e) => setSmsCode(e.target.value.replace(/\D/g, ""))}
+                      onChange={(e) => {
+                        const v = codeDigits(e.target.value);
+                        setSmsCode(v);
+                        if (v.length === 6 && v !== smsCode) void confirmSmsLock(v);
+                      }}
                       placeholder="6 haneli kod"
                       aria-label="Cihaz onay kodu"
                       className="mt-3 w-full rounded-2xl bg-[var(--paper)] px-3 py-3 text-base tracking-[0.3em] ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
@@ -421,16 +563,18 @@ export function LoginGate({
             </>
           )}
 
-          {err && <p className="mt-3 text-sm text-[var(--clay)]">{err}</p>}
-          {me && (step === "identity" || step === "passkey") ? (
-            <button type="button" onClick={() => void signOut()} className="mt-4 w-full text-xs text-[var(--muted)]">
+          {err && step !== "otp" && (
+            <p role="alert" className="mt-3 text-sm text-[var(--clay)]">
+              {err}
+            </p>
+          )}
+          {/* Kimlik adımında üstteki "Numarayı değiştir" aynı işi yapar; burada yalnız yüz adımında. */}
+          {me && step === "passkey" ? (
+            <button type="button" onClick={() => void signOut()} className="mt-2 min-h-11 w-full text-xs text-[var(--muted)]">
               Başka numarayla gir / çıkış yap
             </button>
           ) : null}
         </div>
-        <p className="mt-auto pt-6 text-center text-[11px] text-[var(--muted)]">
-          Çamaşır kapında. Eve kimse girmez.
-        </p>
       </div>
     </div>
   );

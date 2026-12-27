@@ -47,6 +47,8 @@ export type OrderRow = {
   cancel_note: string | null;
   /** Müşterinin kapı adresi (bina / daire / kapı notu); 0011. */
   door_address: string | null;
+  /** 0015: provider_picks | customer_drops */
+  handoff?: string | null;
   /** Son erteleme gerekçesi (0013). */
   delay_reason?: string | null;
 };
@@ -73,6 +75,7 @@ export type InsertOrderInput = {
   respond_by?: string | null;
   public_code?: string | null;
   door_address?: string | null;
+  handoff?: string | null;
 };
 
 export function getOrderRow(id: string): OrderRow | undefined {
@@ -135,12 +138,12 @@ export function insertOrderRow(input: InsertOrderInput) {
         id, provider_id, package_id, express, drop_method, slot, note, total, commission,
         status, created_at, updated_at, payment_status, user_id, delivery_mode,
         scheduled_window_start, size, machine_units, price_change,
-        estimated_delivery_date, respond_by, public_code, door_address
+        estimated_delivery_date, respond_by, public_code, door_address, handoff
       ) VALUES (
         @id, @provider_id, @package_id, @express, @drop_method, @slot, @note, @total, @commission,
         @status, @created_at, @updated_at, 'authorized', @user_id, @delivery_mode,
         @scheduled_window_start, @size, @machine_units, 'none',
-        @estimated_delivery_date, @respond_by, @public_code, @door_address
+        @estimated_delivery_date, @respond_by, @public_code, @door_address, @handoff
       )`,
     )
     .run({
@@ -149,6 +152,7 @@ export function insertOrderRow(input: InsertOrderInput) {
       public_code: input.public_code ?? null,
       ...input,
       door_address: input.door_address ?? null,
+      handoff: input.handoff === "customer_drops" ? "customer_drops" : "provider_picks",
     });
 }
 

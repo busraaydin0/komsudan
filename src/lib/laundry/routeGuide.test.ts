@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDistance, stepText, straightRoute } from "./routeGuide";
+import { formatDistance, shouldRefreshRoute, stepText, straightRoute } from "./routeGuide";
 
 describe("routeGuide", () => {
   it("manevrayı Türkçe yazar", () => {
@@ -17,5 +17,12 @@ describe("routeGuide", () => {
     expect(route.coordinates).toHaveLength(2);
     expect(route.steps.at(-1)?.text).toBe("Kapıya vardın");
     expect(route.distanceM).toBeGreaterThan(100);
+  });
+
+  it("kısa yürüyüşte rota yenilenmez, uzaklaşınca yenilenir", () => {
+    const start = { lat: 39.90313, lng: 32.80286 };
+    expect(shouldRefreshRoute(start, null)).toBe(true);
+    expect(shouldRefreshRoute({ lat: 39.9032, lng: 32.80286 }, start)).toBe(false);
+    expect(shouldRefreshRoute({ lat: 39.9042, lng: 32.80286 }, start)).toBe(true);
   });
 });

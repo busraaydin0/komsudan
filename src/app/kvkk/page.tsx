@@ -34,7 +34,9 @@ export default function KvkkPage() {
           </li>
           <li>
             <strong>Konum:</strong> mahalle bilgisi ve haritada seçtiğin ev konumu (enlem/boylam). Konum yalnız
-            yakındaki hizmet verenleri göstermek ve kapı adresini eşleştirmek için kullanılır.
+            yakındaki hizmet verenleri göstermek ve kapı adresini eşleştirmek için kullanılır. Hizmet verenin kapı
+            konumu, müşteri çamaşırı kendisi götürmeyi seçtiyse yalnız o siparişin alımı sürerken müşteriye yol
+            tarifi için gösterilir.
           </li>
           <li>
             <strong>Görsel kayıtlar:</strong> alım ve teslim sırasında kapıda çekilen çamaşır/teslim
@@ -98,7 +100,8 @@ export default function KvkkPage() {
       <InfoSection title="5. Aktarım">
         <p>
           Sipariş verdiğinde adın, siparişin, kapı konumun ve fotoğraflar yalnız o siparişin hizmet vereniyle
-          paylaşılır; telefon numaran gösterilmez, iletişim uygulama içi mesajla olur. Veriler pilot sunucusunda
+          paylaşılır. Çamaşırı kendin götürmeyi seçersen hizmet verenin kapı konumu da yalnız alım süresince
+          sana gösterilir. Telefon numarası iki tarafa da gösterilmez, iletişim uygulama içi mesajla olur. Veriler pilot sunucusunda
           tutulur; reklam veya pazarlama amacıyla üçüncü kişilere aktarılmaz. Harita karoları açık kaynaklı bir
           harita sunucusundan (OpenFreeMap) yüklenir; bu istekte konum bilgin değil, yalnız görüntülenen harita
           bölgesi iletilir. Kanunen yetkili kurumların talebi saklıdır.

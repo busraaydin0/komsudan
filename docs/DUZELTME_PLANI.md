@@ -24,7 +24,7 @@ Raporlar arasında çakışan bulgular aşağıdaki prompt'larda **tek iş** ola
 Bunlar kod düzeltilmese bile demonun çökmesini önler.
 
 - [ ] **Demoyu 08:00–17:00 arasında yap.** Acil teslim "bugün alım" demek; akşam saatlerinde (a) acil filtresinde Elif kalıyor ama seçilebilir alım penceresi yok, (b) seed'deki acil sipariş girişte "Yanıt gelmedi… iptal edildi" bildirimiyle düşüyor. (Kalıcı çözüm: Prompt 5.)
-- [ ] **`npm run demo:reset`'i sunumdan hemen önce çalıştır.** Seed'deki bekleyen sipariş 45 dk, acil sipariş 2 sa sonra otomatik "cevapsız" oluyor.
+- [ ] **`npm run demo:reset`'i sunumdan hemen önce çalıştır.** Seed'deki bekleyen sipariş 6 sa, acil sipariş 15 dk sonra otomatik "cevapsız" oluyor. Güncel adımlar: [DEMO_SENARYOSU.md](DEMO_SENARYOSU.md).
 - [ ] **`.env` içinde `WALLET_PENDING_WAIT_MS=60` yaz (60000 değil).** Değişkenin adı ms dese de kod **saniye** okuyor; 60000 yazılırsa bekleme 16 saat olur.
 - [ ] **`npm run dev` ile ve `http://localhost:3000` üzerinden sun.** Production modunda (`npm start`) pilot onay butonu gizli; LAN IP'si (http://192.168…) üzerinden açılırsa passkey çalışmaz ve hiçbir yeni kullanıcı onboarding'i bitiremez.
 - [ ] **İnternet bağlantısını kontrol et.** Harita karoları dış sunuculardan geliyor; ağ yoksa harita bej boş alan olarak kalıyor. Yedek olarak liste görünümünü göstermeye hazır ol.

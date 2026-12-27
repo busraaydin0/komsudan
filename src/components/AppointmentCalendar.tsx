@@ -231,7 +231,7 @@ export function AppointmentCalendar({
                       disabled={disabled}
                       title={disabled ? (w.reason ?? day.reason ?? undefined) : undefined}
                       onClick={() => onPick(toAppointmentWindow(w))}
-                      className={`k-chip rounded-full px-3 py-1.5 text-xs ring-1 ${tone} ${
+                      className={`k-chip min-h-9 rounded-full px-3 py-1.5 text-xs ring-1 ${tone} ${
                         selected ? "bg-[var(--teal)] text-white ring-[var(--teal)]" : ""
                       } ${disabled ? "cursor-not-allowed bg-[var(--paper)]" : ""}`}
                     >

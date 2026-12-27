@@ -61,8 +61,24 @@ export const PENDING_CUSTOMER_HINT =
   "Talebin hizmet verene iletildi. Onay bekleniyor; süre dolarsa talep kendiliğinden düşer ve tutar iade edilir.";
 
 /** Sipariş türüne göre tek cevap süresi (bildirimde iki süre birden yazmasın). */
-export function pendingCustomerHint(express: boolean) {
-  return `Talebin hizmet verene iletildi. ${express ? "15" : "45"} dakika içinde yanıt gelmezse talep düşer ve tutar iade edilir.`;
+/**
+ * Sipariş verilince müşteriye giden bildirim. Hizmet veren çalışma saati dışındaysa cevap süresi
+ * ilk çalışma anından başlar; o zaman "45 dakika" yerine son yanıt anı yazılır.
+ */
+export function pendingCustomerHint(express: boolean, respondBy?: string | null, now = Date.now()) {
+  const minutes = express ? 15 : 45;
+  const deadline = respondBy ? Date.parse(respondBy) : NaN;
+  if (Number.isFinite(deadline) && deadline - now > (minutes + 5) * 60_000) {
+    const at = new Date(deadline).toLocaleString("tr-TR", {
+      timeZone: "Europe/Istanbul",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    return `Talebin hizmet verene iletildi. Hizmet veren şu an çalışma saatinde değil; son yanıt anı ${at}. Yanıt gelmezse talep düşer ve tutar iade edilir.`;
+  }
+  return `Talebin hizmet verene iletildi. ${minutes} dakika içinde yanıt gelmezse talep düşer ve tutar iade edilir.`;
 }
 export const ACCEPTED_CUSTOMER_HINT = "Hizmet veren kabul etti";
 
@@ -180,7 +196,7 @@ export function providerAdvanceLabel(
 }
 
 /** Müşteri takip ekranı alt metni. */
-export function customerStatusHint(status: OrderStatusId): string {
+export function customerStatusHint(status: OrderStatusId, reviewed = false): string {
   if (status === "pending") return PENDING_CUSTOMER_HINT;
   if (status === "accepted") return ACCEPTED_CUSTOMER_HINT;
   if (status === "ready") return "Hizmet veren kodu girince iş biter ve para geçer.";
@@ -188,7 +204,9 @@ export function customerStatusHint(status: OrderStatusId): string {
     return "Kodsuz teslim bildirildi. İtiraz etmezsen süre dolunca teslim tamamlanır ve ödeme geçer.";
   }
   if (status === "disputed") return "İtirazın yönetimde; karar çıkana kadar ödeme bekletilir.";
-  if (status === "completed") return "Teslim bitti. İstersen yorum ve fotoğraf bırak.";
+  if (status === "completed") {
+    return reviewed ? "Teslim bitti. Yorumun için teşekkürler." : "Teslim bitti. İstersen yorum ve fotoğraf bırak.";
+  }
   return STATUS_META[status].trackLabel;
 }
 

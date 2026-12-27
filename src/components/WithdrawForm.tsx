@@ -27,6 +27,8 @@ export function WithdrawForm({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
+  /** Alan hatası yazarken değil, alandan çıkınca (veya Çek'e basınca) görünür. */
+  const [seen, setSeen] = useState({ iban: false, holder: false, papara: false });
 
   const amount = custom.trim() ? Number(custom.replace(",", ".")) : balance;
   const amountError =
@@ -39,11 +41,16 @@ export function WithdrawForm({
           : amount > balance
             ? `Çekilebilir bakiyen ${tl(balance)}; en fazla bu kadar çekebilirsin.`
             : null;
-  const destError =
+  const ibanErr = iban.trim() ? ibanError(iban) : null;
+  const holderErr = holder.trim() ? personNameError(holder) : null;
+  const paparaErr =
+    papara.trim() && !/^\d{10}$/.test(papara.replace(/\s+/g, "")) ? "Papara numarası 10 rakam olmalı." : null;
+  const destError = method === "iban" ? (ibanErr ?? holderErr) : paparaErr;
+  const destShown =
     method === "iban"
-      ? (iban.trim() ? ibanError(iban) : null) ?? (holder.trim() ? personNameError(holder) : null)
-      : papara.trim() && !/^\d{10}$/.test(papara.replace(/\s+/g, ""))
-        ? "Papara numarası 10 rakam olmalı."
+      ? ((seen.iban ? ibanErr : null) ?? (seen.holder ? holderErr : null))
+      : seen.papara
+        ? paparaErr
         : null;
   const destFilled = method === "iban" ? Boolean(iban.trim() && holder.trim()) : Boolean(papara.trim());
   const ready = !amountError && !destError && destFilled;
@@ -53,6 +60,7 @@ export function WithdrawForm({
   async function submit() {
     setErr("");
     setOk("");
+    setSeen({ iban: true, holder: true, papara: true });
     if (!ready) {
       setErr(amountError ?? destError ?? (method === "iban" ? "IBAN ve hesap sahibini yaz." : "Papara numaranı yaz."));
       return;
@@ -102,11 +110,16 @@ export function WithdrawForm({
             <input
               value={iban}
               onChange={(e) => setIban(e.target.value.toUpperCase())}
+              onBlur={() => setSeen((v) => ({ ...v, iban: true }))}
+              aria-invalid={Boolean(seen.iban && ibanErr)}
               inputMode="text"
               autoComplete="off"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
               maxLength={34}
               placeholder="TR00 0000 0000 0000 0000 0000 00"
-              className={`${FIELD} tracking-wide tabular-nums`}
+              className={`${FIELD} tabular-nums`}
             />
           </label>
           <label className="mt-2 block text-xs text-[var(--muted)]">
@@ -114,7 +127,10 @@ export function WithdrawForm({
             <input
               value={holder}
               onChange={(e) => setHolder(e.target.value)}
+              onBlur={() => setSeen((v) => ({ ...v, holder: true }))}
+              aria-invalid={Boolean(seen.holder && holderErr)}
               autoComplete="name"
+              autoCapitalize="words"
               maxLength={PERSON_NAME_MAX}
               className={FIELD}
             />
@@ -126,6 +142,8 @@ export function WithdrawForm({
           <input
             value={papara}
             onChange={(e) => setPapara(e.target.value.replace(/[^\d\s]/g, ""))}
+            onBlur={() => setSeen((v) => ({ ...v, papara: true }))}
+            aria-invalid={Boolean(seen.papara && paparaErr)}
             inputMode="numeric"
             maxLength={13}
             placeholder="10 haneli numara"
@@ -149,13 +167,15 @@ export function WithdrawForm({
         value={custom}
         onChange={(e) => setCustom(e.target.value.replace(/[^\d]/g, ""))}
         inputMode="numeric"
+        enterKeyHint="done"
+        maxLength={6}
         aria-label="Çekilecek tutar"
         placeholder="Daha az tutar (₺)"
         className={FIELD}
       />
-      {(custom.trim() && amountError) || destError || err ? (
+      {(custom.trim() && amountError) || destShown || err ? (
         <p role="alert" className="mt-2 text-sm text-[var(--clay)]">
-          {err || (custom.trim() && amountError) || destError}
+          {err || (custom.trim() && amountError) || destShown}
         </p>
       ) : null}
       {ok ? <p className="mt-2 text-sm text-[var(--teal)]">{ok}</p> : null}
