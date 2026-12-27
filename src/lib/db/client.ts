@@ -51,5 +51,7 @@ function open() {
 
 export function db() {
   if (!g.__komsuDb) return open();
+  // Süreç ayaktayken yeni migration dosyası gelirse kolon eksik kalmasın.
+  migrate(g.__komsuDb);
   return g.__komsuDb;
 }
