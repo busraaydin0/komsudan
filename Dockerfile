@@ -17,7 +17,8 @@ ENV NODE_ENV=production \
     PORT=3000 \
     HOSTNAME=0.0.0.0
 EXPOSE 3000
-VOLUME ["/app/data"]
+# Kalıcı veri /app/data altında (SQLite + fotoğraflar). VOLUME satırı yok:
+# Railway gibi platformlar onu reddeder; disk compose'ta / platform panelinde bağlanır.
 
 ENTRYPOINT ["sh", "docker/entrypoint.sh"]
 CMD ["npm", "start"]
