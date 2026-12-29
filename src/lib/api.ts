@@ -579,9 +579,17 @@ export async function fetchMyPhotos() {
   return data.data.photos;
 }
 
+/** iOS kamera dosya adı UTF-8 olunca Safari `filename*` ekler; sunucu formu ASCII adla alır. */
+function asciiUploadFile(file: File): File {
+  const ext = file.type.includes("png") ? "png" : file.type.includes("webp") ? "webp" : "jpg";
+  const ascii = /^[\x20-\x7E]+$/.test(file.name) && !file.name.includes("*");
+  if (ascii && file.name) return file;
+  return new File([file], `photo.${ext}`, { type: file.type || "image/jpeg" });
+}
+
 export async function uploadMyPhoto(file: File) {
   const body = new FormData();
-  body.append("file", file);
+  body.append("file", asciiUploadFile(file));
   const data = await readJson<{ data: { photo: WorkPhoto; photos: WorkPhoto[] } }>(
     await fetch("/api/me/photos", { method: "POST", body }),
   );
@@ -597,7 +605,7 @@ export async function deleteMyPhoto(id: string) {
 
 export async function uploadMyAvatar(file: File) {
   const body = new FormData();
-  body.append("file", file);
+  body.append("file", asciiUploadFile(file));
   const data = await readJson<{ data: { avatarUrl: string } }>(
     await fetch("/api/me/avatar", { method: "POST", body }),
   );
@@ -606,7 +614,7 @@ export async function uploadMyAvatar(file: File) {
 
 export async function uploadOrderPhoto(orderId: string, file: File, kind?: string) {
   const body = new FormData();
-  body.append("file", file);
+  body.append("file", asciiUploadFile(file));
   if (kind) body.append("kind", kind);
   const data = unwrapEnvelope(
     await readJson<{ data?: { photo: WorkPhoto }; photo?: WorkPhoto }>(
@@ -635,7 +643,7 @@ export async function postReview(
   if (input.timeliness != null) body.append("timeliness", String(input.timeliness));
   if (input.communication != null) body.append("communication", String(input.communication));
   if (input.wouldRepeat != null) body.append("wouldRepeat", input.wouldRepeat ? "yes" : "no");
-  for (const file of input.files) body.append("file", file);
+  for (const file of input.files) body.append("file", asciiUploadFile(file));
   const data = unwrapEnvelope(
     await readJson<{ data?: { review: Review }; review?: Review }>(
       await fetch(`/api/orders/${orderId}/review`, { method: "POST", body }),

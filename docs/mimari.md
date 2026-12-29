@@ -68,6 +68,7 @@ Paket `tam` için ütü adımı (`ironing`) takip çizgisinde görünür.
 | Sipariş yetkisi (K-012/K-013) | İşlem bazlı; `REQUIRE_PROVIDER_TO_MUTATE` yok. Kimlik: `user.id === orders.provider_id` veya `user_id`. Sipariş mutasyonu: hizmet veren **veya** `super_admin` bayrağı. Veren: kabul, red, alım/teslim kodu, washing/ironing/ready, erteleme, iş fotoğrafı. Müşteri: alım özeti, boy artışı, iptal, yorum, uyuşmazlık açma. Mesaj: iki taraf. Görme: yalnız taraf veya super_admin. Yanlış işlem 403 `FORBIDDEN` “Bu işlemi yapma yetkiniz yok.” `ALLOW_SELF_ORDER` açıkken aynı hesap her iki kimliği de taşır. |
 | Roller (K-013) | Aşağıdaki matris. Rol ve `super_admin` yalnız DB’den; HTTP/OTP/profil gövdesi rol yazamaz. `requireAuth` içinde `role===admin` bypass yok. |
 | Yönetim | `GET /api/admin/providers`, `GET /api/admin/providers/[id]/monthly?month=`, `GET /api/admin/kpi?month=`, `POST /api/admin/providers/[id]/suspend`. Yetki `requireStaffAdmin` (`service_admin` veya `super_admin`). Admin hesabı: `npm run admin:create` (production’da da, audit + cüzdan). Demo admin/passkey yalnız `NODE_ENV !== production`. |
+| Fotoğraf yükleme | JPEG/PNG/WebP, 2,5 MB. iOS `filename*` Node form parser’ını düşürür; sunucu başlığı sadeleştirir. |
 | OTP | Geliştirmede `demoCode`; prod’da gerçek SMS henüz yok. |
 | TypeScript | `strict: true`; `any` / `@ts-ignore` yok (knip + `npm run check`). |
 

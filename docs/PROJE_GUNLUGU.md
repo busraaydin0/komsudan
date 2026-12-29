@@ -6,6 +6,10 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-29 – iPad/telefon fotoğraf: form verisi okunamadı
+- Safari yüklemede `filename*` gönderiyor; Node 22 `formData()` düşüyor, istemci “Form verisi okunamadı.” görüyordu.
+- Parça başlığından `filename*` silinir; istemci dosyayı ASCII adla yollar.
+
 ## 2026-12-29 – Alım kodu konum beklemez
 - Yol tarifi ekranı iş panelini "Kapıdayım" ile açıyordu; onaydan sonra kod ve yıkamaya geçiş için konuma varış şartı gibi duruyordu.
 - Panel tarifi açınca hemen görünür. Karttaki kod girişi aynı kalır. Yol tarifi isteğe bağlı.

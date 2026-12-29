@@ -100,4 +100,25 @@ describe("D5 yükleme boyutu", () => {
     await expect(parsePhotoUpload(req)).rejects.toMatchObject({ status: 413, code: "PAYLOAD_TOO_LARGE" });
     await expect(parsePhotoUpload(req)).rejects.toBeInstanceOf(ApiError);
   });
+
+  it("iOS filename* içeren multipart fotoğrafı okunur", async () => {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+    const boundary = "----WebKitFormBoundaryIOS";
+    const raw = Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\n` +
+          'Content-Disposition: form-data; name="file"; filename="IMG_0001.jpg"; filename*=UTF-8\'\'IMG_0001.jpg\r\n' +
+          "Content-Type: image/jpeg\r\n\r\n",
+      ),
+      jpeg,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    const req = new Request("http://localhost/api/orders/x/photos", {
+      method: "POST",
+      headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
+      body: raw,
+    });
+    const parsed = await parsePhotoUpload(req);
+    expect(parsed.buf.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))).toBe(true);
+  });
 });
