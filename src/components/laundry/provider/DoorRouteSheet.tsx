@@ -41,6 +41,8 @@ export function DoorRouteSheet({
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(true);
   const [workOpen, setWorkOpen] = useState(true);
+  /** Alttaki panelin kapladığı yükseklik (px): rota ve konum bunun üstüne sığdırılır. */
+  const panelPx = useRef(0);
   useBackClose(true, onClose);
 
   followRef.current = following;
@@ -117,6 +119,7 @@ export function DoorRouteSheet({
         el.innerHTML = "<span></span>";
         markerRef.current = new ml.Marker({ element: el }).setLngLat([32.80286, 39.90313]).addTo(map);
         destRef.current = new ml.Marker({ color: "#c45a24" });
+        map.setPadding({ top: 140, bottom: panelPx.current, left: 24, right: 24 });
         map.resize();
         const ready = routeRef.current;
         if (ready) {
@@ -132,7 +135,7 @@ export function DoorRouteSheet({
             (acc, point) => acc.extend(point),
             new ml.LngLatBounds(ready.coordinates[0], ready.coordinates[0]),
           );
-          map.fitBounds(bounds, { padding: 72, maxZoom: 16 });
+          map.fitBounds(bounds, { padding: { top: 150, bottom: panelPx.current + 40, left: 40, right: 40 }, maxZoom: 16 });
         }
       });
     });
@@ -165,6 +168,17 @@ export function DoorRouteSheet({
     markerRef.current?.setLngLat([here.lng, here.lat]);
     if (following) mapRef.current?.easeTo({ center: [here.lng, here.lat], duration: 450 });
   }, [here, following]);
+
+  // Panel açıkken haritanın görünür alanı yukarıda kalır: konum ve rota panelin altına düşmesin.
+  panelPx.current = doorWork && workOpen ? Math.round((typeof window === "undefined" ? 800 : window.innerHeight) * 0.4) : doorWork ? 80 : 24;
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.setPadding({ top: 140, bottom: panelPx.current, left: 24, right: 24 });
+    if (followRef.current && here) map.easeTo({ center: [here.lng, here.lat], duration: 300 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- yalnız panel durumu değişince
+  }, [workOpen, Boolean(doorWork)]);
 
   function recenter() {
     setFollowing(true);
@@ -200,17 +214,20 @@ export function DoorRouteSheet({
           </button>
         </div>
       </div>
-      {!(doorWork && workOpen) && (
-        <button
-          type="button"
-          onClick={recenter}
-          className={`absolute right-3 z-10 rounded-full bg-[var(--card)] px-4 py-2 text-sm font-medium shadow-[var(--shadow-card)] ring-1 ring-[var(--line)] ${
-            doorWork ? "bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4rem)]" : "bottom-[max(1rem,env(safe-area-inset-bottom))]"
-          }`}
-        >
-          Ortala
-        </button>
-      )}
+      {/* Tarif her zaman görünür kalır: panel en fazla ekranın ~%40'ı; Ortala panelin hemen üstünde. */}
+      <button
+        type="button"
+        onClick={recenter}
+        className={`absolute right-3 z-30 rounded-full bg-[var(--card)] px-4 py-2 text-sm font-medium shadow-[var(--shadow-card)] ring-1 ring-[var(--line)] ${
+          doorWork && workOpen
+            ? "bottom-[calc(40dvh+0.75rem)]"
+            : doorWork
+              ? "bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4rem)]"
+              : "bottom-[max(1rem,env(safe-area-inset-bottom))]"
+        }`}
+      >
+        Ortala
+      </button>
       {doorWork && !workOpen && (
         <div className="absolute inset-x-0 bottom-0 z-10 px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button
@@ -223,7 +240,7 @@ export function DoorRouteSheet({
         </div>
       )}
       {doorWork && workOpen && (
-        <div className="absolute inset-x-0 bottom-0 z-20 max-h-[75dvh] overflow-y-auto rounded-t-3xl bg-[var(--card)] px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]">
+        <div className="absolute inset-x-0 bottom-0 z-20 max-h-[40dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-[var(--card)] px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]">
           <div className="mx-auto max-w-lg">
             <div className="flex items-center justify-between gap-3">
               <p className="text-sm font-medium">{doorWorkLabel}</p>
@@ -232,7 +249,7 @@ export function DoorRouteSheet({
                 onClick={() => setWorkOpen(false)}
                 className="-mr-2 min-h-11 rounded-full px-3 text-sm text-[var(--muted)]"
               >
-                Haritaya dön
+                Küçült
               </button>
             </div>
             {error && <p className="mt-1 text-sm text-[var(--clay)]">{error}</p>}

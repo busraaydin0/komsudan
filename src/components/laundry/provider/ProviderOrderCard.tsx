@@ -462,7 +462,8 @@ export function ProviderOrderCard({
         {isProvider &&
           order.customerLat != null &&
           order.customerLng != null &&
-          (st === "ready" || (st === "accepted" && order.handoff !== "customer_drops" && !order.pickupConfirmedAt)) && (
+          // Yol tarifi isteğe bağlı: kapıya gidilen her aşamada açılabilir (kapı kontrolünden sonra da, kod beklerken).
+          (st === "ready" || (st === "accepted" && order.handoff !== "customer_drops")) && (
           <button
             type="button"
             onClick={() => setRouteOpen(true)}
