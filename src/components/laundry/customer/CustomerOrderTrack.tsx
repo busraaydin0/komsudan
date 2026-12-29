@@ -120,6 +120,85 @@ export function CustomerOrderTrack({
       ) : null}
     </div>
   ) : null;
+  const priceCard =
+    isCustomer && order.priceChange === "pending" && !terminal ? (
+    <div className="k-rise mt-4 rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--clay)]">
+      <p className="text-sm font-medium">Kapıda farklı boy veya ek</p>
+      <p className="mt-1 text-sm">
+        Sipariş: {SIZE_LABELS[order.size]?.title ?? order.size} ({tl(approvedAmount)}) → Kapıda:{" "}
+        {SIZE_LABELS[shownSize]?.title ?? shownSize} ({tl(order.total)}).{" "}
+        {order.total !== approvedAmount
+          ? `Fark ${order.total > approvedAmount ? "+" : "−"}${tl(Math.abs(order.total - approvedAmount))}.`
+          : ""}
+      </p>
+      {doorEvidence}
+      {colorLine}
+      <p className="mt-2 text-xs text-[var(--muted)]">
+        Fotoğrafa bak. Onaylarsan yeni tutar ve kapı özeti birlikte onaylanır, hizmet veren alım kodunla çamaşırı alır; reddedersen
+        sipariş ücretsiz iptal olur.
+      </p>
+      <div className="mt-3 flex gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          className="k-press k-cta flex-1 rounded-full bg-[var(--teal)] py-2 text-sm text-white disabled:opacity-40"
+          onClick={() => void run(() => postPriceChange(order.id, "approve"), "Onay alınamadı.")}
+        >
+          Onayla
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          className="k-press flex-1 rounded-full py-2 text-sm ring-1 ring-[var(--line)] disabled:opacity-40"
+          onClick={() => void run(() => postPriceChange(order.id, "reject"), "Red alınamadı.")}
+        >
+          Reddet (ücretsiz iptal)
+        </button>
+      </div>
+      {errBox}
+    </div>
+  ) : null;
+  const summaryCard =
+    isCustomer &&
+    order.pickupConfirmedAt &&
+    !order.pickupSummaryApprovedAt &&
+    order.priceChange !== "pending" &&
+    !terminal ? (
+      <div className="k-rise mt-4 rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--teal)]">
+        <p className="text-sm font-medium">Kapıdaki özet doğru mu?</p>
+        <p className="mt-1 text-sm">
+          {SIZE_LABELS[shownSize]?.title ?? shownSize} · {tl(order.total)}
+        </p>
+        {colorLine}
+        {doorEvidence}
+        <p className="mt-2 text-xs text-[var(--muted)]">
+          Boy, ekler ve fotoğraf doğruysa onayla; ardından hizmet veren alım kodunu girerek çamaşırı alır.
+        </p>
+        <button
+          type="button"
+          disabled={busy}
+          className="k-press k-cta mt-3 w-full rounded-full bg-[var(--teal)] py-2 text-sm text-white"
+          onClick={() => void run(() => postPickupSummaryApprove(order.id), "Onay alınamadı.")}
+        >
+          Özeti onayla
+        </button>
+      </div>
+    ) : null;
+  const codeCard =
+    order.pickupHandoffCode ? (
+    <div className="k-rise mt-4 rounded-2xl bg-[var(--paper)] px-4 py-3 ring-1 ring-[var(--line)]">
+      <p className="text-[11px] font-medium tracking-[0.14em] text-[var(--muted)] uppercase">Alım kodu</p>
+      <p className="mt-1 font-[family-name:var(--font-display)] text-4xl tabular-nums tracking-[0.28em]">
+        {order.pickupHandoffCode}
+      </p>
+      <p className="mt-2 text-xs text-[var(--muted)]">
+        {order.pickupSummaryApprovedAt
+          ? "Hizmet verene söyle; kodu girince çamaşır teslim alınmış olur."
+          : "Kapıda hizmet verene söyle. Kod, kapı fotoğrafı ve özet onayından sonra girilebilir."}
+      </p>
+    </div>
+  ) : null;
+
   return (
     <div className="p-4 pt-2">
       {confirmDialog}
@@ -173,7 +252,6 @@ export function CustomerOrderTrack({
       {isCustomer &&
         order.status === "accepted" &&
         order.handoff === "customer_drops" &&
-        !order.pickupConfirmedAt &&
         order.providerLat != null && (
         <button
           type="button"
@@ -184,45 +262,25 @@ export function CustomerOrderTrack({
         </button>
       )}
       {routeOpen && (
-        <DoorRouteSheet orderId={order.id} title="Hizmet verenin kapısına bırak" onClose={() => setRouteOpen(false)} />
+        <DoorRouteSheet
+          orderId={order.id}
+          title="Kapısına bırak"
+          onClose={() => setRouteOpen(false)}
+          // Alım kodu yol tarifiyle aynı anda: kapıya varmayı beklemez; özet onayı da buradan.
+          doorWork={
+            codeCard || summaryCard || priceCard ? (
+              <div className="w-full">
+                {priceCard}
+                {summaryCard}
+                {codeCard}
+              </div>
+            ) : null
+          }
+          doorWorkLabel="Alım kodu"
+          error={err}
+        />
       )}
-      {isCustomer && order.priceChange === "pending" && !terminal && (
-        <div className="k-rise mt-4 rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--clay)]">
-          <p className="text-sm font-medium">Kapıda farklı boy veya ek</p>
-          <p className="mt-1 text-sm">
-            Sipariş: {SIZE_LABELS[order.size]?.title ?? order.size} ({tl(approvedAmount)}) → Kapıda:{" "}
-            {SIZE_LABELS[shownSize]?.title ?? shownSize} ({tl(order.total)}).{" "}
-            {order.total !== approvedAmount
-              ? `Fark ${order.total > approvedAmount ? "+" : "−"}${tl(Math.abs(order.total - approvedAmount))}.`
-              : ""}
-          </p>
-          {doorEvidence}
-          {colorLine}
-          <p className="mt-2 text-xs text-[var(--muted)]">
-            Fotoğrafa bak. Onaylarsan yeni tutar ve kapı özeti birlikte onaylanır, alım kodun açılır; reddedersen
-            sipariş ücretsiz iptal olur.
-          </p>
-          <div className="mt-3 flex gap-2">
-            <button
-              type="button"
-              disabled={busy}
-              className="k-press k-cta flex-1 rounded-full bg-[var(--teal)] py-2 text-sm text-white disabled:opacity-40"
-              onClick={() => void run(() => postPriceChange(order.id, "approve"), "Onay alınamadı.")}
-            >
-              Onayla
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              className="k-press flex-1 rounded-full py-2 text-sm ring-1 ring-[var(--line)] disabled:opacity-40"
-              onClick={() => void run(() => postPriceChange(order.id, "reject"), "Red alınamadı.")}
-            >
-              Reddet (ücretsiz iptal)
-            </button>
-          </div>
-          {errBox}
-        </div>
-      )}
+      {priceCard}
       {closed && (
         <div className="mt-3">
           <p className="text-sm text-[var(--clay)]">{closedOrderExplanation(order.status, order.cancelReason)}</p>
@@ -238,40 +296,8 @@ export function CustomerOrderTrack({
           ) : null}
         </div>
       )}
-      {isCustomer &&
-        order.pickupConfirmedAt &&
-        !order.pickupSummaryApprovedAt &&
-        order.priceChange !== "pending" &&
-        !terminal && (
-          <div className="k-rise mt-4 rounded-2xl bg-[var(--paper)] p-4 ring-1 ring-[var(--teal)]">
-            <p className="text-sm font-medium">Kapıdaki özet doğru mu?</p>
-            <p className="mt-1 text-sm">
-              {SIZE_LABELS[shownSize]?.title ?? shownSize} · {tl(order.total)}
-            </p>
-            {colorLine}
-            {doorEvidence}
-            <p className="mt-2 text-xs text-[var(--muted)]">
-              Boy, ekler ve fotoğraf doğruysa onayla: alım kodun açılır, hizmet veren kodu girerek çamaşırı alır.
-            </p>
-            <button
-              type="button"
-              disabled={busy}
-              className="k-press k-cta mt-3 w-full rounded-full bg-[var(--teal)] py-2 text-sm text-white"
-              onClick={() => void run(() => postPickupSummaryApprove(order.id), "Onay alınamadı.")}
-            >
-              Özeti onayla
-            </button>
-          </div>
-        )}
-      {order.pickupHandoffCode && (
-        <div className="k-rise mt-4 rounded-2xl bg-[var(--paper)] px-4 py-3 ring-1 ring-[var(--line)]">
-          <p className="text-[11px] font-medium tracking-[0.14em] text-[var(--muted)] uppercase">Alım kodu</p>
-          <p className="mt-1 font-[family-name:var(--font-display)] text-4xl tabular-nums tracking-[0.28em]">
-            {order.pickupHandoffCode}
-          </p>
-          <p className="mt-2 text-xs text-[var(--muted)]">Yalnız hizmet verene söyle; uygulamada kalır.</p>
-        </div>
-      )}
+      {summaryCard}
+      {codeCard}
       {order.status === "ready" && order.returnHandoffCode && !order.adminHold && (
         <div className="k-rise mt-4 rounded-2xl bg-[var(--paper)] px-4 py-3 ring-1 ring-[var(--teal)]">
           <p className="text-[11px] font-medium tracking-[0.14em] text-[var(--teal)] uppercase">Teslim kodu</p>

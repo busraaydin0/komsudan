@@ -79,7 +79,3 @@ export function lockHandoffCode(orderId: string, kind: HandoffKind, attempts: nu
     .run(attempts, orderId, kind);
 }
 
-/** Kapı özeti değişince eski alım kodu geçersiz: müşteri yeniden onaylayınca yeni kod üretilir. */
-export function deleteHandoffCode(orderId: string, kind: HandoffKind) {
-  db().prepare(`DELETE FROM handoff_codes WHERE order_id = ? AND kind = ? AND used_at IS NULL`).run(orderId, kind);
-}

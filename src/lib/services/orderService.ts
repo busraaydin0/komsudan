@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { assertNotBlocked } from "@/lib/services/blockService";
 import { generatePublicCode } from "@/lib/handoff/codegen";
 import {
+  activatePickupHandoffCode,
   checkHandoffPin,
   issueReturnHandoffCode,
   customerHandoffSecrets,
@@ -781,7 +782,8 @@ export function applyOrderAction(
           allocationsJson: JSON.stringify(allocations),
           updatedAt: now,
           setOriginal: true,
-        });
+        });        // Alım kodu kabulle birlikte: müşteri yol tarifini açtığında kod da hazır.
+        activatePickupHandoffCode(id);
       },
     });
   }

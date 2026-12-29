@@ -9,7 +9,6 @@ import {
 } from "@/lib/db/orderItems";
 import { ensureProviderPriceGrid, getAddonPrice, getSizePrice } from "@/lib/db/providerPrices";
 import { getAppointment } from "@/lib/db/appointments";
-import { deleteHandoffCode } from "@/lib/db/handoffCodes";
 import { getPaymentByOrderId } from "@/lib/db/payments";
 import {
   getOrderRow,
@@ -178,7 +177,8 @@ export function confirmPickupAtDoor(
 
   runOrderTx(() => {
     replaceAddonItems(orderId, confirmedAddons, addonPrices);
-    // Özet değişti: müşteri onayı sıfırlanır, eski alım kodu geçersiz (yeniden onayda yeni kod).
+    // Özet değişti: müşteri onayı sıfırlanır. Alım kodu aynı kalır (müşteri yolda öğrendi);
+    // yeni özet onaylanmadan kod girilemez (assertReadyForDroppedOff).
     updateOrderPickupConfirm({
       id: orderId,
       confirmedSize: input.confirmedSize,
@@ -189,7 +189,6 @@ export function confirmPickupAtDoor(
       priceChange,
       at: now,
     });
-    deleteHandoffCode(orderId, "pickup");
     if (!needsApproval) {
       // Tutar onaylanandan büyük değil: rezerv yalnız azalabilir (bakiye hatası olamaz).
       authorizePaymentAndHold({

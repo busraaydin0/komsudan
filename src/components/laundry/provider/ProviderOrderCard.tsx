@@ -584,7 +584,7 @@ export function ProviderOrderCard({
           </div>
         )}
         {isProvider && stage === "summary_pending" && (
-          <p className="w-full text-xs text-[var(--muted)]">Müşteri kapı özetini onaylayınca alım kodu açılır.</p>
+          <p className="w-full text-xs text-[var(--muted)]">Müşteri kapı özetini onaylayınca alım kodunu girebilirsin.</p>
         )}
         {codeEntry}
         {advanceButton}

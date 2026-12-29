@@ -48,15 +48,22 @@ export function issueReturnHandoffCode(orderId: string) {
   upsertHandoffCode({ orderId, kind: "return", code: generateHandoffPin() });
 }
 
+/**
+ * Alım kodu kabulde üretilir ve müşteriye hemen görünür (yol tarifiyle aynı anda).
+ * Var olan kod korunur: müşterinin yolda öğrendiği kod, özet/fiyat onayında değişmez.
+ * Kilitli veya kullanılmış kod yeniden üretilmez.
+ */
 export function activatePickupHandoffCode(orderId: string) {
+  if (getHandoffCode(orderId, "pickup")) return;
   upsertHandoffCode({ orderId, kind: "pickup", code: generateHandoffPin() });
 }
 
 export function pickupHandoffActive(row: NonNullable<ReturnType<typeof getOrderRow>>) {
   // O8: iptal/red sonrası alım kodu gösterilmez; kod yalnız kapı aşamasında (accepted) geçerli.
+  // Kod kabulden itibaren görünür; girilebilmesi için kapı fotoğrafı + özet onayı yine şart
+  // (assertReadyForDroppedOff), yani erken görünmesi kapı kontrolünü atlatmaz.
   if (row.status !== "accepted") return false;
-  if (!row.pickup_summary_approved_at || !row.pickup_confirmed_at) return false;
-  if (row.price_change === "pending" || row.price_change === "rejected") return false;
+  if (row.price_change === "rejected") return false;
   const hc = getHandoffCode(row.id, "pickup");
   if (!hc || hc.locked || hc.used_at) return false;
   return true;
@@ -71,6 +78,8 @@ export function returnHandoffActive(row: NonNullable<ReturnType<typeof getOrderR
 }
 
 export function customerHandoffSecrets(row: NonNullable<ReturnType<typeof getOrderRow>>) {
+  // Bu sürümden önce kabul edilmiş siparişlerde kod henüz yok: ilk görüntülemede üretilir.
+  if (row.status === "accepted" && row.price_change !== "rejected") activatePickupHandoffCode(row.id);
   const pickup = pickupHandoffActive(row) ? getHandoffCode(row.id, "pickup")?.code ?? null : null;
   const ret = returnHandoffActive(row) ? getHandoffCode(row.id, "return")?.code ?? null : null;
   return { pickupHandoffCode: pickup, returnHandoffCode: ret };

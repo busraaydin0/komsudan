@@ -88,19 +88,22 @@ describe("kapıda onaysız fiyat artışı yok (Prompt 10)", () => {
     expect(requiresPriceApproval("kucuk", [], "kucuk", [], { approved: 200, next: 200 })).toBe(false);
   });
 
-  it("onaylı özet sonradan değişirse onay sıfırlanır, eski alım kodu geçersiz olur", async () => {
+  it("onaylı özet sonradan değişirse onay sıfırlanır; kod aynı kalır ama yeni onaya kadar girilemez", async () => {
     vi.useFakeTimers({ now: new Date("2026-06-15T10:00:00+03:00") });
     const { customer, provider, id } = await acceptedOrder("5550007002", 2000);
     confirmPickupAtDoor(provider, id, { confirmedSize: "kucuk", addons: YORGAN1, colorGroups: 1 });
     approvePickupSummary(customer, id);
     const oldPin = getHandoffCode(id, "pickup")!.code;
 
-    // Veren özeti yeniden gönderir (yorgan sayısını düşürür): müşteri onayı ve kod düşer.
+    // Veren özeti yeniden gönderir (yorgan sayısını düşürür): müşteri onayı düşer, kod aynı kalır.
     confirmPickupAtDoor(provider, id, { confirmedSize: "kucuk", addons: [], colorGroups: 2 });
     expect(getOrderRow(id)!.pickup_summary_approved_at).toBeNull();
-    expect(getHandoffCode(id, "pickup")).toBeUndefined();
+    expect(getHandoffCode(id, "pickup")!.code).toBe(oldPin);
     expect(() => applyOrderAction(id, "advance", provider, oldPin)).toThrow(ApiError);
     expect(getOrderRow(id)!.status).toBe("accepted");
+    approvePickupSummary(customer, id);
+    applyOrderAction(id, "advance", provider, oldPin);
+    expect(getOrderRow(id)!.status).toBe("dropped_off");
   });
 
   it("ikinci kez aynı artışı göndermek onayı atlatmaz (taban = onaylı ödeme)", async () => {

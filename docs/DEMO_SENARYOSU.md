@@ -50,7 +50,7 @@ Sipariş takip ekranı açılır: **Onay bekliyor**, sipariş kodu `KL-XXXX`.
 |---|---|---|
 | B | En üstteki yeni karta (aynı `KL-` kodu) **Kabul et** | "Elif süre dolmadan kabul ya da red verir; adresi ancak kabul edince görür." |
 | B | **Kapı fotoğrafı** → dosyayı seç → **Gerçek boy: Orta** → **Boyu kaydet ve müşteriye gönder** | "Eve kimse girmez: kapıda fotoğraf ve boy. Boy farklıysa yeni tutar müşterinin onayına gider." |
-| A | Birkaç saniyede bildirim gelir: **Kapı özeti hazır** (gelmezse **Sipariş** sekmesi) → **Özeti onayla** | "Müşteri özeti onaylayınca 4 haneli **alım kodu** açılır." |
+| A | Birkaç saniyede bildirim gelir: **Kapı özeti hazır** (gelmezse **Sipariş** sekmesi) → **Özeti onayla** | "4 haneli **alım kodu** kabulden beri müşteride duruyor; özet onaylanınca girilebilir." |
 | B | Kodu karttaki kutuya yaz → **Alım kodu ile teslim al** | "Çamaşır yüz yüze ve kodla el değiştirdi." |
 
 ## 3. Yıkama → hazır → teslim (≈40 sn) — Pencere B ↔ A

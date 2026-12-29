@@ -135,6 +135,22 @@ describe("müşteri sipariş görünümü (K1–K3, Y10, O15)", () => {
     expect(getOrderFor(customer, id).pickupHandoffCode).toBe(getHandoffCode(id, "pickup")!.code);
   });
 
+  it("alım kodu kabul edilir edilmez görünür, özet onayında değişmez; kapı kontrolünden önce girilemez", async () => {
+    vi.useFakeTimers({ now: new Date("2026-06-15T10:00:00+03:00") });
+    const { customer, provider, id } = await accepted("5550009131");
+    const early = getOrderFor(customer, id).pickupHandoffCode;
+    expect(early).toMatch(/^\d{4}$/);
+    expect(() => applyOrderAction(id, "advance", provider, early!)).toThrow();
+    expect(getHandoffCode(id, "pickup")!.used_at).toBeNull();
+    expect(getHandoffCode(id, "pickup")!.attempts).toBe(0);
+    addPhoto(id, MINI_PNG, "dropoff");
+    confirmPickupAtDoor(provider, id, { confirmedSize: "buyuk", addons: [], colorGroups: 1 });
+    respondPriceChange(customer, id, "approve");
+    expect(getOrderFor(customer, id).pickupHandoffCode).toBe(early);
+    applyOrderAction(id, "advance", provider, early!);
+    expect(getOrderFor(customer, id).status).toBe("dropped_off");
+  });
+
   it("iptal edilen siparişte alım kodu gösterilmez (O8)", async () => {
     vi.useFakeTimers({ now: new Date("2026-06-15T10:00:00+03:00") });
     const { customer, provider, id } = await accepted("5550009105");

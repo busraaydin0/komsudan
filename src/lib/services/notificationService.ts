@@ -215,7 +215,7 @@ export function notifyPickupSummaryReady(row: OrderRow, priceChange: { total: nu
     title: priceChange ? "Kapıda farklı boy: onayın gerekiyor" : "Kapı özeti hazır",
     body: priceChange
       ? `${orderRef(row)}: hizmet veren kapıda farklı boy/ek belirledi, yeni tutar ₺${priceChange.total}. Fotoğrafa bakıp onayla veya ücretsiz iptal et.`
-      : `${orderRef(row)}: hizmet veren kapı fotoğrafını ve boyu gönderdi. Özeti onaylayınca alım kodun açılır.`,
+      : `${orderRef(row)}: hizmet veren kapı fotoğrafını ve boyu gönderdi. Özeti onayla; sonra alım kodunu hizmet verene söyle.`,
   });
 }
 
