@@ -31,7 +31,8 @@ export type LaundryPriceGrid = {
 
 export type FulfillmentType = "dropoff";
 
-export type OrderPhotoKind = "dropoff" | "pickup" | "damage" | "delivery";
+/** `work`: yıkama/kurutma vb. sırasında çekilen iş fotoğrafı (kapı kanıtı değildir). */
+export type OrderPhotoKind = "dropoff" | "pickup" | "damage" | "delivery" | "work";
 
 export type WorkPhoto = {
   id: string;

@@ -824,10 +824,14 @@ export function applyOrderAction(
   throw new ApiError(400, "Bu sipariş için bu aksiyon yok.", "VALIDATION_ERROR");
 }
 
-const PHOTO_KINDS: OrderPhotoKind[] = ["dropoff", "pickup", "damage", "delivery"];
+const PHOTO_KINDS: OrderPhotoKind[] = ["dropoff", "pickup", "damage", "delivery", "work"];
 
-function parsePhotoKind(raw?: string): OrderPhotoKind {
-  if (!raw) return "dropoff";
+/**
+ * Tür gönderilmezse varsayılan duruma bağlıdır: yalnız kapıdaki alım aşamasında (`accepted`)
+ * kapı fotoğrafı sayılır; sonrasında çekilen kare iş fotoğrafıdır ve kapı kanıtı yerine geçmez.
+ */
+function parsePhotoKind(raw: string | undefined, status: OrderStatusId): OrderPhotoKind {
+  if (!raw) return status === "accepted" ? "dropoff" : "work";
   if (PHOTO_KINDS.includes(raw as OrderPhotoKind)) return raw as OrderPhotoKind;
   throw new ApiError(400, "Fotoğraf türü geçersiz.", "VALIDATION_ERROR");
 }
@@ -858,6 +862,6 @@ export function addOrderPhoto(user: AuthUser, id: string, buf: Buffer, kindRaw?:
   if (!canAddPhotos(orderStatus(row))) {
     throw new ApiError(409, "Bu aşamada fotoğraf eklenmez.", "INVALID_TRANSITION");
   }
-  const kind = parsePhotoKind(kindRaw);
+  const kind = parsePhotoKind(kindRaw, orderStatus(row));
   return addPhoto(id, buf, kind);
 }

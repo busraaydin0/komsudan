@@ -196,7 +196,7 @@ export function ProviderOrderCard({
     setPhotoBusy(kind);
     setErr("");
     try {
-      const photo = await uploadOrderPhoto(order.id, file, kind === "work" ? undefined : kind);
+      const photo = await uploadOrderPhoto(order.id, file, kind);
       if (kind === "delivery") setDeliveryPhotoId(photo.id);
       await refresh();
     } catch (e) {
