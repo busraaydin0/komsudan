@@ -12,6 +12,7 @@ import { countOrderPhotos, insertOrderPhoto, listOrderPhotoRows } from "@/lib/db
 import { readBodyLimited } from "@/lib/http/body";
 import { stripMultipartFilenameStar } from "@/lib/http/multipartFilename";
 import { stripImageMetadata } from "./imageMetadata";
+import { logger } from "@/lib/logger";
 
 export const PHOTO_MAX = 4;
 export const PORTFOLIO_MAX = 16;
@@ -101,8 +102,13 @@ export async function readFormData(req: Request, files = 1): Promise<FormData> {
     return await new Response(Buffer.from(clean), {
       headers: { "content-type": contentType },
     }).formData();
-  } catch {
-    throw new ApiError(400, "Form verisi okunamadı.", "VALIDATION_ERROR");
+  } catch (err) {
+    // Telefon/tarayıcıya özgü multipart sorunlarını loglardan görebilmek için (içerik loglanmaz).
+    logger.warn(
+      { err, contentType: contentType.split(";")[0], bytes: bytes.byteLength, declared: req.headers.get("content-length") },
+      "multipart çözülemedi",
+    );
+    throw new ApiError(400, "Fotoğraf gönderilemedi. Tekrar dene; olmazsa uygulamayı yenile.", "VALIDATION_ERROR");
   }
 }
 
