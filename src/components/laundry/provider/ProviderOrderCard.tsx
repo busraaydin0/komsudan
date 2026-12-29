@@ -487,7 +487,7 @@ export function ProviderOrderCard({
               </>
             ) : null
           }
-          doorWorkLabel={st === "ready" ? "Kapıdayım · teslim fotoğrafı ve kod" : "Kapıdayım · fotoğraf ve kod"}
+          doorWorkLabel={st === "ready" ? "Teslim fotoğrafı ve kod" : "Fotoğraf ve kod"}
           error={err}
         />
       )}

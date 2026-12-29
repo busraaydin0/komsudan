@@ -104,6 +104,9 @@ describe("kapı aşaması ve sıradaki adım (04-O4)", () => {
     expect(providerNextStep({ ...base, handoff: "provider_picks" })).toMatch(/kapıya git/);
     expect(providerNextStep({ ...base, handoff: "customer_drops" })).toMatch(/kapına getirince/);
     expect(providerNextStep({ ...base, pickupConfirmedAt: "x" })).toBe("Müşteri onayı bekleniyor");
+    expect(
+      providerNextStep({ ...base, pickupConfirmedAt: "x", pickupSummaryApprovedAt: "y" }),
+    ).toBe("Müşteriden 4 haneli alım kodunu al");
     expect(providerNextStep({ ...base, status: "dropped_off" })).toBe("Yıkamaya başlayınca bas");
     expect(providerNextStep({ ...base, status: "ready" })).toBe("Teslimde fotoğraf + kod");
     expect(providerNextStep({ ...base, status: "completed" })).toBeNull();

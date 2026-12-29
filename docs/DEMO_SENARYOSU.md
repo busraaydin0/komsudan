@@ -104,7 +104,7 @@ saatlerinden gelir (pazar kapalı).
 | Ne | Ne zaman çalışır |
 |---|---|
 | Yeni normal sipariş | Her zaman; en yakın alım bir sonraki uygun pencere (bugün ≥ 2 sa sonra ya da ertesi çalışma günü). |
-| Yeni siparişin kapı kontrolü | Her zaman: kabul eder etmez kapı fotoğrafı ve boy adımı açık (yol tarifi ekranında "Kapıdayım" ile de açılır). |
+| Yeni siparişin kapı kontrolü | Her zaman: kabul eder etmez kapı fotoğrafı ve boy adımı açık. Yol tarifi isteğe bağlı; konuma varış beklenmez. Müşteri onayından sonra alım kodu kartta ve tarif ekranında girilir. |
 | Acil teslim (filtre ve acil sipariş) | Bugün başlangıcı ≥ 75 dk sonra olan pencere varsa: pzt–cmt ≈ 08:00–16:45. 18:00'de "Bugün acil alım için uygun pencere kalmadı" yazar. |
 | Seed acil sipariş (`demo-live-express`) | Yalnız acil pencere açıkken kurulur ve **15 dk** sonra cevapsız düşer: acili canlı göstereceksen kendin oluştur. |
 | Seed bekleyen sipariş | 6 saat açık kalır. |

@@ -16,13 +16,13 @@ export function DoorRouteSheet({
   title,
   onClose,
   doorWork,
-  doorWorkLabel = "Kapıdayım · fotoğraf ve kod",
+  doorWorkLabel = "Fotoğraf ve kod",
   error,
 }: {
   orderId: string;
   title: string;
   onClose: () => void;
-  /** Kapıda yapılacak iş (fotoğraf, boy, kod, teslim): tarifi kapatmadan alttan açılır. */
+  /** Kapıda yapılacak iş (fotoğraf, boy, kod, teslim): tarifi kapatmadan alttan açılır; konuma varış beklenmez. */
   doorWork?: ReactNode;
   doorWorkLabel?: string;
   error?: string;
@@ -40,7 +40,7 @@ export function DoorRouteSheet({
   const [following, setFollowing] = useState(true);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(true);
-  const [atDoor, setAtDoor] = useState(false);
+  const [workOpen, setWorkOpen] = useState(true);
   useBackClose(true, onClose);
 
   followRef.current = following;
@@ -200,7 +200,7 @@ export function DoorRouteSheet({
           </button>
         </div>
       </div>
-      {!atDoor && (
+      {!(doorWork && workOpen) && (
         <button
           type="button"
           onClick={recenter}
@@ -211,25 +211,25 @@ export function DoorRouteSheet({
           Ortala
         </button>
       )}
-      {doorWork && !atDoor && (
+      {doorWork && !workOpen && (
         <div className="absolute inset-x-0 bottom-0 z-10 px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <button
             type="button"
-            onClick={() => setAtDoor(true)}
+            onClick={() => setWorkOpen(true)}
             className="k-press k-cta mx-auto block min-h-12 w-full max-w-lg rounded-full bg-[var(--clay)] px-5 text-sm font-medium text-white shadow-[var(--shadow-card)]"
           >
             {doorWorkLabel}
           </button>
         </div>
       )}
-      {doorWork && atDoor && (
+      {doorWork && workOpen && (
         <div className="absolute inset-x-0 bottom-0 z-20 max-h-[75dvh] overflow-y-auto rounded-t-3xl bg-[var(--card)] px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]">
           <div className="mx-auto max-w-lg">
             <div className="flex items-center justify-between gap-3">
               <p className="text-sm font-medium">{doorWorkLabel}</p>
               <button
                 type="button"
-                onClick={() => setAtDoor(false)}
+                onClick={() => setWorkOpen(false)}
                 className="-mr-2 min-h-11 rounded-full px-3 text-sm text-[var(--muted)]"
               >
                 Haritaya dön
