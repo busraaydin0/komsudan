@@ -10,6 +10,7 @@ import type { AuthUser } from "@/lib/auth/types";
 import { canSeeOrder, type OrderPartyRow } from "@/lib/orders/orderAuth";
 import { countOrderPhotos, insertOrderPhoto, listOrderPhotoRows } from "@/lib/db/orderPhotos";
 import { readBodyLimited } from "@/lib/http/body";
+import { stripMultipartFilenameStar } from "@/lib/http/multipartFilename";
 import { stripImageMetadata } from "./imageMetadata";
 
 export const PHOTO_MAX = 4;
@@ -94,9 +95,11 @@ async function readUploadBytes(req: Request, files: number): Promise<Uint8Array>
 /** multipart olmayan veya bozuk gövdede TypeError yerine 400. Gövde boyutu `files` fotoğrafla sınırlı. */
 export async function readFormData(req: Request, files = 1): Promise<FormData> {
   const bytes = await readUploadBytes(req, files);
+  const contentType = req.headers.get("content-type") ?? "";
   try {
-    return await new Response(bytes as BodyInit, {
-      headers: { "content-type": req.headers.get("content-type") ?? "" },
+    const clean = stripMultipartFilenameStar(bytes, contentType);
+    return await new Response(Buffer.from(clean), {
+      headers: { "content-type": contentType },
     }).formData();
   } catch {
     throw new ApiError(400, "Form verisi okunamadı.", "VALIDATION_ERROR");
