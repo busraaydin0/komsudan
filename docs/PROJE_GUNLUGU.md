@@ -6,6 +6,10 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2026-12-29 – Alım kodu konum beklemez
+- Yol tarifi ekranı iş panelini "Kapıdayım" ile açıyordu; onaydan sonra kod ve yıkamaya geçiş için konuma varış şartı gibi duruyordu.
+- Panel tarifi açınca hemen görünür. Karttaki kod girişi aynı kalır. Yol tarifi isteğe bağlı.
+
 ## 2026-12-24 – Yol tarifi navigasyon ekranı
 - Adım listesi altta duruyordu; yürürken harita takip etmiyordu.
 - Ekran tam harita: rota çizilir, konum ilerledikçe yenilenir, sıradaki yön üstte kalır. **Ortala** haritayı yeniden konuma getirir.
