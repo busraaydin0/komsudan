@@ -123,10 +123,10 @@ Ayrıntılar [GUVENLIK_VE_MIMARI.md](GUVENLIK_VE_MIMARI.md) bölüm 5'te.
 Katmanlı tek uygulama (monolit): proxy, API route, servis, veri. Next.js içinde, tek Docker konteynerde, Railway'de çalışıyor. Veri SQLite'ta, kalıcı diskte.
 
 **S31. Neden SQLite, ölçeklenir mi?**
-Pilot ölçeğinde yeter, ayrı veritabanı sunucusu gerektirmiyor, transaction destekliyor. Sınırı tek yazıcı olması. Büyürken SQL zaten veri katmanında toplu olduğu için Postgres'e geçmek o katmanı değiştirmek demek.
+Pilot ölçeğinde yeter, ayrı veritabanı sunucusu gerektirmiyor, transaction destekliyor. Sınırı tek yazıcı olması; ama yazma işlemlerinde kullanıcı başına hız sınırı var ve sipariş başına birkaç yazma yapılıyor. Büyürken SQL zaten veri katmanında toplu olduğu için Postgres'e geçmek o katmanı değiştirmek demek.
 
 **S32. Kaç kullanıcı kaldırır?**
-Yük testi yapmadım, sayı uydurmam. Tek konteyner ve SQLite mahalle pilotu için fazlasıyla yeterli; darboğaz önce yazma tarafında olur.
+Production kopyasında yük testi yaptım (autocannon). Gerçek kullanıma benzeyen karışık yükte tek sunucu saniyede yaklaşık 450 istek kaldırıyor, 100 eşzamanlı bağlantıya kadar hatasız. Açık bir ekran saniyede ~0,2 istek ürettiği için bu, aynı anda 1.000–2.000 aktif kullanıcı demek; pilotun yaklaşık 100 katı. Tavan işlemci (Node.js tek çekirdek). Veritabanında yalnız demo verisi vardı; veri büyüdükçe en ağır işlem olan sipariş listesi yavaşlar.
 
 **S33. Oturum nasıl tutuluyor?**
 İmzalı JWT, JavaScript'in erişemediği HttpOnly ve Secure bir çerezde. Sunucuda oturum kaydı da var, çıkışta anahtar anında iptal ediliyor.
