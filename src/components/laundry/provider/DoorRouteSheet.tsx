@@ -8,6 +8,7 @@ import { fetchDoorRoute } from "@/lib/api";
 import { formatDistance, formatDuration, shouldRefreshRoute, type DoorRoute } from "@/lib/laundry/routeGuide";
 import type { LngLat } from "@/lib/types";
 import { useBackClose } from "@/lib/useBackClose";
+import { doorPanelMaxRatio, visualViewportBox } from "@/lib/ui/visualViewportBox";
 
 const STYLE = "https://tiles.openfreemap.org/styles/liberty";
 
@@ -41,9 +42,32 @@ export function DoorRouteSheet({
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(true);
   const [workOpen, setWorkOpen] = useState(true);
+  /** iOS klavye / Safari çubuğu: sayfa tam boy kalır, kod paneli görünen alanın altında kalmasın. */
+  const [viewport, setViewport] = useState({ top: 0, height: 0 });
   /** Alttaki panelin kapladığı yükseklik (px): rota ve konum bunun üstüne sığdırılır. */
   const panelPx = useRef(0);
   useBackClose(true, onClose);
+
+  useEffect(() => {
+    const sync = () => {
+      setViewport(
+        visualViewportBox({
+          innerHeight: window.innerHeight,
+          visualHeight: window.visualViewport?.height,
+          offsetTop: window.visualViewport?.offsetTop,
+        }),
+      );
+    };
+    sync();
+    window.visualViewport?.addEventListener("resize", sync);
+    window.visualViewport?.addEventListener("scroll", sync);
+    window.addEventListener("resize", sync);
+    return () => {
+      window.visualViewport?.removeEventListener("resize", sync);
+      window.visualViewport?.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", sync);
+    };
+  }, []);
 
   followRef.current = following;
 
@@ -61,7 +85,7 @@ export function DoorRouteSheet({
       const loc = await acquireLocation();
       if (cancelled) return;
       if (loc.status !== "ok") {
-        setErr("Konum izni olmadan yol tarifi açılamaz. İzni Hesap’tan aç.");
+        setErr("Konum yok; yol çizilemez. Kod ve teslim aşağıdaki panelden yapılır.");
         setBusy(false);
         return;
       }
@@ -170,7 +194,9 @@ export function DoorRouteSheet({
   }, [here, following]);
 
   // Panel açıkken haritanın görünür alanı yukarıda kalır: konum ve rota panelin altına düşmesin.
-  panelPx.current = doorWork && workOpen ? Math.round((typeof window === "undefined" ? 800 : window.innerHeight) * 0.4) : doorWork ? 80 : 24;
+  const visibleH = viewport.height || (typeof window === "undefined" ? 800 : window.innerHeight);
+  const panelRatio = doorPanelMaxRatio(visibleH);
+  panelPx.current = doorWork && workOpen ? Math.round(visibleH * panelRatio) : doorWork ? 80 : 24;
 
   useEffect(() => {
     const map = mapRef.current;
@@ -178,7 +204,7 @@ export function DoorRouteSheet({
     map.setPadding({ top: 140, bottom: panelPx.current, left: 24, right: 24 });
     if (followRef.current && here) map.easeTo({ center: [here.lng, here.lat], duration: 300 });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- yalnız panel durumu değişince
-  }, [workOpen, Boolean(doorWork)]);
+  }, [workOpen, Boolean(doorWork), visibleH, panelRatio]);
 
   function recenter() {
     setFollowing(true);
@@ -188,7 +214,10 @@ export function DoorRouteSheet({
   const nextStep = route?.steps.find((step) => step.distanceM > 0) ?? route?.steps[0];
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] bg-[var(--paper)]">
+    <div
+      className="fixed inset-x-0 z-[60] bg-[var(--paper)]"
+      style={viewport.height ? { top: viewport.top, height: viewport.height } : { top: 0, bottom: 0 }}
+    >
       <div ref={root} className="h-full w-full" />
       <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="pointer-events-auto mx-auto flex max-w-lg items-start justify-between gap-3 rounded-2xl bg-[var(--card)] px-3 py-2.5 shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]">
@@ -220,16 +249,17 @@ export function DoorRouteSheet({
         onClick={recenter}
         className={`absolute right-3 z-30 rounded-full bg-[var(--card)] px-4 py-2 text-sm font-medium shadow-[var(--shadow-card)] ring-1 ring-[var(--line)] ${
           doorWork && workOpen
-            ? "bottom-[calc(40dvh+0.75rem)]"
+            ? ""
             : doorWork
               ? "bottom-[calc(max(1rem,env(safe-area-inset-bottom))+4rem)]"
               : "bottom-[max(1rem,env(safe-area-inset-bottom))]"
         }`}
+        style={doorWork && workOpen ? { bottom: `calc(${Math.round(panelRatio * 100)}% + 0.75rem)` } : undefined}
       >
         Ortala
       </button>
       {doorWork && !workOpen && (
-        <div className="absolute inset-x-0 bottom-0 z-10 px-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="absolute inset-x-0 bottom-0 z-10 px-3 pb-[max(1.25rem,calc(env(safe-area-inset-bottom,0px)+0.75rem))]">
           <button
             type="button"
             onClick={() => setWorkOpen(true)}
@@ -240,7 +270,14 @@ export function DoorRouteSheet({
         </div>
       )}
       {doorWork && workOpen && (
-        <div className="absolute inset-x-0 bottom-0 z-20 max-h-[40dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-[var(--card)] px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]">
+        <div
+          className="absolute inset-x-0 bottom-0 z-20 overflow-y-auto overscroll-contain rounded-t-3xl bg-[var(--card)] px-4 pt-3 pb-[max(1.25rem,calc(env(safe-area-inset-bottom,0px)+0.75rem))] shadow-[var(--shadow-card)] ring-1 ring-[var(--line)]"
+          style={{ maxHeight: `${Math.round(panelRatio * 100)}%` }}
+          onFocusCapture={(e) => {
+            const target = e.target;
+            if (target instanceof HTMLElement) target.scrollIntoView({ block: "nearest", behavior: "smooth" });
+          }}
+        >
           <div className="mx-auto max-w-lg">
             <div className="flex items-center justify-between gap-3">
               <p className="text-sm font-medium">{doorWorkLabel}</p>

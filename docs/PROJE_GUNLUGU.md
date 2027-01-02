@@ -6,6 +6,11 @@ Kaynak dokümanlar: MVP Tanım v0.3, Karar Kaydı v0.3, Süreç Haritası v0.4 (
 
 ---
 
+## 2027-01-02 – Telefon ve iPad’de kod paneli klavyenin üstünde
+- Mac’te alım/teslim kodu ve düğme görünüyordu; telefonda yol tarifi paneli ekranın altına yapışıktı, klavye ve Safari çubuğu kodu ve düğmeyi örtüyordu.
+- Yol tarifi sayfası görünen ekrana oturur. Kod alanı odaklanınca görünür kalır. Konum yoksa panel yine açık kalır.
+- Test: görünen yükseklik klavye kadar kısalınca kutu o yüksekliği kullanır.
+
 ## 2026-12-29 – iPad/telefon fotoğraf: form verisi okunamadı
 - Safari yüklemede `filename*` gönderiyor; Node 22 `formData()` düşüyor, istemci “Form verisi okunamadı.” görüyordu.
 - Parça başlığından `filename*` silinir; istemci dosyayı ASCII adla yollar.
