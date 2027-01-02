@@ -263,6 +263,7 @@ export function ProviderOrderCard({
             maxLength={4}
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
+            onFocus={(e) => e.currentTarget.scrollIntoView({ block: "center", behavior: "smooth" })}
             className="mt-1 w-24 rounded-full bg-[var(--paper)] px-3 py-1.5 text-center font-[family-name:var(--font-display)] text-lg tabular-nums tracking-[0.2em] ring-1 ring-[var(--line)]"
           />
         </div>
@@ -361,6 +362,7 @@ export function ProviderOrderCard({
               maxLength={4}
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
+              onFocus={(e) => e.currentTarget.scrollIntoView({ block: "center", behavior: "smooth" })}
               placeholder="••••"
               className="w-24 rounded-full bg-[var(--paper)] px-3 py-1.5 text-center font-[family-name:var(--font-display)] text-lg tabular-nums tracking-[0.2em] ring-1 ring-[var(--line)] outline-none focus:ring-[var(--teal)]"
               aria-label="Teslim kodu"
